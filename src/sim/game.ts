@@ -1,0 +1,403 @@
+/**
+ * The rules. `apply(state, action)` returns a new state and touches nothing else, so a
+ * seed plus a list of actions always replays to the same game.
+ *
+ * `state.secret` holds what the player must not see until the game is over.
+ */
+import { CONFIG as C, FAMILIES, MARKETS, PROFILES } from "./config.ts";
+import type { Family, Market, Profile } from "./config.ts";
+import { Rng } from "./rng.ts";
+import { headlineFor } from "./headlines.ts";
+
+export type Role = "researcher" | "engineer";
+export type Outcome = "finished" | "bankrupt" | "ousted";
+
+export interface Evidence {
+  kind: "test" | "run";
+  family: Family;
+  /** Budget after researcher and rollback effects: what the reading actually reflects. */
+  effective: number;
+  cost: number;
+  reading: number;
+  margin: number;
+  quarter: number;
+}
+
+export interface Model {
+  family: Family;
+  /** The benchmark score. True capability is in `secret.capability`. */
+  score: number;
+  margin: number;
+  quarter: number;
+}
+
+export interface TrainingRun {
+  family: Family;
+  budget: number;
+  /** Quarters of the run finished so far, 1 to 3. The run pauses after each. */
+  stage: number;
+  forecasts: { value: number; margin: number }[];
+  spike: boolean;
+  /** What has happened at each stage, for drawing the loss curve. */
+  rolledBackAt: number | null;
+  pushedOnAt: number | null;
+}
+
+export interface RunResult {
+  kind: "finished" | "killed" | "lost";
+  run: TrainingRun;
+  score: number | null;
+  refund: number;
+  /** False when a finished model scored no better than the one already held. */
+  adopted: boolean;
+}
+
+export interface QuarterRecord {
+  quarter: number;
+  revenue: number;
+  cash: number;
+}
+
+export interface Game {
+  seed: number;
+  rng: number;
+  quarter: number;
+  cash: number;
+  stake: number;
+  focus: number;
+  gigs: number;
+  researchers: number;
+  engineers: number;
+  arriving: Record<Role, number>;
+  evidence: Evidence[];
+  model: Model | null;
+  product: { market: Market; since: number } | null;
+  /** Revenue in the quarter that has just ended. */
+  revenue: number;
+  scouting: { market: Market; quarter: number }[];
+  raised: { amount: number; quarter: number } | null;
+  board: { target: number; due: number; confidence: number } | null;
+  run: TrainingRun | null;
+  lastRun: RunResult | null;
+  headlines: { quarter: number; text: string }[];
+  history: QuarterRecord[];
+  outcome: Outcome | null;
+  secret: {
+    profiles: Record<Family, Profile>;
+    hotMarket: Market;
+    takeoff: number;
+    capability: number;
+    run: { final: number; variation: number; spikeAt: number | null } | null;
+  };
+}
+
+export type Action =
+  | { type: "test"; family: Family; budget: number }
+  | { type: "train"; family: Family; budget: number }
+  | { type: "continue" }
+  | { type: "kill" }
+  | { type: "rollBack" }
+  | { type: "pushOn" }
+  | { type: "launch"; market: Market }
+  | { type: "scout" }
+  | { type: "consult" }
+  | { type: "hire"; role: Role }
+  | { type: "raise"; amount: number }
+  | { type: "endQuarter" };
+
+export const FOCUS_COST = {
+  test: 1, train: 2, launch: 1, scout: 1, consult: 1, hire: 1, raise: 2,
+} as const;
+
+export const FORECAST_STAGES = C.forecastMargins.length;
+
+// --- Derived values -------------------------------------------------------------------
+
+export function newGame(seed: number): Game {
+  const rng = new Rng(seed);
+  const roles = rng.shuffle(Object.keys(PROFILES) as Profile[]);
+  const profiles = Object.fromEntries(FAMILIES.map((f, i) => [f, roles[i]!])) as Record<Family, Profile>;
+  const hotMarket = rng.pick(MARKETS);
+  const takeoff = rng.int(C.takeoffEarliest, C.takeoffLatest);
+  return {
+    seed,
+    headlines: [{ quarter: 1, text: headlineFor(1, rng) }],
+    rng: rng.state,
+    quarter: 1,
+    cash: C.startCash,
+    stake: 1,
+    focus: C.focus,
+    gigs: 0,
+    researchers: C.startResearchers,
+    engineers: C.startEngineers,
+    arriving: { researcher: 0, engineer: 0 },
+    evidence: [],
+    model: null,
+    product: null,
+    revenue: 0,
+    scouting: [],
+    raised: null,
+    board: null,
+    run: null,
+    lastRun: null,
+    history: [],
+    outcome: null,
+    secret: { profiles, hotMarket, takeoff, capability: 0, run: null },
+  };
+}
+
+export const frontierAt = (quarter: number) => C.frontierStart + C.frontierGrowth * (quarter - 1);
+
+export const burn = (g: Game) =>
+  g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead;
+
+/** Quarters of cash left at the current burn and last quarter's revenue. */
+export function runway(g: Game, cash = g.cash): number {
+  const net = burn(g) - g.revenue * (1 - C.servingCost);
+  return net <= 0 ? Infinity : cash / net;
+}
+
+export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
+
+export const effectiveBudget = (g: Game, budget: number) =>
+  budget * (1 + C.researcherBoost * (g.researchers - C.startResearchers));
+
+export function trueCapability(profile: Profile, effective: number): number {
+  const p = PROFILES[profile];
+  return p.base + p.slope * Math.log2(effective / 50);
+}
+
+function valuationFor(g: Game, capability: number): number {
+  const lead = Math.max(0, capability - frontierAt(g.quarter) + C.leadOffset);
+  return C.valuationBase + C.valuationPerRevenue * g.revenue + C.valuationPerLead * lead;
+}
+
+/** What investors would pay today. They only see the benchmark score, as you do. */
+export const valuation = (g: Game) => valuationFor(g, g.model?.score ?? 0);
+
+export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
+
+export const stakeAfterRaise = (g: Game, amount: number) =>
+  (g.stake * valuation(g)) / (valuation(g) + amount);
+
+export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, g.revenue * 2);
+
+/** Ownership x (valuation + cash), using true capability. Zero if the company failed. */
+export const finalScore = (g: Game) =>
+  g.outcome === "finished" ? g.stake * (valuationFor(g, g.secret.capability) + g.cash) : 0;
+
+// --- Legality -------------------------------------------------------------------------
+
+/** Why an action isn't allowed right now, in words for the player, or null if it is. */
+export function blocked(g: Game, a: Action): string | null {
+  if (g.outcome) return "The game is over.";
+  if (g.run) {
+    if (a.type === "kill") return null;
+    if (a.type === "continue") return g.run.spike ? "Deal with the spike first." : null;
+    if (a.type === "rollBack" || a.type === "pushOn") return g.run.spike ? null : "Nothing has gone wrong.";
+    return "A training run is in progress.";
+  }
+  switch (a.type) {
+    case "continue": case "kill": case "rollBack": case "pushOn":
+      return "No training run is in progress.";
+    case "endQuarter":
+      return null;
+  }
+  const need = FOCUS_COST[a.type];
+  if (g.focus < need) return `Needs ${need} focus.`;
+  const afford = (cost: number) => (g.cash < cost ? "Not enough cash." : null);
+  switch (a.type) {
+    case "test":
+      return !(a.budget >= C.testMinBudget) ? `The smallest test is $${C.testMinBudget}k.` : afford(a.budget);
+    case "train":
+      return !(a.budget >= C.trainMinBudget) ? `The smallest run is $${C.trainMinBudget}k.` : afford(a.budget);
+    case "launch":
+      if (!g.model) return "Train a model first.";
+      if (g.product?.market === a.market) return `Already live in ${a.market}.`;
+      return afford(C.launchCost);
+    case "scout":
+      return afford(C.scoutCost);
+    case "raise":
+      if (g.raised) return "You have already raised your round.";
+      if (!(a.amount > 0)) return "Choose an amount.";
+      return a.amount > maxRaise(g) ? "Investors won't go above half your valuation." : null;
+    case "consult": case "hire":
+      return null;
+  }
+}
+
+// --- Transitions ----------------------------------------------------------------------
+
+export function apply(before: Game, a: Action): Game {
+  const reason = blocked(before, a);
+  if (reason) throw new Error(`${a.type}: ${reason}`);
+  const g = copy(before);
+  const rng = new Rng(g.rng);
+  if (a.type in FOCUS_COST) g.focus -= FOCUS_COST[a.type as keyof typeof FOCUS_COST];
+
+  switch (a.type) {
+    case "test": {
+      g.cash -= a.budget;
+      const effective = effectiveBudget(g, a.budget);
+      const reading = trueCapability(g.secret.profiles[a.family], effective) + rng.normal(C.testMargin);
+      g.evidence.push({
+        kind: "test", family: a.family, effective, cost: a.budget, reading, margin: C.testMargin, quarter: g.quarter,
+      });
+      break;
+    }
+    case "train": {
+      g.cash -= a.budget;
+      const variation = rng.normal(C.runVariation);
+      g.secret.run = {
+        variation,
+        final: trueCapability(g.secret.profiles[a.family], effectiveBudget(g, a.budget)) + variation,
+        spikeAt: rng.chance(C.spikeChance) ? rng.int(1, FORECAST_STAGES) : null,
+      };
+      g.run = {
+        family: a.family, budget: a.budget, stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
+      };
+      g.lastRun = null;
+      advanceRun(g, rng);
+      break;
+    }
+    case "continue":
+      advanceRun(g, rng);
+      break;
+    case "rollBack": {
+      const run = g.run!;
+      run.spike = false;
+      run.rolledBackAt = run.stage;
+      g.secret.run!.final =
+        trueCapability(g.secret.profiles[run.family], effectiveBudget(g, run.budget) * C.rollbackKeeps) +
+        g.secret.run!.variation;
+      run.forecasts[run.stage - 1] = forecast(g, rng, run.stage);
+      break;
+    }
+    case "pushOn":
+      g.run!.spike = false;
+      g.run!.pushedOnAt = g.run!.stage;
+      if (!rng.chance(C.pushOnSurvival)) endRun(g, { kind: "lost", score: null, refund: 0, adopted: false });
+      break;
+    case "kill": {
+      const refund = g.run!.budget * (1 - g.run!.stage / (FORECAST_STAGES + 1));
+      g.cash += refund;
+      endRun(g, { kind: "killed", score: null, refund, adopted: false });
+      break;
+    }
+    case "launch":
+      g.cash -= C.launchCost;
+      g.product = { market: a.market, since: g.quarter };
+      break;
+    case "scout": {
+      g.cash -= C.scoutCost;
+      const right = rng.chance(C.scoutAccuracy);
+      const market = right ? g.secret.hotMarket : MARKETS.find((m) => m !== g.secret.hotMarket)!;
+      g.scouting.push({ market, quarter: g.quarter });
+      break;
+    }
+    case "consult":
+      g.cash += consultFee(g);
+      g.gigs += 1;
+      break;
+    case "hire":
+      g.arriving[a.role] += 1;
+      break;
+    case "raise": {
+      const target = boardTargetIfRaised(g);
+      g.stake = stakeAfterRaise(g, a.amount);
+      g.cash += a.amount;
+      g.raised = { amount: a.amount, quarter: g.quarter };
+      g.board = { target, due: g.quarter + C.boardGrace, confidence: C.boardConfidence };
+      break;
+    }
+    case "endQuarter":
+      endQuarter(g, rng);
+      break;
+  }
+  g.rng = rng.state;
+  return g;
+}
+
+/** Copies everything `apply` may change. Entries already in the logs are never edited. */
+function copy(g: Game): Game {
+  return {
+    ...g,
+    arriving: { ...g.arriving },
+    evidence: [...g.evidence],
+    scouting: [...g.scouting],
+    headlines: [...g.headlines],
+    history: [...g.history],
+    board: g.board && { ...g.board },
+    run: g.run && { ...g.run, forecasts: [...g.run.forecasts] },
+    secret: { ...g.secret, run: g.secret.run && { ...g.secret.run } },
+  };
+}
+
+function forecast(g: Game, rng: Rng, stage: number) {
+  const margin = C.forecastMargins[stage - 1]!;
+  return { value: g.secret.run!.final + rng.normal(margin), margin };
+}
+
+/** Runs the next quarter of the training budget, then pauses, or finishes the model. */
+function advanceRun(g: Game, rng: Rng) {
+  const run = g.run!;
+  if (run.stage === FORECAST_STAGES) return finishRun(g, rng);
+  run.stage += 1;
+  run.forecasts.push(forecast(g, rng, run.stage));
+  run.spike = g.secret.run!.spikeAt === run.stage;
+}
+
+function finishRun(g: Game, rng: Rng) {
+  const run = g.run!;
+  const { final } = g.secret.run!;
+  const score = final + rng.normal(C.finalMargin);
+  const effective = effectiveBudget(g, run.budget) * (run.rolledBackAt ? C.rollbackKeeps : 1);
+  g.evidence.push({
+    kind: "run", family: run.family, effective, cost: run.budget, reading: score, margin: C.finalMargin, quarter: g.quarter,
+  });
+  // A better-scoring model goes straight into any live product.
+  const adopted = !g.model || score > g.model.score;
+  if (adopted) {
+    g.model = { family: run.family, score, margin: C.finalMargin, quarter: g.quarter };
+    g.secret.capability = final;
+  }
+  endRun(g, { kind: "finished", score, refund: 0, adopted });
+}
+
+function endRun(g: Game, result: Omit<RunResult, "run">) {
+  g.lastRun = { ...result, run: g.run! };
+  g.run = null;
+  g.secret.run = null;
+}
+
+export function quarterRevenue(g: Game): number {
+  if (!g.product) return 0;
+  const hot = g.product.market === g.secret.hotMarket && g.quarter >= g.secret.takeoff;
+  const size = C.marketStart * C.marketGrowth ** (g.quarter - 1) * (hot ? C.takeoffMultiplier : 1);
+  const share = C.maxShare / (1 + Math.exp(-(g.secret.capability - frontierAt(g.quarter)) / C.shareWidth));
+  const boost = 1 + Math.min(C.engineerBoostCap, C.engineerBoost * (g.engineers - 1));
+  return size * share * boost;
+}
+
+function endQuarter(g: Game, rng: Rng) {
+  g.revenue = quarterRevenue(g);
+  g.cash += g.revenue * (1 - C.servingCost) - burn(g);
+  g.history.push({ quarter: g.quarter, revenue: g.revenue, cash: g.cash });
+
+  if (g.board && g.quarter >= g.board.due) {
+    const met = g.revenue >= g.board.target;
+    g.board.confidence = Math.min(C.boardConfidence, g.board.confidence + (met ? 1 : -1));
+  }
+  if (g.cash < 0) g.outcome = "bankrupt";
+  else if (g.board && g.board.confidence <= 0) g.outcome = "ousted";
+  else if (g.quarter === C.quarters) g.outcome = "finished";
+  if (g.outcome) return;
+
+  g.quarter += 1;
+  g.focus = C.focus;
+  g.gigs = 0;
+  g.researchers += g.arriving.researcher;
+  g.engineers += g.arriving.engineer;
+  g.arriving = { researcher: 0, engineer: 0 };
+  g.headlines.unshift({ quarter: g.quarter, text: headlineFor(g.quarter, rng) });
+}
