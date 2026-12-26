@@ -128,6 +128,23 @@ One page, no scrolling between decisions:
 - The simulation is a pure function of state, action and random seed, separate from the interface. This makes games replayable and lets scripted players test balance.
 - The build is one HTML file, so it can be sent to playtesters.
 
+## Cut-scenes
+
+Short animated scenes mark the company's firsts. Each plays once per game, takes about 5–7 seconds and can be skipped or turned off.
+
+| Scene | Plays when |
+|---|---|
+| Day one in the garage | The player starts from the opening letter |
+| First GPU rack | First test or training run |
+| First model in training | First training run starts; shows the chosen architecture reading, with more racks for a bigger budget |
+| First model says hello | First run to finish; what it says depends on its benchmark score |
+| First launch | First launch; offices or homes light up, depending on the market |
+| The board arrives | The raise; the pile of money matches the amount |
+| First new hire | The quarter they start |
+| Endings | Finished (a headquarters as tall as the final score), bankrupt or ousted |
+
+They change no rules. Until the game is over they use only what the player already knows, so a scene can't hint at a hidden truth.
+
 ## Out of scope
 
 Named staff, founder backgrounds, multiple funding rounds, buying hardware, data, safety and trust, acting rivals, open source, events, saving, sound, and anything after 2020.

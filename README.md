@@ -10,7 +10,7 @@ npm test         # rules and balance tests
 npm run balance  # scripted players, 5,000 games each
 ```
 
-Add `?seed=123` to the address to replay a particular game's hidden truths.
+Add `?seed=123` to the address to replay a particular game's hidden truths, or `?scenes` to watch every cut-scene.
 
 - `src/sim`: the rules, with no knowledge of the interface. Every tunable number is in `config.ts`.
-- `src/ui`: the screen.
+- `src/ui`: the screen. Cut-scenes are drawn in code: `milestones.ts` decides when they play and what they say, `scenes.ts` draws them.
