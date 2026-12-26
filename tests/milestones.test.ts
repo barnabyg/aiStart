@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { apply, newGame } from "../src/sim/game.ts";
+import type { Action, Game } from "../src/sim/game.ts";
+import { captionFor, cuesFor } from "../src/ui/milestones.ts";
+import type { Cue } from "../src/ui/milestones.ts";
+
+/** Plays actions in order and lists the scenes each one earned, as the page does. */
+function play(start: Game, actions: Action[]) {
+  let game = start;
+  const seen = new Set<Cue["id"]>();
+  const earned = actions.map((a) => {
+    const before = game;
+    game = apply(game, a);
+    const cues = cuesFor(before, a, game, seen);
+    cues.forEach((c) => seen.add(c.id));
+    return cues.map((c) => c.id);
+  });
+  return { game, earned };
+}
+
+/** A game whose next training run goes smoothly, so tests don't depend on a spike. */
+function smooth(change: Partial<Game> = {}): Game {
+  for (let seed = 1; ; seed++) {
+    const g = { ...newGame(seed), cash: 1e5, ...change };
+    if (apply(g, { type: "train", family: "Attention", budget: 400 }).secret.run!.spikeAt === null) return g;
+  }
+}
+
+const train: Action = { type: "train", family: "Attention", budget: 400 };
+const finish: Action[] = [{ type: "continue" }, { type: "continue" }, { type: "continue" }];
+
+test("the first test installs the rack, and later tests show nothing", () => {
+  const t: Action = { type: "test", family: "Recurrent", budget: 50 };
+  assert.deepEqual(play(newGame(1), [t, t]).earned, [["rack"], []]);
+});
+
+test("a first run without any tests shows the rack, then training, then the model's first words", () => {
+  const { earned } = play(smooth(), [train, ...finish]);
+  assert.deepEqual(earned, [["rack", "training"], [], [], ["words"]]);
+});
+
+test("killing the first run saves the first words for the run that finishes", () => {
+  const { game, earned } = play(smooth({ focus: 9 }), [train, { type: "kill" }]);
+  assert.deepEqual(earned, [["rack", "training"], []]);
+  assert.equal(cuesFor(game, { type: "continue" }, { ...game, model: { family: "Attention", score: 20, margin: 2, quarter: 1 } }, new Set())[0]!.id, "words");
+});
+
+test("launching and raising each get their own scene, once", () => {
+  const g = smooth({ focus: 20 });
+  const { earned } = play(g, [
+    train, ...finish, { type: "launch", market: "Consumer" }, { type: "launch", market: "Enterprise" }, { type: "raise", amount: 500 },
+  ]);
+  assert.deepEqual(earned.slice(4), [["launch"], [], ["board"]]);
+});
+
+test("a new hire's scene waits until they start", () => {
+  const { earned } = play(newGame(1), [{ type: "hire", role: "engineer" }, { type: "endQuarter" }, { type: "hire", role: "researcher" }, { type: "endQuarter" }]);
+  assert.deepEqual(earned, [[], ["hire"], [], []]);
+});
+
+test("each way the game can end has its scene, and nothing else plays alongside it", () => {
+  const end: Action = { type: "endQuarter" };
+  const joining = { arriving: { researcher: 1, engineer: 0 } };
+  assert.deepEqual(play({ ...newGame(1), cash: 10, ...joining }, [end]).earned, [["bankrupt"]]);
+  assert.deepEqual(play({ ...newGame(1), quarter: 16, ...joining }, [end]).earned, [["finished"]]);
+  assert.deepEqual(play({ ...newGame(1), quarter: 8, board: { target: 500, due: 5, confidence: 1 } }, [end]).earned, [["ousted"]]);
+});
+
+test("until the game ends, scenes are the same whatever the hidden truth is", () => {
+  const actions: Action[] = [
+    { type: "test", family: "Recurrent", budget: 50 }, train, ...finish,
+    { type: "launch", market: "Consumer" }, { type: "raise", amount: 500 }, { type: "hire", role: "engineer" }, { type: "endQuarter" },
+  ];
+  let game = smooth({ focus: 20 });
+  for (const a of actions) {
+    const before = game;
+    game = apply(game, a);
+    const twist = (g: Game): Game => ({
+      ...g,
+      secret: { profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, capability: -99, run: null },
+    });
+    const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
+    assert.deepEqual(show(before, game), show(twist(before), twist(game)));
+  }
+});

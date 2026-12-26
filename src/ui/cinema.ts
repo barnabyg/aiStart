@@ -1,0 +1,77 @@
+/** Plays one cut-scene on a canvas, fitted into the space above its caption. */
+import { Iso } from "./iso.ts";
+import type { Scene } from "./scenes.ts";
+
+export class Cinema {
+  private time = 0;
+  private last = 0;
+  private frame = 0;
+  private done = false;
+  private readonly still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private readonly watcher: ResizeObserver;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly caption: HTMLElement;
+  private readonly scene: Scene;
+  private readonly onDone: () => void;
+
+  constructor(canvas: HTMLCanvasElement, caption: HTMLElement, scene: Scene, onDone: () => void) {
+    this.canvas = canvas;
+    this.caption = caption;
+    this.scene = scene;
+    this.onDone = onDone;
+    if (this.still) {
+      this.time = scene.length;
+      this.finish();
+    } else this.frame = requestAnimationFrame(this.tick);
+    this.watcher = new ResizeObserver(() => this.paint());
+    this.watcher.observe(canvas);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.frame);
+    this.watcher.disconnect();
+  }
+
+  private finish() {
+    this.done = true;
+    this.onDone();
+  }
+
+  private tick = (now: number) => {
+    // Capped, so that switching tabs pauses the scene instead of jumping ahead.
+    this.time += Math.min(0.1, this.last ? (now - this.last) / 1000 : 0);
+    this.last = now;
+    this.paint();
+    if (!this.done && this.time >= this.scene.length) this.finish();
+    this.frame = requestAnimationFrame(this.tick);
+  };
+
+  private paint() {
+    const { canvas, scene } = this;
+    const sharp = Math.min(2, devicePixelRatio || 1);
+    const [w, h] = [Math.round(canvas.clientWidth * sharp), Math.round(canvas.clientHeight * sharp)];
+    if (!w || !h) return;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    drawScene(canvas, scene, this.time, h - this.caption.offsetHeight * sharp, sharp);
+  }
+}
+
+/** Draws one moment of a scene, centred in the top `height` pixels of the canvas. */
+export function drawScene(canvas: HTMLCanvasElement, scene: Scene, time: number, height = canvas.height, sharp = 1) {
+  const ctx = canvas.getContext("2d")!;
+  ctx.resetTransform();
+  ctx.fillStyle = scene.night ? "#10211b" : "#dbe5cd";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const zoom = Math.min(canvas.width / scene.size[0], height / scene.size[1]);
+  const s = new Iso(ctx, zoom / sharp);
+  const [cx, cy] = s.at(...scene.centre);
+  ctx.save();
+  ctx.translate(canvas.width / 2, height / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-cx, -cy);
+  scene.draw(s, time);
+  ctx.restore();
+}

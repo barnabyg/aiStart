@@ -7,7 +7,11 @@ import {
 } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
+import { Cinema } from "./cinema.ts";
 import { money, people, percent, quarterName, quarters, score } from "./format.ts";
+import { captionFor, cuesFor } from "./milestones.ts";
+import type { Cue } from "./milestones.ts";
+import { sceneFor } from "./scenes.ts";
 import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
@@ -33,6 +37,9 @@ const randomSeed = () => Math.floor(Math.random() * 1e9);
 
 let game: Game;
 let theatre: Theatre | null = null;
+/** Cut-scenes already shown this game, and those earned but not shown yet. */
+let seen = new Set<Cue["id"]>();
+let queue: Cue[] = [];
 let ui: {
   open: Pick | null;
   family: Family;
@@ -48,6 +55,8 @@ let ui: {
 function start(seed: number) {
   game = newGame(seed);
   theatre = null;
+  seen = new Set();
+  queue = [];
   ui = { open: null, family: "Recurrent", test: 50, train: 400, market: "Enterprise", role: "engineer", raise: 1000, table: false, notice: "" };
   render();
 }
@@ -147,13 +156,25 @@ function confirmLabel(id: Pick): string {
 
 // --- Taking an action -----------------------------------------------------------------
 
-function act(a: Action) {
+/** Every change to the game goes through here, so no milestone is missed. */
+function advance(a: Action) {
   const before = game;
   game = apply(game, a);
+  for (const cue of cuesFor(before, a, game, seen)) {
+    seen.add(cue.id);
+    queue.push(cue);
+  }
+  return before;
+}
+
+function act(a: Action) {
+  const before = advance(a);
   ui.notice = describe(a, before);
-  if (a.type === "train") theatre = new Theatre(game, before, paintTheatre);
   if (a.type === "endQuarter" || !game.focus) ui.open = null;
-  render();
+  playScenes(() => {
+    if (a.type === "train") theatre = new Theatre(game, before, paintTheatre);
+    render();
+  });
 }
 
 const change = (k: number) =>
@@ -246,7 +267,7 @@ function side() {
       ${game.product ? `<p class="big">${money(game.revenue)} <small>last quarter, in ${game.product.market}</small></p>` : `<p class="quiet">Nothing on sale yet.</p>`}
       ${game.history.some((h) => h.revenue) ? revenueChart(game) : ""}
       ${game.product && game.board ? `<p class="quiet">Dashed line: the board's ${money(game.board.target)} target.</p>` : ""}</section>
-    <section class="sheet news"><h2>Headlines</h2><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
+    <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
 
 function render() {
@@ -292,8 +313,7 @@ function runChoice(choice: string) {
   if (choice === "skip") return theatre.skip();
   if (choice === "close" || choice === "kill") {
     if (choice === "kill") {
-      const before = game;
-      game = apply(game, { type: "kill" });
+      const before = advance({ type: "kill" });
       ui.notice = describe({ type: "kill" }, before);
     } else {
       const s = theatre.result!.score;
@@ -302,11 +322,56 @@ function runChoice(choice: string) {
     theatre = null;
     modal.close();
     ui.open = null;
-    return render();
+    return playScenes(render);
   }
-  game = apply(game, { type: choice as "continue" | "rollBack" | "pushOn" });
+  advance({ type: choice as "continue" | "rollBack" | "pushOn" });
   theatre.update(game, choice as "continue" | "rollBack" | "pushOn");
   paintTheatre();
+}
+
+// --- Cut-scenes -----------------------------------------------------------------------
+
+const SETTING = "aistart.cutscenes";
+let scenesOn = readSetting();
+
+// Storage can be refused, for example in private windows. The choice then lasts until reload.
+function readSetting() {
+  try { return localStorage.getItem(SETTING) !== "off"; } catch { return true; }
+}
+function setScenes(on: boolean) {
+  scenesOn = on;
+  try { localStorage.setItem(SETTING, on ? "on" : "off"); } catch { /* see above */ }
+}
+
+let cinema: Cinema | null = null;
+let afterScenes = () => {};
+
+/** Shows whatever is queued, one scene at a time, then carries on. */
+function playScenes(then: () => void) {
+  afterScenes = then;
+  nextScene();
+}
+
+function nextScene() {
+  cinema?.stop();
+  cinema = null;
+  if (!scenesOn) queue = [];
+  const cue = queue.shift();
+  if (!cue) {
+    if (modal.classList.contains("scene")) {
+      modal.className = "";
+      modal.close();
+    }
+    return afterScenes();
+  }
+  const scene = sceneFor(cue);
+  const { title, text } = captionFor(cue);
+  show(`scene ${scene.night ? "night" : ""}`, `<canvas role="img" aria-label="${scene.alt.replaceAll('"', "&quot;")}"></canvas>
+    <div class="caption"><div><h2>${title}</h2><p>${text}</p></div>
+      <div class="scene-buttons"><button class="primary" id="next-scene" data-scene="next">Skip</button><button class="link" data-scene="off">Turn cut-scenes off</button></div></div>`);
+  const button = modal.querySelector<HTMLElement>("#next-scene")!;
+  button.focus();
+  cinema = new Cinema(modal.querySelector("canvas")!, modal.querySelector(".caption")!, scene, () => (button.textContent = "Continue"));
 }
 
 function openIntro() {
@@ -348,7 +413,7 @@ function openEnding() {
 // --- Events ---------------------------------------------------------------------------
 
 document.addEventListener("click", (e) => {
-  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-do],[data-toggle],[data-run],[data-close]");
+  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-do],[data-toggle],[data-run],[data-close],[data-scene]");
   if (!el) return;
   const d = el.dataset;
   if (d.open) {
@@ -357,12 +422,20 @@ document.addEventListener("click", (e) => {
   } else if (d.do === "end") act({ type: "endQuarter" });
   else if (d.do) act(chosenAction(d.do as Pick));
   else if (d.toggle) {
-    ui.table = !ui.table;
+    if (d.toggle === "scenes") setScenes(!scenesOn);
+    else ui.table = !ui.table;
     render();
+  } else if (d.scene) {
+    if (d.scene === "off") setScenes(false);
+    nextScene();
   } else if (d.run) runChoice(d.run);
   else if (d.close) {
     modal.close();
     if (d.close === "again") start(randomSeed());
+    if (d.close === "intro") {
+      queue = [{ id: "garage" }];
+      playScenes(render);
+    }
   }
 });
 
@@ -388,8 +461,14 @@ app.addEventListener("input", (e) => {
   if (board) board.innerHTML = evidenceBoard(game, plan());
 });
 
-// Overlays are decisions, not notices, so Escape doesn't dismiss them.
+// Overlays are decisions, not notices, so Escape doesn't dismiss them. It does skip a scene.
+// Browsers ignore `cancel` being prevented twice running, so the key itself is caught too.
 modal.addEventListener("cancel", (e) => e.preventDefault());
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !modal.open) return;
+  e.preventDefault();
+  if (cinema && !e.repeat) nextScene();
+});
 
 function showTip(e: Event) {
   const mark = (e.target as Element).closest?.<SVGElement>("[data-tip]");
@@ -405,4 +484,16 @@ document.addEventListener("pointerover", showTip);
 document.addEventListener("focusin", showTip);
 
 start(Number.isFinite(askedSeed) ? askedSeed : randomSeed());
-openIntro();
+if (new URLSearchParams(location.search).has("scenes")) {
+  // ?scenes shows every cut-scene in turn, for working on them.
+  scenesOn = true;
+  queue = [
+    { id: "garage" }, { id: "rack" },
+    ...FAMILIES.map((family, i): Cue => ({ id: "training", family, budget: 200 * 4 ** i })),
+    { id: "words", score: 10 }, { id: "words", score: 40 },
+    ...MARKETS.map((market): Cue => ({ id: "launch", market })),
+    { id: "board", amount: 2000 }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
+    { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  ];
+  playScenes(openIntro);
+} else openIntro();

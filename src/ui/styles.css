@@ -137,6 +137,7 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .theirs { background: var(--ink-2); } .yours { background: var(--press); }
 .big { font-size: 24px; font-weight: 700; font-stretch: 80%; margin-bottom: 6px; }
 .big small { font-weight: 400; font-stretch: 100%; color: var(--ink-2); }
+.news .link { font-size: 13px; }
 .news { display: flex; flex-direction: column; min-height: 0; }
 .news ol { flex: 1 1 0; min-height: 90px; overflow: auto; }
 .news li { font-size: 14px; padding: 6px 0; border-top: 1px solid var(--rule); }
@@ -185,6 +186,16 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
 .choices .ghost { justify-self: stretch; }
 .ghost:hover { border-color: var(--ink-2); }
 
+.scene { background: var(--desk); width: 100vw; height: 100dvh; overflow: hidden; }
+.scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene .caption { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; align-items: end; gap: 20px 40px; padding: 28px 36px; }
+.scene h2 { font-size: 40px; font-weight: 800; font-stretch: 75%; }
+.scene p { font-size: 18px; margin-top: 8px; max-width: 58ch; }
+.scene-buttons { display: grid; justify-items: end; gap: 6px; flex: none; }
+.scene-buttons .primary { min-width: 130px; }
+.night { --ink: #eef6e4; --ink-2: #a9c0b2; --press: #cfe8a9; --press-ink: #10211b; background: #10211b; }
+.night .primary:hover { background: #fff; border-color: #fff; }
+
 @media (max-width: 1100px) {
   .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .side { grid-column: 1 / -1; grid-template: auto / repeat(3, minmax(0, 1fr)); }
@@ -196,6 +207,10 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   header dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .actions { order: -1; }
   .letter { padding: 22px 20px; }
+  .scene .caption { flex-direction: column; align-items: stretch; padding: 18px 16px; }
+  .scene h2 { font-size: 30px; }
+  .scene p { font-size: 16px; }
+  .scene-buttons { grid-template-columns: auto auto; justify-content: space-between; align-items: center; }
   .theatre { padding: 18px 16px; }
   .theatre[open] { grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
   .theatre .meter b { font-size: 40px; }
