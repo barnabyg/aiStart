@@ -1,0 +1,156 @@
+/**
+ * Scripted players for balance checks. They see only what a human sees; the exception is
+ * the oracle, which is told the scaling family and marks the ceiling on good play.
+ */
+import { CONFIG as C, FAMILIES, MARKETS } from "./config.ts";
+import type { Family } from "./config.ts";
+import { apply, blocked, burn, finalScore, frontierAt, maxRaise, newGame } from "./game.ts";
+import type { Action, Game, TrainingRun } from "./game.ts";
+import { Rng } from "./rng.ts";
+
+type RunPolicy = (g: Game, run: TrainingRun) => Action;
+
+export interface Player {
+  name: string;
+  /** Plays one quarter's decisions, without ending the quarter. */
+  quarter: (t: Table) => void;
+  onRun?: RunPolicy;
+}
+
+/** A game in progress plus the player's own memory and dice. */
+export class Table {
+  g: Game;
+  rng: Rng;
+  family: Family | null = null;
+  lastTrained = -9;
+  policy: RunPolicy;
+  constructor(seed: number, policy: RunPolicy) {
+    this.g = newGame(seed);
+    this.rng = new Rng(seed ^ 0x5bd1e995);
+    this.policy = policy;
+  }
+  /** Takes the action if it's allowed; plays any training run it starts to the end. */
+  try(a: Action): boolean {
+    if (blocked(this.g, a)) return false;
+    this.g = apply(this.g, a);
+    while (this.g.run) this.g = apply(this.g, this.policy(this.g, this.g.run));
+    return true;
+  }
+}
+
+export const rollBack: RunPolicy = (_, run) => ({ type: run.spike ? "rollBack" : "continue" });
+export const pushOn: RunPolicy = (_, run) => ({ type: run.spike ? "pushOn" : "continue" });
+/** Kills a run once its forecast is below the frontier by more than the forecast's margin. */
+export const killBad: RunPolicy = (g, run) => {
+  const f = run.forecasts.at(-1)!;
+  return f.value + f.margin < frontierAt(g.quarter) ? { type: "kill" } : rollBack(g, run);
+};
+
+type Pick = (t: Table) => Family;
+
+const bestBy = (score: (f: Family) => number) =>
+  FAMILIES.reduce((a, b) => (score(b) > score(a) ? b : a));
+
+const readings = (g: Game, f: Family) =>
+  g.evidence.filter((e) => e.family === f).sort((a, b) => a.effective - b.effective);
+
+const byCheapest: Pick = (t) => bestBy((f) => readings(t.g, f)[0]!.reading);
+
+const bySlope: Pick = (t) =>
+  bestBy((f) => {
+    const all = readings(t.g, f);
+    const [small, large] = [all[0]!, all.at(-1)!];
+    const slope = (large.reading - small.reading) / Math.log2(large.effective / small.effective);
+    return large.reading + slope * Math.log2(1000 / large.effective);
+  });
+
+/** Tests each family at the given sizes, then raises, trains, ships and keeps retraining. */
+function lab(sizes: number[], pick: Pick) {
+  return (t: Table) => {
+    if (sizes.length && t.g.quarter <= FAMILIES.length) {
+      for (const budget of sizes) t.try({ type: "test", family: FAMILIES[t.g.quarter - 1]!, budget });
+      t.try({ type: "consult" });
+      return;
+    }
+    t.family ??= pick(t);
+    if (!t.g.raised) {
+      t.try({ type: "raise", amount: Math.min(2000, maxRaise(t.g)) });
+      t.try({ type: "consult" });
+      return;
+    }
+    const budget = Math.min(1600, Math.floor(t.g.cash - burn(t.g) * 3));
+    const behind = !t.g.model || t.g.model.score < frontierAt(t.g.quarter) + 3;
+    if (behind && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
+      if (t.try({ type: "train", family: t.family, budget })) t.lastTrained = t.g.quarter;
+    }
+    if (t.g.model && !t.g.product) {
+      if (!t.g.scouting.length) t.try({ type: "scout" });
+      t.try({ type: "launch", market: t.g.scouting[0]?.market ?? t.rng.pick(MARKETS) });
+    }
+    if (t.g.cash > burn(t.g) * 6 && t.g.engineers + t.g.arriving.engineer < 3) t.try({ type: "hire", role: "engineer" });
+    if (t.g.cash < burn(t.g) * 5) t.try({ type: "consult" });
+  };
+}
+
+const TWO_SIZES = [30, 120];
+
+export const PLAYERS: Player[] = [
+  { name: "Only consults", quarter: (t) => { t.try({ type: "consult" }); t.try({ type: "consult" }); } },
+  { name: "Trusts cheap tests", quarter: lab([50], byCheapest) },
+  {
+    name: "All in, no reserve",
+    quarter: (t) => {
+      t.family ??= t.rng.pick(FAMILIES);
+      if (t.g.quarter === 1) t.try({ type: "train", family: t.family, budget: 800 });
+      else if (!t.g.product) {
+        t.try({ type: "launch", market: t.rng.pick(MARKETS) });
+        t.try({ type: "raise", amount: Math.min(2000, maxRaise(t.g)) });
+      } else if (t.g.cash > 900 && t.g.model!.score < frontierAt(t.g.quarter) + 3) {
+        t.try({ type: "train", family: t.family, budget: Math.floor(t.g.cash - 200) });
+      }
+    },
+  },
+  { name: "Always picks Attention", quarter: lab([], () => "Attention") },
+  { name: "Tests at two sizes", quarter: lab(TWO_SIZES, bySlope) },
+  { name: "  … and pushes through spikes", quarter: lab(TWO_SIZES, bySlope), onRun: pushOn },
+  { name: "  … and kills poor runs", quarter: lab(TWO_SIZES, bySlope), onRun: killBad },
+  { name: "Knows the answer", quarter: lab([], (t) => FAMILIES.find((f) => t.g.secret.profiles[f] === "scaler")!) },
+];
+
+export interface Summary {
+  name: string;
+  bankrupt: number;
+  ousted: number;
+  median: number;
+  top10: number;
+  foundScaler: number | null;
+}
+
+export function summarise(player: Player, games: number): Summary {
+  const scores: number[] = [];
+  const count = { bankrupt: 0, ousted: 0, finished: 0 };
+  let chose = 0;
+  let right = 0;
+  for (let seed = 0; seed < games; seed++) {
+    const t = new Table(seed, player.onRun ?? rollBack);
+    while (!t.g.outcome) {
+      player.quarter(t);
+      t.try({ type: "endQuarter" });
+    }
+    count[t.g.outcome]++;
+    scores.push(finalScore(t.g));
+    if (t.family) {
+      chose++;
+      if (t.g.secret.profiles[t.family] === "scaler") right++;
+    }
+  }
+  scores.sort((a, b) => a - b);
+  return {
+    name: player.name,
+    bankrupt: count.bankrupt / games,
+    ousted: count.ousted / games,
+    median: scores[Math.floor(games / 2)]!,
+    top10: scores[Math.floor(games * 0.9)]!,
+    foundScaler: chose ? right / chose : null,
+  };
+}

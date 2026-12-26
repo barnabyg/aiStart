@@ -1,0 +1,16 @@
+# AI Start
+
+A turn-based strategy game about running an AI start-up from 2017. This is the 2017–2020 prototype; see the [design](docs/design/prototype-2017-2020.md).
+
+```bash
+npm install
+npm run dev      # play it locally
+npm run build    # one self-contained file: dist/index.html
+npm test         # rules and balance tests
+npm run balance  # scripted players, 5,000 games each
+```
+
+Add `?seed=123` to the address to replay a particular game's hidden truths.
+
+- `src/sim`: the rules, with no knowledge of the interface. Every tunable number is in `config.ts`.
+- `src/ui`: the screen.
