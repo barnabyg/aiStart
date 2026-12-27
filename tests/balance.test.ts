@@ -66,3 +66,16 @@ test("how busy a player is after launch is unknown if they never launch", () => 
   assert.equal(s.focusAfterLaunch, null);
   assert.equal(s.idleAfterLaunch, null);
 });
+
+test("a scripted player updates the model it has instead of retraining for a technique", () => {
+  const player = PLAYERS.find((p) => p.name.endsWith("researches and updates"))!;
+  const t = new Table(3, rollBack);
+  let updates = 0;
+  while (!t.g.outcome) {
+    const { models } = t.g;
+    player.quarter(t);
+    updates += models.filter((m, i) => t.g.models[i]!.techniques.length > m.techniques.length).length;
+    t.try({ type: "endQuarter" });
+  }
+  assert.ok(updates > 0, "it should have updated a model");
+});

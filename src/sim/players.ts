@@ -4,7 +4,7 @@
  */
 import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS } from "./config.ts";
 import type { Family, Market, TechniqueId } from "./config.ts";
-import { apply, bestModel, blocked, burn, finalScore, frontierAt, isFinished, maxRaise, modelTechniques, newGame, offeredTechniques } from "./game.ts";
+import { apply, bestModel, blocked, burn, finalScore, frontierAt, isFinished, maxRaise, newGame, offeredTechniques, updateAdds } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
 
@@ -72,10 +72,15 @@ type Study = (t: Table) => TechniqueId | null;
 /** Finishes one technique before starting the next, in the order they're listed. */
 const inOrder: Study = (t) => offeredTechniques().find((id) => !isFinished(t.g, id)) ?? null;
 
-interface Habits { bothMarkets?: boolean; study?: Study }
+interface Habits {
+  bothMarkets?: boolean;
+  study?: Study;
+  /** Updates its model with what it learns, rather than training a new one for it. */
+  updates?: boolean;
+}
 
 /** Tests each family at the given sizes, then raises, trains, ships and keeps retraining. */
-function lab(sizes: number[], pick: Pick, { bothMarkets = false, study = () => null }: Habits = {}) {
+function lab(sizes: number[], pick: Pick, { bothMarkets = false, study = () => null, updates = false }: Habits = {}) {
   return (t: Table) => {
     if (sizes.length && t.g.quarter <= FAMILIES.length) {
       for (const budget of sizes) t.try({ type: "test", family: FAMILIES[t.g.quarter - 1]!, budget });
@@ -91,8 +96,8 @@ function lab(sizes: number[], pick: Pick, { bothMarkets = false, study = () => n
     const budget = Math.min(1600, Math.floor(t.g.cash - burn(t.g) * 3));
     const model = bestModel(t.g);
     const behind = !model || model.score < frontierAt(t.g.quarter) + 3;
-    const learned = !!model && modelTechniques(t.g).some((id) => !model.techniques.includes(id));
-    if ((behind || learned) && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
+    const learned = !!model && updateAdds(t.g).length > 0;
+    if ((behind || (learned && !updates)) && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
       if (t.try({ type: "train", family: t.family, budget })) t.lastTrained = t.g.quarter;
     }
     if (t.g.models.length && !t.g.products.length) {
@@ -100,6 +105,7 @@ function lab(sizes: number[], pick: Pick, { bothMarkets = false, study = () => n
       t.try(launchIn(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS)));
     }
     if (bothMarkets && t.g.products.length) for (const market of MARKETS) t.try(launchIn(market));
+    if (updates && t.g.cash > burn(t.g) * 3) t.try({ type: "update" });
     const technique = study(t);
     if (technique && t.g.cash > burn(t.g) * 3) t.try({ type: "research", technique });
     // Two to spare earn the full revenue boost.
@@ -133,6 +139,7 @@ export const PLAYERS: Player[] = [
   { name: "  … and kills poor runs", quarter: lab(TWO_SIZES, bySlope), onRun: killBad },
   { name: "  … and sells in both markets", quarter: lab(TWO_SIZES, bySlope, { bothMarkets: true }) },
   { name: "  … and researches and retrains", quarter: lab(TWO_SIZES, bySlope, { study: inOrder }) },
+  { name: "  … and researches and updates", quarter: lab(TWO_SIZES, bySlope, { study: inOrder, updates: true }) },
   { name: "Knows the answer", quarter: lab([], (t) => FAMILIES.find((f) => t.g.secret.profiles[f] === "scaler")!) },
 ];
 

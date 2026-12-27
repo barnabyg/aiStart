@@ -119,3 +119,12 @@ test("repeated tests at one size are drawn side by side", () => {
   const xs = [...svg.matchAll(/class="hit" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
   assert.equal(new Set(xs).size, 3);
 });
+
+test("an update gets a remark that doesn't say how much it helped", () => {
+  const trained = play(smooth(), story.slice(1, 6)).at(-1)!;
+  const before: Game = { ...trained, projects: [{ technique: "feedback", steps: 3, readings: [], worked: 0 }] };
+  const after = apply(before, { type: "update" });
+  assert.equal(remarkFor(before, after)!.text, "It's picked up a thing or two.");
+  const strong = (g: Game): Game => ({ ...g, secret: { ...g.secret, strengths: { ...g.secret.strengths, feedback: "breakthrough" } } });
+  assert.deepEqual(remarkFor(strong(before), strong(after)), remarkFor(before, after));
+});

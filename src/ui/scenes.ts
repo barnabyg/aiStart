@@ -2,7 +2,8 @@
  * The cut-scenes. Each is a drawing that depends only on the time since it began, so it can
  * be skipped to its end, frozen for people who prefer less motion, or drawn at any moment.
  */
-import type { Family } from "../sim/config.ts";
+import { TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import type { Family, TechniqueId } from "../sim/config.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { firstWords } from "./milestones.ts";
@@ -449,6 +450,95 @@ function words(score: number): Scene {
   };
 }
 
+const STEPS = ["Try it", "Try it again", "Write it down"];
+
+/** The same for every technique but for its name, so it can't say how strong one is. */
+function technique(id: TechniqueId): Scene {
+  const { name } = TECHNIQUES[id];
+  const BINDER = "#c8475a", SHELF = { x: 7.3, z: 2.2 };
+  return {
+    length: 6.8, night: false, centre: [4.9, 2.6, 1.5], size: [440, 380],
+    alt: `Your team ticks off the last of three steps on a whiteboard headed "${name}". Pages drop into a binder on the table. You carry it to an empty shelf, and everyone waves.`,
+    draw(s, t) {
+      room(s, 10, 5.4, 4, 1, "#eef3e2", "#c3d2b0");
+      s.on("left", 0.5, 0, 3.7, (c) => {
+        rect(c, 0, 0, 152, 76, PAPER);
+        c.fillStyle = INK;
+        c.font = "700 12px Archivo, sans-serif";
+        c.fillText(name, 8, 16);
+        c.fillRect(8, 20, c.measureText(name).width, 1.2);
+        c.save();
+        c.translate(88, 28);
+        c.scale(0.75, 0.95);
+        network(c, () => 1);
+        c.restore();
+        c.font = "600 10px Archivo, sans-serif";
+        STEPS.forEach((step, i) => {
+          const y = 28 + i * 15;
+          rect(c, 9, y, 9, 9, "#ffffff");
+          c.fillStyle = INK;
+          c.fillText(step, 24, y + 8);
+          // Two are done before we arrive. The last is ticked as we watch.
+          const p = i < 2 ? 1 : ease(t, 3, 0.35);
+          if (p <= 0) return;
+          c.save();
+          c.strokeStyle = "#2f8f5c";
+          c.lineWidth *= 2;
+          c.beginPath();
+          c.moveTo(10, y + 4);
+          c.lineTo(10 + 3 * clamp(p * 2), y + 4 + 4 * clamp(p * 2));
+          if (p > 0.5) c.lineTo(13 + 8 * (p * 2 - 1), y + 8 - 11 * (p * 2 - 1));
+          c.stroke();
+          c.restore();
+        });
+      });
+      // Room on the shelf for every technique there is.
+      const slot = 0.44, width = TECHNIQUE_IDS.length * slot + 0.1;
+      s.box(SHELF.x, 0, SHELF.z - 0.1, width, 0.55, 0.1, WOOD);
+      const binder = (x: number, y: number, z: number) => {
+        s.box(x, y, z, 0.32, 0.45, 0.72, BINDER);
+        s.on("left", x, y + 0.45, z + 0.72, (c) => rect(c, 2, 3, 4.3, 8, PAPER, false));
+      };
+      const picked = t > 3.9, walked = ease(t, 4, 1.2), put = ease(t, 5.2, 0.5);
+      if (put >= 1) binder(SHELF.x + 0.1, 0.06, SHELF.z);
+
+      const cheer = t > 5.8;
+      const joy = (i: number): Pose => (cheer ? { wave: Math.min(t, 7.8) + i, hop: t < 7.8 ? Math.abs(Math.sin((t - 5.8) * 6 + i)) * 0.3 : 0 } : {});
+      s.person(1.5, 1.2, TEAM[0], { back: !cheer, ...(t > 2.7 && t < 3.5 ? { wave: 0.14 } : {}), ...joy(0) });
+      const at = { x: 4.4 + 3.1 * walked, y: 2.1 - 0.8 * walked };
+      const walking = walked > 0 && walked < 1;
+      const you = () => s.person(at.x, at.y, YOU, { back: walked >= 1 && !cheer, gaze: picked ? 0.8 : 0, ...(walking ? { walk: t * 9 } : {}), ...joy(1) });
+      const held = () => {
+        if (!picked || put >= 1) return;
+        const from = { x: at.x + 0.1, y: at.y + 0.2, z: 0.75 };
+        s.fade(ease(t, 3.9, 0.2) * 3, () => binder(from.x + (SHELF.x + 0.1 - from.x) * put, from.y + (0.06 - from.y) * put, from.z + (SHELF.z - from.z) * put));
+      };
+      // Facing the shelf, you're between us and the binder.
+      for (const draw of walked < 1 ? [you, held] : [held, you]) draw();
+
+      s.person(2.7, 2.9, TEAM[1], { sit: true, gaze: cheer ? 0.6 : 0.8, ...joy(2), hop: 0 });
+      s.person(6.4, 2.9, TEAM[2], { sit: true, gaze: cheer ? 0.6 : -0.8, ...joy(3), hop: 0 });
+      table(s, 2.2, 3, 4.7, 1.3, 0.8, PINE);
+      if (!picked) {
+        s.box(4.1, 3.3, 0.9, 0.72, 0.6, 0.08, BINDER);
+        const lands = (page: number) => 0.5 + page * 0.3;
+        const page = (z: number) => s.on("top", 4.16, 3.35, z, (c) => {
+          rect(c, 0, 0, 0.6 * UNIT, 0.5 * UNIT, PAPER);
+          c.fillStyle = "#8fa396";
+          for (let l = 0; l < 4; l++) c.fillRect(2.5, 2.5 + l * 2.6, l === 3 ? 6 : 10, 1);
+        });
+        // The pile is one block, or the outlines of its pages would turn it black.
+        const pile = Array.from({ length: 7 }, (_, i) => i).filter((i) => t >= lands(i) + 0.55).length;
+        s.box(4.16, 3.35, 0.98, 0.6, 0.5, pile * 0.04, PAPER);
+        if (pile) page(0.98 + pile * 0.04);
+        for (let i = pile; i < 7; i++) s.drop(t, lands(i), (z) => page(1.02 + i * 0.04 + z));
+        s.drop(t, 3.3, (z) => s.box(4.1, 3.3, 1.26 + z, 0.72, 0.6, 0.06, BINDER));
+      }
+      plant(s, 9.3, 4.6);
+    },
+  };
+}
+
 function launch(market: "Enterprise" | "Consumer"): Scene {
   const N = 7, GAP = 2.1, mid = 3 * GAP + 0.7;
   return {
@@ -722,6 +812,7 @@ export function sceneFor(cue: Cue): Scene {
     case "rack": return rack;
     case "training": return training(cue.family, cue.budget);
     case "words": return words(cue.score);
+    case "technique": return technique(cue.technique);
     case "launch": return launch(cue.market);
     case "board": return board(cue.amount);
     case "hire": return hire(cue.role);

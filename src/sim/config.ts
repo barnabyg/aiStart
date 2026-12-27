@@ -119,6 +119,7 @@ export const CONFIG = {
   /** The reading after each step. The last step gives none. */
   researchMargins: [4, 2],
   researchersPerProject: 2,
+  updateCost: 100,
 
   launchCost: 60,
   scoutCost: 20,
