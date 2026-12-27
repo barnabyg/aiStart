@@ -98,7 +98,7 @@ export function techniqueBoard(g: Game): string {
         style="left:${at(r.value - r.margin)}%;width:${at(r.value + r.margin) - at(r.value - r.margin)}%"><i style="left:${((at(r.value) - at(r.value - r.margin)) / (at(r.value + r.margin) - at(r.value - r.margin))) * 100}%"></i></span>`;
     });
     const unknown = `${name}: no reading yet, so it counts as solid`;
-    return `<li><div class="about"><b>${name}</b>${progress(g, t)}<small>${status(g, t)}</small><small class="helps">${helpsLine(g, t)} ${neededLine(t)}</small></div>
+    return `<li><div class="about"><b>${name}</b>${progress(g, t)}<small class="helps">${status(g, t) && `<b>${status(g, t)}.</b> `}${helpsLine(g, t)} ${neededLine(t)}</small></div>
       <div class="scale">${lines}${marks.join("") || `<span class="unknown" tabindex="0" role="img" aria-label="${unknown}" data-tip="${unknown}" style="left:${at(STRENGTHS.solid.points)}%">?</span>`}</div></li>`;
   };
   const labels = Object.values(STRENGTHS).map(({ points }) => `<span style="left:${at(points)}%">${points}</span>`).join("");
