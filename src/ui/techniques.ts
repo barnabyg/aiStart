@@ -15,7 +15,7 @@ const names = (ids: ProductId[]) => ids.map((id) => PRODUCTS[id].name);
 /** Which products a technique helps and by how much: "Full: Chat. Half: API." */
 const helpsLine = (t: TechniqueId) =>
   ([["Full", 1], ["Half", 0.5]] as const).map(([label, share]) => [label, helped(t).filter((id) => fullShare(t, id) === share)] as const)
-    .filter(([, ids]) => ids.length).map(([label, ids]) => `${label}: ${names(ids).join(", ")}.`).join(" ");
+    .filter(([, ids]) => ids.length).map(([label, ids]) => `${label}: ${names(ids).join(", ")}.`).join(" ") + (t === "reasoning" ? " Only at high effort." : "");
 
 const inWords = (n: number) => ["none", "one", "two", "three", "four", "five"][n] ?? String(n);
 
@@ -30,7 +30,8 @@ export function effectLine(g: Game, t: TechniqueId): string {
   const { points, margin } = estimate(g, t);
   const adds = helped(t).sort((a, b) => fullShare(t, b) - fullShare(t, a)).map((id) => `${score(points * fullShare(t, id))} to ${PRODUCTS[id].name}`);
   if (!adds.length) return "";
-  return `Adds ${listed(adds)}, ${margin === null ? "if it turns out solid" : "going by your latest reading"}.`;
+  const cost = t === "reasoning" ? ` Only at high effort, which you set for each product and which adds ${C.highEffortCost * 100} points to its serving cost.` : "";
+  return `Adds ${listed(adds)}, ${margin === null ? "if it turns out solid" : "going by your latest reading"}.${cost}`;
 }
 
 const reading = (r: { value: number; margin: number }) => `${score(r.value)} ±${r.margin}`;
@@ -48,7 +49,9 @@ export function techniqueChoice(g: Game, t: TechniqueId): string {
 
 function status(g: Game, t: TechniqueId): string {
   if (!isFinished(g, t)) return "";
-  return !TECHNIQUES[t].inModels ? "Working" : bestModel(g)?.techniques.includes(t) ? "In use" : "Not in a model yet";
+  const inModel = bestModel(g)?.techniques.includes(t);
+  if (t === "reasoning" && inModel && !g.products.some((p) => p.effort === "high")) return "Ready to turn up";
+  return !TECHNIQUES[t].inModels ? "Working" : inModel ? "In use" : "Not in a model yet";
 }
 
 // The scale runs a little past the possible strengths, as readings can.
