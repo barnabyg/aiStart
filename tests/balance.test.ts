@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishedTechniques, offeredTechniques } from "../src/sim/game.ts";
+import { finishedTechniques } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player } from "../src/sim/players.ts";
 
@@ -34,8 +34,8 @@ test("a player that researches also builds what it learns into its models", () =
     player.quarter(t);
     t.try({ type: "endQuarter" });
   }
-  // One project at a time leaves room for only the first two.
-  assert.deepEqual(finishedTechniques(t.g).slice(0, 2), offeredTechniques().slice(0, 2));
+  // The game is too short for it to finish them all.
+  assert.deepEqual(finishedTechniques(t.g), ["feedback", "context"]);
   assert.ok(t.g.models.some((m) => m.techniques.length), "a model should have a technique in it");
 });
 

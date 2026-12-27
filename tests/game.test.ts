@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
-  newGame, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, trueCapability, valuation,
+  newGame, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
 import type { ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
@@ -153,7 +153,7 @@ test("engineers are limited to one per product, one for the next launch if there
 
 test("each engineer beyond one per product adds 25% to the revenue of every product, up to 50%", () => {
   const selling = (engineers: number, ...products: ProductId[]): Game =>
-    ({ ...withModel(frontierAt(1)), engineers, products: products.map((id) => ({ id, since: 1 })) });
+    ({ ...withModel(frontierAt(1)), engineers, products: products.map((id) => ({ id, since: 1, effort: "normal" })) });
   // Level with the best rival, a product earns a quarter of its $350k market.
   const each = 87.5;
   assert.deepEqual([1, 2, 3, 4].map((n) => quarterRevenue(selling(n, "api"))), [each, each * 1.25, each * 1.5, each * 1.5]);
@@ -585,7 +585,7 @@ test("a coding product costs the same to launch as any other and needs its own e
 });
 
 test("a product on sale always has a model to run on, whatever is trained later", () => {
-  let g = play(withModels([31, "tools"]), launch("cli"), launch("gui"), end);
+  let g = play(withModels([31, "tools", "reasoning"]), launch("cli"), launch("gui"), { type: "setEffort", product: "gui", effort: "high" }, end);
   const first = g.models[0];
   // Each new model lacks tool use, and they come out both better and worse than the first.
   for (const budget of [200, 3000, 400]) {
@@ -627,7 +627,8 @@ test("each coding product gets its share of every technique in the game", () => 
   const sells = (id: ProductId, points: number, ...techniques: TechniqueId[]) => {
     const g = withStrengths(withModels([30, "tools", ...techniques]), { tools: "deadEnd", ...Object.fromEntries(techniques.map((t) => [t, "breakthrough"])) });
     g.secret.capabilities = [20 + points];
-    return quarterRevenue(apply(g, launch(id)));
+    const selling = apply(g, launch(id));
+    return quarterRevenue(techniques.includes("reasoning") ? apply(selling, { type: "setEffort", product: id, effort: "high" }) : selling);
   };
   for (const technique of offeredTechniques()) {
     (["cli", "gui"] as const).forEach((id, i) => {
@@ -647,4 +648,164 @@ test("both products in a market rise when it takes off, and neither in the other
     if (PRODUCTS[id].market === hotMarket) assert.ok(rose > 3.5, `${id} rose ${rose}`);
     else assert.ok(rose < 1.1, `${id} rose ${rose}`);
   }
+});
+
+test("finishing efficient serving cuts what every product pays to serve customers, from that quarter", () => {
+  for (const [strength, cost] of [["breakthrough", 0.1], ["solid", 0.15], ["deadEnd", 0.23]] as const) {
+    let g: Game = withStrengths({ ...withModel(frontierAt(1)), cash: 1e4, engineers: 2 }, { serving: strength });
+    g = play(g, { type: "launch", product: "api" });
+    const closing = (before: Game) => {
+      const after = apply(before, end);
+      return { after, keeps: (after.cash - before.cash + burn(before)) / after.revenue };
+    };
+    for (let step = 1; step <= 3; step++) {
+      g = apply(g, research("serving"));
+      if (step === 3) break;
+      const { after, keeps } = closing(g);
+      near(keeps, 0.75);
+      g = after;
+    }
+    const { after, keeps } = closing(g);
+    near(keeps, 1 - cost);
+    // A product launched later pays the same.
+    near(closing(apply(after, { type: "launch", product: "chat" })).keeps, 1 - cost);
+  }
+});
+
+test("runway uses the new serving cost as soon as efficient serving is finished", () => {
+  const start = withStrengths({ ...withModel(frontierAt(1)), cash: 1e4 }, { serving: "breakthrough" });
+  const g = play(start, { type: "launch", product: "api" }, research("serving"), end, research("serving"), end);
+  // The starting team burns $150k.
+  near(runway(g), g.cash / (150 - g.revenue * 0.75));
+  const done = apply(g, research("serving"));
+  near(runway(done), done.cash / (150 - g.revenue * 0.9));
+});
+
+test("efficient serving adds nothing to quality or to revenue, for you or your rivals", () => {
+  const g = withStrengths({ ...withModel(20), cash: 1e4, engineers: 2 }, { serving: "breakthrough" });
+  const plain = play(g, end, end);
+  const done = finish(g, "serving");
+  for (const id of ["api", "chat"] as const) {
+    assert.deepEqual([quality(done, id), rivalQuality(done, id)], [quality(plain, id), rivalQuality(plain, id)]);
+    const sells = (from: Game) => quarterRevenue(apply({ ...from, focus: 3 }, { type: "launch", product: id }));
+    assert.equal(sells(done), sells(plain));
+  }
+  assert.deepEqual(bestModel(trainOut({ ...done, focus: 3 }))!.techniques, [], "it isn't part of a model");
+});
+
+test("a reading of efficient serving stands for a serving cost, matching the design at each possible strength", () => {
+  assert.deepEqual([1, 5, 10].map(servingCostAt), [0.23, 0.15, 0.1]);
+  near(servingCostAt(3), 0.19);
+  near(servingCostAt(7.5), 0.125);
+  assert.deepEqual([servingCostAt(-4), servingCostAt(16)], [0.23, 0.1], "never outside what is possible");
+});
+
+test("what serving will cost stays hidden until efficient serving is finished", () => {
+  const seen = (strength: Strength) => {
+    const g = withStrengths({ ...withModel(20), cash: 1e4 }, { serving: strength });
+    const { secret: _, projects: __, ...rest } = play(g, { type: "launch", product: "api" }, research("serving"), end, research("serving"), end);
+    return { ...rest, runway: runway({ ...g, ...rest }) };
+  };
+  assert.deepEqual(seen("breakthrough"), seen("deadEnd"));
+});
+
+const effort = (product: ProductId, to: "normal" | "high"): Action => ({ type: "setEffort", product, effort: to });
+
+/** A company level with its rivals, selling the API and Chat on a model that has reasoning effort. */
+function reasoningCompany(strength: Strength = "solid"): Game {
+  const g = withStrengths({ ...withModel(frontierAt(1)), engineers: 2 }, { reasoning: strength });
+  g.models = [{ ...g.models[0]!, techniques: ["reasoning"] }];
+  return play(g, { type: "launch", product: "api" }, { type: "launch", product: "chat" });
+}
+
+test("reasoning effort can be researched and goes into new models like any other technique", () => {
+  const done = apply(finish({ ...newGame(1), cash: 1e5 }, "reasoning"), end);
+  assert.deepEqual(bestModel(trainOut(done))!.techniques, ["reasoning"]);
+});
+
+test("a product with reasoning effort switches between normal and high for free, as often as you like", () => {
+  const broke = { ...reasoningCompany(), focus: 0, cash: 0 };
+  const settings = (g: Game) => g.products.map((p) => p.effort);
+  assert.deepEqual(settings(broke), ["normal", "normal"], "products launch at normal effort");
+  const up = apply(broke, effort("chat", "high"));
+  assert.deepEqual([up.focus, up.cash, settings(up)], [0, 0, ["normal", "high"]]);
+  assert.equal(blocked(up, effort("chat", "high")), "Chat is already at high effort.");
+  assert.deepEqual(apply(up, effort("chat", "normal")), broke, "switching back leaves no trace");
+  assert.equal(blocked(play(up, { type: "retire", product: "chat" }), effort("chat", "normal")), "Chat isn't on sale.");
+});
+
+test("high effort needs reasoning effort in the model the product would run on", () => {
+  const without = apply(withModel(20), { type: "launch", product: "api" });
+  assert.equal(blocked(without, effort("api", "high")), "API's model doesn't have reasoning effort yet.");
+
+  // Newer models can score lower. At normal effort the API stays on the old one; at high effort the new one is better.
+  const g = apply(withModel(30), { type: "launch", product: "api" });
+  g.models.push({ ...g.models[0]!, score: 29, techniques: ["reasoning"] });
+  g.secret.capabilities.push(29);
+  assert.equal(modelFor(g, "api"), g.models[0]);
+  assert.equal(modelFor(apply(g, effort("api", "high")), "api"), g.models[1]);
+  g.models[1] = { ...g.models[1]!, score: 27 };
+  assert.equal(blocked(g, effort("api", "high")), "API's model doesn't have reasoning effort yet.", "27 + 2.5 doesn't beat 30");
+});
+
+test("high effort gives a product half of a reasoning technique's points, and normal effort none", () => {
+  const level = 87.5;
+  for (const [strength, points] of [["breakthrough", 10], ["solid", 5], ["deadEnd", 1]] as const) {
+    const g = reasoningCompany(strength);
+    assert.deepEqual([quality(g, "api"), quarterRevenue(g)], [16, level * 2], "having it in the model isn't enough");
+    const up = apply(g, effort("api", "high"));
+    near(quarterRevenue(up), level + quarterRevenue(apply(withModel(16 + points / 2), { type: "launch", product: "api" })));
+    assert.equal(rivalQuality(up, "api"), rivalQuality(g, "api"), "rivals don't follow your setting");
+    assert.deepEqual([quality(up, "api"), quality(up, "chat")], [18.5, 16], "without a reading it counts as solid");
+    up.projects = [{ technique: "reasoning", steps: 3, worked: 1, readings: [{ value: 2, margin: 4, quarter: 1 }, { value: 8, margin: 2, quarter: 2 }] }];
+    assert.equal(quality(up, "api"), 20);
+  }
+});
+
+test("high effort adds 15 points to one product's serving cost, which cash and runway both use", () => {
+  const base = servingCost(newGame(1), "api");
+  const g = reasoningCompany();
+  const up = apply(g, effort("chat", "high"));
+  near(servingCost(up, "chat"), base + 0.15);
+  assert.equal(servingCost(up, "api"), base);
+  assert.deepEqual([servingCost(g, "api"), servingCost(g, "chat")], [base, base]);
+
+  const closed = apply(up, end);
+  const { api, chat } = closed.history.at(-1)!.sales;
+  const income = api! * (1 - base) + chat! * (1 - base - 0.15);
+  near(closed.cash - up.cash, income - burn(up));
+  near(runway(closed), closed.cash / (burn(closed) - income));
+  near(runway(apply(closed, effort("chat", "normal"))), closed.cash / (burn(closed) - income - chat! * 0.15));
+});
+
+test("whether high effort pays depends on how strong the technique turned out", () => {
+  const gains = (strength: Strength) => {
+    const g = reasoningCompany(strength);
+    return apply(apply(g, effort("api", "high")), end).cash - apply(g, end).cash;
+  };
+  assert.ok(gains("breakthrough") > 0, "worth it at half effect only if it's strong");
+  assert.ok(gains("solid") < 0);
+  assert.ok(gains("deadEnd") < 0);
+});
+
+test("switching effort replays, leaves the state it was given alone, and shows nothing of the hidden strength", () => {
+  const g = reasoningCompany();
+  const saved = structuredClone(g);
+  const script = [effort("api", "high"), end, effort("api", "normal"), effort("chat", "high"), end];
+  assert.deepEqual(play(g, ...script), play(g, ...script));
+  assert.deepEqual(g, saved);
+
+  const shown = (strength: Strength) => {
+    const up = apply(reasoningCompany(strength), effort("api", "high"));
+    return [quality(up, "api"), rivalQuality(up, "api"), servingCost(up, "api"), modelFor(up, "api"), runway(up)];
+  };
+  assert.deepEqual(shown("breakthrough"), shown("deadEnd"));
+});
+
+test("high effort adds the same 15 points once serving is cheaper", () => {
+  const g = withStrengths(reasoningCompany(), { serving: "breakthrough" });
+  g.projects = [{ technique: "serving", steps: 3, readings: [], worked: 1 }];
+  const up = apply(g, effort("api", "high"));
+  near(servingCost(up, "api"), 0.25);
+  near(servingCost(up, "chat"), 0.1);
 });

@@ -126,3 +126,12 @@ test("the board of techniques says which products can't do without one", () => {
   assert.equal(needed.length, 1);
   assert.match(needed[0]!, /Tool use[\s\S]*Needed for Command line coding and GUI coding\./);
 });
+
+test("the board of techniques says what a reading of efficient serving means, and what serving costs once it's finished", () => {
+  const work: Action[] = [{ type: "research", technique: "serving" }, { type: "endQuarter" }];
+  const start = { ...newGame(1), cash: 1e5 };
+  const states = [start, ...play(start, [...work, ...work, ...work])];
+  assert.match(techniqueBoard(start), /Serving customers costs 25% of revenue\./);
+  assert.match(techniqueBoard(states.at(-3)!), /Efficient serving: [^"]*which would put serving at about \d+% of revenue/);
+  assert.match(techniqueBoard(states.at(-1)!), /Serving customers costs (10|15|23)% of revenue\./);
+});

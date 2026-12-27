@@ -43,10 +43,14 @@ export interface Project {
   worked: number;
 }
 
+export type Effort = "normal" | "high";
+
 export interface Product {
   id: ProductId;
   /** The quarter it launched. */
   since: number;
+  /** How hard it thinks. High is only possible with the reasoning technique in its model. */
+  effort: Effort;
 }
 
 export interface TrainingRun {
@@ -130,6 +134,7 @@ export type Action =
   | { type: "pushOn" }
   | { type: "launch"; product: ProductId }
   | { type: "retire"; product: ProductId }
+  | { type: "setEffort"; product: ProductId; effort: Effort }
   | { type: "scout" }
   | { type: "consult" }
   | { type: "hire"; role: Role }
@@ -196,8 +201,12 @@ export const frontierAt = (quarter: number) => C.frontierStart + C.frontierGrowt
 export const burn = (g: Game) =>
   g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead;
 
+/** The share of revenue that serving customers takes for every product, before anything one adds of its own. */
+export const baseServingCost = (g: Game): number =>
+  isFinished(g, "serving") ? C.servingCostWith[g.secret.strengths.serving] : C.servingCost;
+
 /** The share of a product's revenue that goes on serving its customers. */
-export const servingCost = (_: Game, __: ProductId): number => C.servingCost;
+export const servingCost = (g: Game, id: ProductId): number => baseServingCost(g) + (effortOf(g, id) === "high" ? C.highEffortCost : 0);
 
 /** What's left of some sales once the customers have been served. */
 const afterServing = (g: Game, sales: Partial<Record<ProductId, number>>) =>
@@ -270,6 +279,16 @@ export function estimate(g: Game, technique: TechniqueId): { points: number; mar
   return { points, margin: reading.margin };
 }
 
+/** The serving cost that a strength in points stands for, reading between the possible strengths. */
+export function servingCostAt(points: number): number {
+  const known = (Object.keys(STRENGTHS) as Strength[])
+    .map((s) => ({ points: STRENGTHS[s].points, cost: C.servingCostWith[s] })).sort((a, b) => a.points - b.points);
+  const next = known.findIndex((k) => k.points >= points);
+  if (next < 1) return known.at(next)!.cost;
+  const [low, high] = [known[next - 1]!, known[next]!];
+  return low.cost + ((high.cost - low.cost) * (points - low.points)) / (high.points - low.points);
+}
+
 /** How many points a technique is worth: either as the player sees it or as it really is. */
 type Points = (g: Game, technique: TechniqueId) => number;
 const seenPoints: Points = (g, t) => estimate(g, t).points;
@@ -279,7 +298,8 @@ const truePoints: Points = (g, t) => STRENGTHS[g.secret.strengths[t]].points;
 export const fullShare = (technique: TechniqueId, id: ProductId) => (TECHNIQUES[technique] as TechniqueSettings).helps[id] ?? 0;
 
 /** The share that your version of a product gets, if its model has the technique. */
-export const yourShare = (_: Game, technique: TechniqueId, id: ProductId) => fullShare(technique, id);
+export const yourShare = (g: Game, technique: TechniqueId, id: ProductId) =>
+  technique === "reasoning" && effortOf(g, id) !== "high" ? 0 : fullShare(technique, id);
 
 /** What a model's techniques add to a product. */
 const gains = (g: Game, model: Model, id: ProductId, points: Points) =>
@@ -340,6 +360,12 @@ const trueRivalQuality = (g: Game, id: ProductId) => rivalQualityBy(g, id, trueP
 
 export const onSale = (g: Game, id: ProductId) => g.products.some((p) => p.id === id);
 
+/** How hard a product thinks. One that isn't on sale would launch at normal effort. */
+const effortOf = (g: Game, id: ProductId): Effort => g.products.find((p) => p.id === id)?.effort ?? "normal";
+
+const withEffort = (g: Game, id: ProductId, effort: Effort): Game =>
+  ({ ...g, products: g.products.map((p) => (p.id === id ? { ...p, effort } : p)) });
+
 /** Engineers left over once every product on sale has one. */
 export const spareEngineers = (g: Game) => g.engineers - g.products.length;
 
@@ -384,6 +410,15 @@ export function blocked(g: Game, a: Action): string | null {
       return null;
     case "retire":
       return onSale(g, a.product) ? null : `${PRODUCTS[a.product].name} isn't on sale.`;
+    case "setEffort": {
+      const { name } = PRODUCTS[a.product];
+      if (!onSale(g, a.product)) return `${name} isn't on sale.`;
+      if (effortOf(g, a.product) === a.effort) return `${name} is already at ${a.effort} effort.`;
+      if (a.effort === "normal") return null;
+      // Judged as if already switched, because a better answer can mean running on another model.
+      const model = modelFor(withEffort(g, a.product, "high"), a.product);
+      return model?.techniques.includes("reasoning") ? null : `${name}'s model doesn't have ${TECHNIQUES.reasoning.name.toLowerCase()} yet.`;
+    }
   }
   const need = FOCUS_COST[a.type];
   if (g.focus < need) return `Needs ${need} focus.`;
@@ -493,10 +528,13 @@ export function apply(before: Game, a: Action): Game {
     }
     case "launch":
       g.cash -= C.launchCost;
-      g.products.push({ id: a.product, since: g.quarter });
+      g.products.push({ id: a.product, since: g.quarter, effort: "normal" });
       break;
     case "retire":
       g.products = g.products.filter((p) => p.id !== a.product);
+      break;
+    case "setEffort":
+      g.products = withEffort(g, a.product, a.effort).products;
       break;
     case "scout": {
       g.cash -= C.scoutCost;
