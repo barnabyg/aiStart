@@ -34,7 +34,8 @@ test("a player that researches also builds what it learns into its models", () =
     player.quarter(t);
     t.try({ type: "endQuarter" });
   }
-  assert.deepEqual(finishedTechniques(t.g), offeredTechniques());
+  // One project at a time leaves room for only the first two.
+  assert.deepEqual(finishedTechniques(t.g).slice(0, 2), offeredTechniques().slice(0, 2));
   assert.ok(t.g.models.some((m) => m.techniques.length), "a model should have a technique in it");
 });
 
@@ -65,4 +66,26 @@ test("how busy a player is after launch is unknown if they never launch", () => 
   const s = summarise(PLAYERS.find((p) => p.name === "Only consults")!, 5);
   assert.equal(s.focusAfterLaunch, null);
   assert.equal(s.idleAfterLaunch, null);
+});
+
+test("a player that goes for coding products usually gets to sell them, alongside its first product", () => {
+  const player = PLAYERS.find((p) => p.name.endsWith("launches coding products"))!;
+  const games = 200;
+  let [survived, coded, both] = [0, 0, 0];
+  for (let seed = 0; seed < games; seed++) {
+    const t = new Table(seed, rollBack);
+    while (!t.g.outcome) {
+      player.quarter(t);
+      t.try({ type: "endQuarter" });
+    }
+    if (t.g.outcome !== "finished") continue;
+    survived++;
+    const sold = new Set(t.g.history.flatMap((h) => Object.keys(h.sales)));
+    if (sold.has("cli") || sold.has("gui")) coded++;
+    if (sold.has("cli") && sold.has("gui")) both++;
+    assert.ok(sold.has("api") || sold.has("chat"), "it should start with something it can sell straight away");
+  }
+  assert.ok(survived > games / 2, `finished ${survived}`);
+  assert.ok(coded > survived * 0.6, `${coded} of ${survived} sold one`);
+  assert.ok(both > survived * 0.3, `${both} of ${survived} sold both`);
 });

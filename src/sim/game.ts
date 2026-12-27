@@ -4,7 +4,7 @@
  *
  * `state.secret` holds what the player must not see until the game is over.
  */
-import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
+import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
 import { headlineFor } from "./headlines.ts";
@@ -287,8 +287,14 @@ const gains = (g: Game, model: Model, id: ProductId, points: Points) =>
 
 // Products
 
-/** Whether a model meets a product's needs. So far, any model will do. */
-const canRun = (_: Model, __: ProductId) => true;
+/**
+ * Whether a model meets a product's needs. It goes by the benchmark score, as the true capability is
+ * hidden. Models never lose either, so a product on sale always has one to run on.
+ */
+const canRun = (model: Model, id: ProductId) => {
+  const needs = NEEDS[id];
+  return !needs || (model.techniques.includes(needs.technique) && model.score >= needs.score);
+};
 
 /** How good a product would be on a model, as far as anyone can see. */
 const visibleQuality = (g: Game, model: Model, id: ProductId) => model.score + gains(g, model, id, seenPoints);
@@ -298,7 +304,18 @@ export const modelFor = (g: Game, id: ProductId) =>
   topModel(g.models.filter((m) => canRun(m, id)), (m) => visibleQuality(g, m, id));
 
 /** What has to happen before a product can be launched at all, in words for the player, or null if nothing does. */
-export const missingFor = (g: Game, id: ProductId): string | null => (modelFor(g, id) ? null : "Train a model first.");
+export function missingFor(g: Game, id: ProductId): string | null {
+  if (modelFor(g, id)) return null;
+  const needs = NEEDS[id];
+  if (!needs) return "Train a model first.";
+  const technique = TECHNIQUES[needs.technique].name.toLowerCase();
+  const skilled = g.models.some((m) => m.techniques.includes(needs.technique));
+  const strong = g.models.some((m) => m.score >= needs.score);
+  if (skilled && strong) return `Needs one model that has ${technique} and scores at least ${needs.score}. Yours do one each.`;
+  if (skilled) return `Needs a score of at least ${needs.score} from a model that has ${technique}.`;
+  if (strong) return `Needs a model that has ${technique}. Your score is high enough.`;
+  return `Needs a model that has ${technique} and scores at least ${needs.score}.`;
+}
 
 /** A product's quality as far as anyone can see, or null if you have no model for it. */
 export function quality(g: Game, id: ProductId): number | null {

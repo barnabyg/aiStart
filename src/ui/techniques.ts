@@ -2,7 +2,7 @@
  * How techniques are described and drawn. Like the evidence board, it uses only what the player
  * has been told: readings and progress, never a hidden strength.
  */
-import { CONFIG as C, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import { CONFIG as C, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { ProductId, TechniqueId } from "../sim/config.ts";
 import { bestModel, estimate, fullShare, isFinished, offeredTechniques, projectOf } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
@@ -16,6 +16,12 @@ const names = (ids: ProductId[]) => ids.map((id) => PRODUCTS[id].name);
 const helpsLine = (t: TechniqueId) =>
   ([["Full", 1], ["Half", 0.5]] as const).map(([label, share]) => [label, helped(t).filter((id) => fullShare(t, id) === share)] as const)
     .filter(([, ids]) => ids.length).map(([label, ids]) => `${label}: ${names(ids).join(", ")}.`).join(" ");
+
+/** The products that no model can run without this technique, however weak it is. */
+export function neededLine(t: TechniqueId): string {
+  const needing = PRODUCT_IDS.filter((id) => NEEDS[id]?.technique === t);
+  return needing.length ? `Needed for ${listed(names(needing))}.` : "";
+}
 
 const inWords = (n: number) => ["none", "one", "two", "three", "four", "five"][n] ?? String(n);
 
@@ -67,7 +73,7 @@ export function techniqueBoard(g: Game): string {
         style="left:${at(r.value - r.margin)}%;width:${at(r.value + r.margin) - at(r.value - r.margin)}%"><i style="left:${((at(r.value) - at(r.value - r.margin)) / (at(r.value + r.margin) - at(r.value - r.margin))) * 100}%"></i></span>`;
     });
     const unknown = `${name}: no reading yet, so it counts as solid`;
-    return `<li><div class="about"><b>${name}</b>${progress(g, t)}<small>${status(g, t)}</small><small class="helps">${helpsLine(t)}</small></div>
+    return `<li><div class="about"><b>${name}</b>${progress(g, t)}<small>${status(g, t)}</small><small class="helps">${helpsLine(t)} ${neededLine(t)}</small></div>
       <div class="scale">${lines}${marks.join("") || `<span class="unknown" tabindex="0" role="img" aria-label="${unknown}" data-tip="${unknown}" style="left:${at(STRENGTHS.solid.points)}%">?</span>`}</div></li>`;
   };
   const labels = Object.values(STRENGTHS).map(({ points }) => `<span style="left:${at(points)}%">${points}</span>`).join("");

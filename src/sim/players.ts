@@ -2,9 +2,9 @@
  * Scripted players for balance checks. They see only what a human sees; the exception is
  * the oracle, which is told the scaling family and marks the ceiling on good play.
  */
-import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS } from "./config.ts";
+import { CODING, CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS } from "./config.ts";
 import type { Family, Market, TechniqueId } from "./config.ts";
-import { apply, bestModel, blocked, burn, finalScore, frontierAt, isFinished, maxRaise, modelTechniques, newGame, offeredTechniques } from "./game.ts";
+import { apply, bestModel, blocked, burn, finalScore, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, newGame, offeredTechniques, onSale, spareEngineers } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
 
@@ -48,7 +48,8 @@ export const killBad: RunPolicy = (g, run) => {
 
 type Pick = (t: Table) => Family;
 
-const launchIn = (market: Market): Action => ({ type: "launch", product: PRODUCT_IDS.find((id) => PRODUCTS[id].market === market)! });
+/** Launches the product in a market that any model can run. */
+const launchIn = (market: Market): Action => ({ type: "launch", product: PRODUCT_IDS.find((id) => PRODUCTS[id].market === market && !NEEDS[id])! });
 
 const bestBy = (score: (f: Family) => number) =>
   FAMILIES.reduce((a, b) => (score(b) > score(a) ? b : a));
@@ -72,10 +73,14 @@ type Study = (t: Table) => TechniqueId | null;
 /** Finishes one technique before starting the next, in the order they're listed. */
 const inOrder: Study = (t) => offeredTechniques().find((id) => !isFinished(t.g, id)) ?? null;
 
-interface Habits { bothMarkets?: boolean; study?: Study }
+/** Finishes what the coding products need before anything else. */
+const toolsFirst: Study = (t) => (isFinished(t.g, "tools") ? inOrder(t) : "tools");
+
+/** `coding` launches coding products, after the first product, as soon as a model can run them. */
+interface Habits { bothMarkets?: boolean; coding?: boolean; study?: Study }
 
 /** Tests each family at the given sizes, then raises, trains, ships and keeps retraining. */
-function lab(sizes: number[], pick: Pick, { bothMarkets = false, study = () => null }: Habits = {}) {
+function lab(sizes: number[], pick: Pick, { bothMarkets = false, coding = false, study = () => null }: Habits = {}) {
   return (t: Table) => {
     if (sizes.length && t.g.quarter <= FAMILIES.length) {
       for (const budget of sizes) t.try({ type: "test", family: FAMILIES[t.g.quarter - 1]!, budget });
@@ -100,10 +105,15 @@ function lab(sizes: number[], pick: Pick, { bothMarkets = false, study = () => n
       t.try(launchIn(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS)));
     }
     if (bothMarkets && t.g.products.length) for (const market of MARKETS) t.try(launchIn(market));
+    const ready = coding && t.g.products.length ? CODING.filter((id) => onSale(t.g, id) || !missingFor(t.g, id)) : [];
+    for (const product of ready) t.try({ type: "launch", product });
+    // A product waiting for an engineer is worth hiring for sooner than extra revenue is.
+    const waiting = ready.some((id) => !onSale(t.g, id)) && spareEngineers(t.g) + t.g.arriving.engineer < 1;
+    if (waiting && t.g.cash > burn(t.g) * 3) t.try({ type: "hire", role: "engineer" });
     const technique = study(t);
     if (technique && t.g.cash > burn(t.g) * 3) t.try({ type: "research", technique });
     // Two to spare earn the full revenue boost.
-    const engineers = (bothMarkets ? MARKETS.length : 1) + 2;
+    const engineers = (bothMarkets ? MARKETS.length : 1) + ready.length + 2;
     if (t.g.cash > burn(t.g) * 6 && t.g.engineers + t.g.arriving.engineer < engineers) t.try({ type: "hire", role: "engineer" });
     if (t.g.cash < burn(t.g) * 5) t.try({ type: "consult" });
   };
@@ -133,6 +143,7 @@ export const PLAYERS: Player[] = [
   { name: "  … and kills poor runs", quarter: lab(TWO_SIZES, bySlope), onRun: killBad },
   { name: "  … and sells in both markets", quarter: lab(TWO_SIZES, bySlope, { bothMarkets: true }) },
   { name: "  … and researches and retrains", quarter: lab(TWO_SIZES, bySlope, { study: inOrder }) },
+  { name: "  … and launches coding products", quarter: lab(TWO_SIZES, bySlope, { coding: true, study: toolsFirst }) },
   { name: "Knows the answer", quarter: lab([], (t) => FAMILIES.find((f) => t.g.secret.profiles[f] === "scaler")!) },
 ];
 

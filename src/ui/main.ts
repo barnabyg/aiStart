@@ -1,5 +1,5 @@
 import "./styles.css";
-import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
+import { CODING, CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
@@ -15,7 +15,7 @@ import type { Cue } from "./milestones.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { sceneFor } from "./scenes.ts";
-import { dealLine, effectLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
+import { dealLine, effectLine, neededLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
@@ -26,7 +26,7 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Experiment", blurb: "Try an architecture small before you bet on it" },
   { id: "train", name: "Train", blurb: "Commit to a full run and get a model" },
   { id: "research", name: "Research", blurb: "Develop a technique for your models" },
-  { id: "launch", name: "Launch", blurb: "Sell your best model as a product" },
+  { id: "launch", name: "Launch", blurb: "Turn your models into something to sell" },
   { id: "scout", name: "Scout", blurb: "Ask which market is going to take off" },
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
@@ -120,7 +120,8 @@ const familyLabel = (f: string) => `<svg width="14" height="14" aria-hidden="tru
 
 const productLabel = (id: string) => {
   const { name, market } = PRODUCTS[id as ProductId];
-  return `${name} <small>for ${market}</small>`;
+  const missing = missingFor(game, id as ProductId);
+  return `<b>${name}</b> <small>for ${market}</small>${missing ? `<small class="missing">${missing}</small>` : ""}`;
 };
 
 function budgetSlider(kind: "test" | "train") {
@@ -184,7 +185,7 @@ function controls(id: Pick): string {
     case "launch": return (unsold().length ? radios("product", unsold(), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote()}</p>` + scoutNotes();
     case "research": return `<p class="quiet">${dealLine()} Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
       + radios("technique", offeredTechniques(), ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
-      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)}</p>`;
+      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}</p>`;
     case "scout": return scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
     case "raise": {
@@ -362,7 +363,7 @@ function actions(from: Game) {
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
       <button class="row" id="act-${id}" data-open="${id}" aria-expanded="${open}"><b>${name}</b><span>${blurb}</span>${done ? `<span>Done</span>` : `${pips(cost, cost)}<span class="sr">${cost} focus</span>`}</button>
       ${open ? `<div class="detail">${id === "test" || id === "train" ? `<div class="board inline" data-board="inline"></div>` : ""}${controls(id)}<p id="consequence">${consequence(id)}</p>
-        ${done || nothingToSell || (id === "research" && isFinished(game, ui.technique)) ? "" : `<button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why ? `<p class="why">${why}</p>` : ""}`}</div>` : ""}</li>`;
+        ${done || nothingToSell || (id === "research" && isFinished(game, ui.technique)) ? "" : `<button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why && !(id === "launch" && why === missingFor(game, chosenProduct())) ? `<p class="why">${why}</p>` : ""}`}</div>` : ""}</li>`;
   };
   const past = ACTIONS.filter(({ id }) => pastItsUse(game, id));
   const group = !past.length ? "" : `<li class="past">
@@ -698,7 +699,7 @@ if (new URLSearchParams(location.search).has("scenes")) {
     { id: "garage" }, { id: "rack" },
     ...FAMILIES.map((family, i): Cue => ({ id: "training", family, budget: 200 * 4 ** i })),
     { id: "words", score: 10 }, { id: "words", score: 40 },
-    ...MARKETS.map((market): Cue => ({ id: "launch", market })),
+    ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
     { id: "board", amount: 2000 }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
     { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
   ];

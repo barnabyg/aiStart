@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { PRODUCT_IDS } from "../src/sim/config.ts";
+import type { ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
-import type { Action, Game } from "../src/sim/game.ts";
+import type { Action, Game, Model } from "../src/sim/game.ts";
 import { captionFor, cuesFor } from "../src/ui/milestones.ts";
 import type { Cue } from "../src/ui/milestones.ts";
 
@@ -28,6 +30,7 @@ function smooth(change: Partial<Game> = {}): Game {
 }
 
 const train: Action = { type: "train", family: "Attention", budget: 400 };
+const coder: Model = { family: "Attention", score: 40, margin: 2, quarter: 1, techniques: ["tools"] };
 const finish: Action[] = [{ type: "continue" }, { type: "continue" }, { type: "continue" }];
 
 test("the first test installs the rack, and later tests show nothing", () => {
@@ -82,5 +85,33 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     });
     const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
     assert.deepEqual(show(before, game), show(twist(before), twist(game)));
+  }
+});
+
+test("the first coding product gets a scene of its own, whichever it is, and it plays once", () => {
+  const g: Game = { ...newGame(1), cash: 1e5, focus: 20, engineers: 4, models: [coder] };
+  g.secret.capabilities = [40];
+  const sell = (...products: ProductId[]) => play(g, products.map((product): Action => ({ type: "launch", product }))).earned;
+  assert.deepEqual(sell("api", "cli", "gui"), [["launch"], ["coding"], []]);
+  assert.deepEqual(sell("chat", "gui", "cli"), [["launch"], ["coding"], []]);
+  assert.deepEqual(sell("gui", "api"), [["launch", "coding"], []], "as the very first launch, it's both firsts");
+  const again = play(g, [{ type: "launch", product: "cli" }, { type: "retire", product: "cli" }, { type: "launch", product: "cli" }]);
+  assert.deepEqual(again.earned, [["launch", "coding"], [], []]);
+});
+
+test("each product that could be the first launch has a caption that fits it", () => {
+  const text = (product: ProductId) => captionFor({ id: "launch", product }).text;
+  assert.equal(new Set(PRODUCT_IDS.map(text)).size, PRODUCT_IDS.length);
+});
+
+test("the coding scene is the same whatever tool use and the model are really worth", () => {
+  for (const product of ["cli", "gui"] as const) {
+    const shows = (["breakthrough", "deadEnd"] as const).map((tools) => {
+      const g: Game = { ...newGame(1), models: [coder] };
+      g.secret = { ...g.secret, strengths: { ...g.secret.strengths, tools }, capabilities: [tools === "deadEnd" ? -99 : 99] };
+      const a: Action = { type: "launch", product };
+      return cuesFor(g, a, apply(g, a), new Set()).map((c) => [c, captionFor(c)]);
+    });
+    assert.deepEqual(shows[0], shows[1]);
   }
 });

@@ -18,6 +18,8 @@ export type Profile = keyof typeof PROFILES;
 export const PRODUCTS = {
   api: { name: "API", market: "Enterprise", demand: 1 },
   chat: { name: "Chat", market: "Consumer", demand: 1 },
+  cli: { name: "Command line coding", market: "Enterprise", demand: 0.7 },
+  gui: { name: "GUI coding", market: "Consumer", demand: 0.7 },
 } as const satisfies Record<string, { name: string; market: Market; demand: number }>;
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
@@ -48,30 +50,30 @@ export interface TechniqueSettings {
 export const TECHNIQUES = {
   feedback: {
     name: "Learning from feedback",
-    helps: { api: 0.5, chat: 1 },
+    helps: { api: 0.5, chat: 1, gui: 0.5 },
     blurb: "People mark its answers. It learns to want the marks.",
     offered: true,
     inModels: true,
   },
   context: {
     name: "Longer context",
-    helps: { api: 0.5 },
+    helps: { api: 0.5, cli: 1, gui: 0.5 },
     blurb: "It remembers the start of the document by the time it reaches the end.",
     offered: true,
     inModels: true,
   },
   reasoning: {
     name: "Reasoning effort",
-    helps: { api: 0.5, chat: 0.5 },
+    helps: { api: 0.5, chat: 0.5, cli: 1, gui: 0.5 },
     blurb: "It thinks before it speaks. Few of us can say the same.",
     offered: false,
     inModels: true,
   },
   tools: {
     name: "Tool use",
-    helps: {},
+    helps: { cli: 0.5, gui: 1 },
     blurb: "It can press the buttons itself.",
-    offered: false,
+    offered: true,
     inModels: true,
   },
   serving: {
@@ -84,6 +86,15 @@ export const TECHNIQUES = {
 } as const satisfies Record<string, TechniqueSettings>;
 export type TechniqueId = keyof typeof TECHNIQUES;
 export const TECHNIQUE_IDS = Object.keys(TECHNIQUES) as TechniqueId[];
+
+/** The products that write software. */
+export const CODING: ProductId[] = ["cli", "gui"];
+
+/** What one model must have before a product can run on it. A product left out runs on any model. */
+export const NEEDS: Partial<Record<ProductId, { technique: TechniqueId; score: number }>> = {
+  cli: { technique: "tools", score: 25 },
+  gui: { technique: "tools", score: 30 },
+};
 
 export const CONFIG = {
   quarters: 16,

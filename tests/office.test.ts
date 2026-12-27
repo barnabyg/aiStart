@@ -119,3 +119,10 @@ test("repeated tests at one size are drawn side by side", () => {
   const xs = [...svg.matchAll(/class="hit" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
   assert.equal(new Set(xs).size, 3);
 });
+
+test("the board of techniques says which products can't do without one", () => {
+  const rows = techniqueBoard(newGame(1)).split("<li>").slice(1);
+  const needed = rows.filter((row) => row.includes("Needed for"));
+  assert.equal(needed.length, 1);
+  assert.match(needed[0]!, /Tool use[\s\S]*Needed for Command line coding and GUI coding\./);
+});

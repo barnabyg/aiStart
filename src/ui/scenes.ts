@@ -2,7 +2,8 @@
  * The cut-scenes. Each is a drawing that depends only on the time since it began, so it can
  * be skipped to its end, frozen for people who prefer less motion, or drawn at any moment.
  */
-import type { Family } from "../sim/config.ts";
+import { PRODUCTS } from "../sim/config.ts";
+import type { Family, ProductId } from "../sim/config.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { firstWords } from "./milestones.ts";
@@ -494,6 +495,111 @@ function launch(market: "Enterprise" | "Consumer"): Scene {
   };
 }
 
+/** The first customer to hand their work over. */
+const CUSTOMER: Look = { shirt: "#4f9a8a", hair: "#8c4a1f", skin: "#f0c9a4" };
+
+/** What the customer sees: a terminal that fixes its own bug. Drawn 224 by 104. */
+function terminal(c: CanvasRenderingContext2D, t: number) {
+  rect(c, 0, 0, 224, 104, "#0c1a15");
+  c.font = "600 13px ui-monospace, monospace";
+  const typed = "> fix the login bug".slice(0, 2 + Math.floor(clamp((t - 0.5) / 0.9) * 17));
+  c.fillStyle = "#8fb39c";
+  c.fillText(typed, 10, 20);
+  if (t < 1.9) c.fillRect(12 + c.measureText(typed).width, 9, 7, 13);
+  c.fillStyle = LIME;
+  const lines: [from: number, text: string][] = [[1.9, "reading 41 files"], [2.6, "found it: line 212"], [3.3, "testing"], [5.2, "fixed. so sorry."]];
+  lines.forEach(([from, text], i) => c.fillText(text.slice(0, Math.floor(clamp((t - from) / 0.4) * text.length)), 10, 40 + i * 18));
+  for (let i = 0; i < 9 && t > 3.6; i++) rect(c, 76 + i * 15, 66, 10, 10, t > 3.9 + i * 0.13 ? LIME : "#e0604c", false);
+}
+
+/** What the customer sees: an app that builds itself, then gets tried out. Drawn 224 by 104. */
+function builder(c: CanvasRenderingContext2D, t: number) {
+  rect(c, 0, 0, 224, 104, PAPER);
+  rect(c, 0, 0, 224, 11, "#8fa396");
+  ["#e0604c", "#f0d35c", LIME].forEach((dot, i) => { c.fillStyle = dot; c.beginPath(); c.arc(8 + i * 9, 5.5, 2.6, 0, 7); c.fill(); });
+  c.fillStyle = INK;
+  c.font = "600 13px Archivo, sans-serif";
+  wrap("An app that feeds my cat".slice(0, Math.floor(clamp((t - 0.5) / 0.9) * 24)), 12).forEach((line, i) => c.fillText(line, 9, 32 + i * 16));
+  // The app, one piece at a time.
+  const piece = (from: number, x: number, y: number, draw: () => void) => {
+    const grown = spring(t, from, 0.35);
+    if (grown <= 0) return;
+    c.save();
+    c.translate(x, y);
+    c.scale(grown, grown);
+    draw();
+    c.restore();
+  };
+  piece(1.9, 164, 57, () => rect(c, -50, -40, 100, 80, "#dfe9f5"));
+  piece(2.5, 164, 41, () => {
+    c.fillStyle = "#e0701f";
+    c.beginPath();
+    c.moveTo(-14, -4); c.lineTo(-13, -18); c.lineTo(-5, -12); c.lineTo(5, -12); c.lineTo(13, -18); c.lineTo(14, -4);
+    c.arc(0, -1, 14, 0, Math.PI);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = INK;
+    for (const x of [-5, 5]) { c.beginPath(); c.arc(x, -3, 1.8, 0, 7); c.fill(); }
+    c.beginPath(); c.moveTo(-3, 4); c.lineTo(0, 6); c.lineTo(3, 4); c.stroke();
+  });
+  const clicks = [4.4, 4.9, 5.4], fed = clicks.filter((at) => t > at).length;
+  const down = clicks.some((at) => t > at && t < at + 0.15);
+  c.textAlign = "center";
+  piece(3.1, 164, 70, () => {
+    rect(c, -30, -9, 60, 18, down ? "#2c6e49" : "#3f9c6b");
+    c.fillStyle = PAPER; c.font = "700 11px Archivo, sans-serif"; c.fillText("FEED", 0, 4);
+  });
+  piece(3.6, 164, 91, () => { c.fillStyle = INK; c.font = "600 10px Archivo, sans-serif"; c.fillText(`Dinners today: ${fed}`, 0, 0); });
+  c.textAlign = "start";
+  const p = ease(t, 3.6, 0.7);
+  pointer(c, 40 + 148 * p, 92 - 25 * p, ease(t, 1.7, 0.3));
+}
+
+/** A mouse pointer that nobody is holding. */
+function pointer(c: CanvasRenderingContext2D, x: number, y: number, shown: number) {
+  c.save();
+  c.globalAlpha *= shown;
+  c.translate(x, y);
+  c.beginPath();
+  c.moveTo(0, 0); c.lineTo(0, 15); c.lineTo(4, 11.5); c.lineTo(7, 17); c.lineTo(9.5, 15.8); c.lineTo(6.8, 10.5); c.lineTo(11, 10); c.closePath();
+  c.fillStyle = PAPER; c.fill(); c.stroke();
+  c.restore();
+}
+
+function coding(product: ProductId): Scene {
+  const typed = product === "cli";
+  return {
+    length: 6.4, night: true, centre: [5, 2.8, 2.2], size: [430, 410],
+    alt: `Someone at home types a request and walks off to an armchair. Behind them, a big screen carries on alone: ${typed
+      ? "it finds a bug, turns a row of red tests green and apologises" : "an app for feeding a cat builds itself, and the pointer tries it out"}. They're asleep before it's done.`,
+    draw(s, t) {
+      room(s, 10, 5.6, 5.2, 1, "#93a3ae", "#8a7f70");
+      s.dim(0.45);
+      s.on("left", 0.7, 0, 4.85, (c) => { c.strokeStyle = INK; (typed ? terminal : builder)(c, t); });
+      s.glow(5, 0.4, 3, 190, typed ? LIME : "#cfe0ff", 0.2 + 0.14 * ease(t, 5.2, 0.5));
+
+      plant(s, 0.7, 1.1, 1.3);
+      // The chair's back and seat, then whoever is in it, then the arm nearest us.
+      const walked = ease(t, 1.7, 1.5), seated = walked >= 1;
+      s.box(7, 2.4, 0, 1.9, 0.4, 1.5, "#a9626a");
+      s.box(7, 2.8, 0, 1.9, 1.1, 0.5, "#a9626a");
+      s.box(7, 2.8, 0.5, 0.35, 1.1, 0.35, "#a9626a");
+      const asleep = t > 4.2;
+      if (seated) {
+        s.ctx.save();
+        s.ctx.translate(0, -0.5 * UNIT);
+        s.person(7.95, 3.4, CUSTOMER, { sit: true, size: 1.15, gaze: -0.8, asleep, hop: asleep ? 0.02 + Math.sin(t * 2.2) * 0.02 : 0 });
+        s.ctx.restore();
+      }
+      s.box(8.55, 2.8, 0.5, 0.35, 1.1, 0.35, "#a9626a");
+
+      desk(s, 2.6, 3.2, t < 1.7 ? CUSTOMER : null, { size: 1.15, hop: Math.abs(Math.sin(t * 14)) * (t > 0.5 && t < 1.4 ? 0.04 : 0) });
+      s.glow(4, 3.6, 1.2, 55, typed ? LIME : "#cfe0ff", 0.35);
+      if (t >= 1.7 && !seated) s.person(3.6 + 4.3 * walked, 3.05 + 0.85 * walked, CUSTOMER, { size: 1.15, walk: t * 9, gaze: 0.8 });
+      s.say(7.95, 3.4, "Zzz", spring(t, 4.4, 0.35), 2.65);
+    },
+  };
+}
+
 function board(amount: number): Scene {
   const bundles = clamp(Math.round(amount / 200), 3, 24);
   return {
@@ -722,7 +828,8 @@ export function sceneFor(cue: Cue): Scene {
     case "rack": return rack;
     case "training": return training(cue.family, cue.budget);
     case "words": return words(cue.score);
-    case "launch": return launch(cue.market);
+    case "launch": return launch(PRODUCTS[cue.product].market);
+    case "coding": return coding(cue.product);
     case "board": return board(cue.amount);
     case "hire": return hire(cue.role);
     case "finished": return finished(cue.worth);
