@@ -11,6 +11,8 @@ import { Cinema } from "./cinema.ts";
 import { money, people, percent, quarterName, quarters, score } from "./format.ts";
 import { captionFor, cuesFor } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
+import { count, Live, still } from "./motion.ts";
+import { machineRoom, Office } from "./office.ts";
 import { sceneFor } from "./scenes.ts";
 import { Theatre } from "./theatre.ts";
 
@@ -37,6 +39,11 @@ const randomSeed = () => Math.floor(Math.random() * 1e9);
 
 let game: Game;
 let theatre: Theatre | null = null;
+/** The state last drawn on the desk, so the next drawing can animate from it. */
+let shown: Game | null = null;
+let office: Office | null = null;
+/** Where the keyboard returns to when the control it was on has gone. */
+let place = "";
 /** Cut-scenes already shown this game, and those earned but not shown yet. */
 let seen = new Set<Cue["id"]>();
 let queue: Cue[] = [];
@@ -55,6 +62,10 @@ let ui: {
 function start(seed: number) {
   game = newGame(seed);
   theatre = null;
+  shown = null;
+  place = "";
+  if (office) office.reset(game);
+  else office = new Office(game);
   seen = new Set();
   queue = [];
   ui = { open: null, family: "Recurrent", test: 50, train: 400, market: "Enterprise", role: "engineer", raise: 1000, table: false, notice: "" };
@@ -170,6 +181,7 @@ function advance(a: Action) {
 function act(a: Action) {
   const before = advance(a);
   ui.notice = describe(a, before);
+  place = a.type === "endQuarter" ? "end" : `act-${a.type}`;
   if (a.type === "endQuarter" || !game.focus) ui.open = null;
   playScenes(() => {
     if (a.type === "train") theatre = new Theatre(game, before, paintTheatre);
@@ -177,8 +189,7 @@ function act(a: Action) {
   });
 }
 
-const change = (k: number) =>
-  Math.abs(k) < 0.5 ? "cash unchanged" : `cash ${k > 0 ? "up" : "down"} ${money(Math.abs(k))}`;
+const signed = (k: number) => (k > 0 ? "+" : "") + money(k);
 
 function describe(a: Action, before: Game): string {
   switch (a.type) {
@@ -195,7 +206,10 @@ function describe(a: Action, before: Game): string {
     case "endQuarter": {
       const h = game.history.at(-1)!;
       const board = game.board && before.board && game.board.confidence < before.board.confidence ? " The board is unhappy: revenue missed its target." : "";
-      return `${quarterName(h.quarter)} closed: ${h.revenue ? `${money(h.revenue)} revenue, ` : ""}${change(h.cash - before.cash)}.${board}`;
+      const net = h.cash - before.cash + burn(before);
+      return `<b>${quarterName(h.quarter)} closed.</b> <span class="ledger"><span class="down">${signed(-burn(before))} costs</span>
+        ${h.revenue ? `<span class="up">${signed(net)} net sales</span>` : ""}
+        ${game.outcome ? "" : `<span>Best rival +${C.frontierGrowth}</span>`}</span>${board}`;
     }
     default: return "";
   }
@@ -203,24 +217,25 @@ function describe(a: Action, before: Game): string {
 
 // --- The page -------------------------------------------------------------------------
 
-const pips = (n: number, of: number) =>
-  `<span class="pips" aria-hidden="true">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
+/** Dots, animating the ones used up or refilled since there were `was`. */
+const pips = (n: number, of: number, was = n) =>
+  `<span class="pips" aria-hidden="true">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? "on" : ""} ${i >= n && i < was ? "spent" : ""} ${i < n && i >= was ? "filled" : ""}" style="--n:${i}"></i>`).join("")}</span>`;
 
-function header() {
+function header(from: Game) {
   const r = runway(game);
   const board = game.board
-    ? `<div class="stat"><dt>Board confidence</dt><dd class="${game.board.confidence === 1 ? "bad" : ""}">${pips(game.board.confidence, C.boardConfidence)}<span class="sr">${game.board.confidence} of 3</span></dd>
-       <small>Wants ${money(game.board.target)} from ${quarterName(game.board.due)}</small></div>`
+    ? `<div class="stat"><dt>Board confidence</dt><dd class="${game.board.confidence === 1 ? "bad" : ""}">${pips(game.board.confidence, C.boardConfidence, from.board?.confidence)}<span class="sr">${game.board.confidence} of 3</span></dd>
+       <small>Wants ${money(game.board.target)} ${game.quarter < game.board.due ? `from ${quarterName(game.board.due)}` : "every quarter"}</small></div>`
     : `<div class="stat"><dt>Board</dt><dd>None</dd><small>Nobody to answer to yet</small></div>`;
   return `<header>
     <div class="when"><h1>${quarterName(game.quarter)}</h1>
       <div class="ticks" aria-label="Quarter ${game.quarter} of ${C.quarters}">${Array.from({ length: C.quarters }, (_, i) => `<i class="${i + 1 < game.quarter ? "past" : i + 1 === game.quarter ? "now" : ""}"></i>`).join("")}</div></div>
     <dl>
-      <div class="stat"><dt>Cash</dt><dd>${money(game.cash)}</dd><small>Costs ${money(burn(game))} a quarter</small></div>
+      <div class="stat"><dt>Cash</dt><dd><span class="counter"><span id="cash">${money(game.cash)}</span></span></dd><small>Costs ${money(burn(game))} a quarter</small></div>
       <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : "At last quarter's revenue"}</small></div>
       <div class="stat"><dt>You own</dt><dd>${percent(game.stake)}</dd><small>Company worth ${money(valuation(game))}</small></div>
       ${board}
-      <div class="stat"><dt>Team</dt><dd>${game.researchers + game.engineers}</dd><small>${people(game.researchers, "researcher")}, ${people(game.engineers, "engineer")}${game.arriving.researcher + game.arriving.engineer ? `, ${game.arriving.researcher + game.arriving.engineer} joining` : ""}</small></div>
+      <div class="stat"><dt>Team</dt><dd>${game.researchers + game.engineers}${game.arriving.researcher + game.arriving.engineer ? `<small>+${game.arriving.researcher + game.arriving.engineer} joining</small>` : ""}</dd><small>${people(game.researchers, "researcher")}, ${people(game.engineers, "engineer")}</small></div>
     </dl></header>`;
 }
 
@@ -233,10 +248,19 @@ function plan() {
 function evidence() {
   return `<section class="sheet evidence"><div class="head"><h2>Evidence board</h2>
     <button class="link" id="table" data-toggle="table">${ui.table ? "Show as chart" : "Show as table"}</button></div>
-    ${ui.table ? evidenceTable(game) : `${legend()}<div id="board">${evidenceBoard(game, plan())}</div>`}</section>`;
+    ${ui.table ? evidenceTable(game) : `${legend()}<div class="board" data-board="desk"></div>`}</section>`;
 }
 
-function actions() {
+/** Fills in every evidence board on the page, each at its own size. */
+function drawBoards(from = game) {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-board]")) {
+    const { clientWidth: width, clientHeight: height } = el;
+    if (!width || !height) continue;
+    el.innerHTML = evidenceBoard(game, el.dataset.board === "reveal" ? { width, height, reveal: true } : { width, height, plan: plan(), from });
+  }
+}
+
+function actions(from: Game) {
   const rows = ACTIONS.map(({ id, name, blurb }) => {
     const open = ui.open === id;
     const cost = FOCUS_COST[id];
@@ -244,41 +268,66 @@ function actions() {
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
       <button class="row" id="act-${id}" data-open="${id}" aria-expanded="${open}"><b>${name}</b><span>${blurb}</span>${pips(cost, cost)}<span class="sr">${cost} focus</span></button>
-      ${open ? `<div class="detail">${controls(id)}<p id="consequence">${consequence(id)}</p>
+      ${open ? `<div class="detail">${id === "test" || id === "train" ? `<div class="board inline" data-board="inline"></div>` : ""}${controls(id)}<p id="consequence">${consequence(id)}</p>
         <button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why ? `<p class="why">${why}</p>` : ""}</div>` : ""}</li>`;
   }).join("");
-  return `<section class="sheet actions"><div class="head"><h2>This quarter</h2><span class="focus">${pips(game.focus, C.focus)} ${game.focus} focus left</span></div>
-    <p class="notice ${ui.notice ? "news-flash" : ""}" role="status">${ui.notice || "Spend your focus, then end the quarter."}</p>
+  return `<section class="sheet actions"><div class="head"><h2>This quarter</h2><span class="focus">${pips(game.focus, C.focus, from.focus)} ${game.focus} focus left</span></div>
+    <div class="notice ${ui.notice ? "news-flash" : ""} ${from === game ? "" : "new"}" role="status"><p>${ui.notice || "Spend your focus, then end the quarter."}</p></div>
     <ul>${rows}</ul>
     <button class="end ${game.focus ? "" : "ready"}" id="end" data-do="end">End ${quarterName(game.quarter)}</button></section>`;
 }
 
-function side() {
+function side(from: Game) {
   const rival = frontierAt(game.quarter);
   const max = Math.max(60, game.model?.score ?? 0);
-  const bar = (cls: string, v: number, label: string) =>
-    `<div class="versus"><span>${label}</span><span class="track"><i class="${cls}" style="width:${(Math.max(0, v) / max) * 100}%"></i></span><b>${score(v)}</b></div>`;
+  const wide = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
+  const bar = (cls: string, v: number, was: number, label: string) =>
+    `<div class="versus"><span>${label}</span><span class="track"><i class="${cls} ${was === v ? "" : "widen"}" style="width:${wide(v)};--from:${wide(was)}"></i></span><b>${score(v)}</b></div>`;
   return `<div class="side">
     <section class="sheet"><h2>Against the best rival</h2>
-      ${bar("theirs", rival, "Rival")}
-      ${game.model ? bar("yours", game.model.score, "You") : ""}
+      ${bar("theirs", rival, frontierAt(from.quarter), "Rival")}
+      ${game.model ? bar("yours", game.model.score, from.model?.score ?? 0, "You") : ""}
       <p class="quiet">${game.model ? `Yours is ${game.model.family === "Attention" ? "an" : "a"} ${game.model.family} model from ${quarterName(game.model.quarter)}, scored to ±${game.model.margin}.` : "You have no model yet."} Rivals gain about ${C.frontierGrowth} every quarter.</p></section>
     <section class="sheet"><h2>Revenue</h2>
       ${game.product ? `<p class="big">${money(game.revenue)} <small>last quarter, in ${game.product.market}</small></p>` : `<p class="quiet">Nothing on sale yet.</p>`}
-      ${game.history.some((h) => h.revenue) ? revenueChart(game) : ""}
+      ${game.history.some((h) => h.revenue) ? revenueChart(game, from) : ""}
       ${game.product && game.board ? `<p class="quiet">Dashed line: the board's ${money(game.board.target)} target.</p>` : ""}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
 
 function render() {
+  // Behind the training overlay the desk keeps its old state, so the change plays out on return.
+  const from = !theatre && shown ? shown : game;
+  if (!theatre) shown = game;
   const focused = document.activeElement?.id;
-  const newsScroll = app.querySelector(".news ol")?.scrollTop ?? 0;
+  const scrolls = [".news ol", ".actions ul"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
-  app.innerHTML = header() + `<div class="desk">${evidence()}${actions()}${side()}</div>`;
-  app.querySelector(".news ol")!.scrollTop = newsScroll;
-  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+  app.innerHTML = header(from) + `<div class="desk"><div class="left">
+    <section class="sheet office"><h2>${game.product || game.raised ? "The office" : "The garage"}</h2></section>${evidence()}</div>${actions(from)}${side(from)}</div>`;
+  app.querySelector(".office")!.append(office!.live.canvas);
+  for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
+  drawBoards(from);
+  if (from !== game) {
+    office!.react(from, game);
+    countCash(from);
+  }
+  office!.show(game);
+
+  const usable = (id?: string) => (id ? app.querySelector<HTMLElement>(`#${id}:not(:disabled)`) : null);
+  (usable(focused) ?? usable(place))?.focus({ preventScroll: true });
   if (theatre) openTheatre();
   else if (game.outcome) openEnding();
+}
+
+/** Runs the cash figure through what happened to it: at the end of a quarter, costs and then sales. */
+function countCash(from: Game) {
+  const closed = game.history.length > from.history.length && game.revenue > 0;
+  const stops = [from.cash, ...(closed ? [from.cash - burn(from)] : []), game.cash];
+  const el = app.querySelector<HTMLElement>("#cash")!;
+  if (from.cash === game.cash || still()) return;
+  count(el, stops, money);
+  const changes = stops.slice(1).map((to, i) => to - stops[i]!);
+  el.insertAdjacentHTML("afterend", `<span class="deltas" aria-hidden="true">${changes.map((k, i) => `<span class="delta ${k < 0 ? "down" : "up"}" style="--n:${i}">${signed(k)}</span>`).join("")}</span>`);
 }
 
 // --- Overlays -------------------------------------------------------------------------
@@ -290,23 +339,41 @@ function show(cls: string, html: string) {
 }
 
 let paintedPanel = "";
+let machines: Live | null = null;
 function openTheatre() {
   paintedPanel = "";
-  show("theatre", `<div class="stage"><h2>Training ${theatre!.run.family}</h2><div id="loss"></div></div><aside><p class="meter"><small>Spent</small><b id="spent"></b><small>of ${money(theatre!.run.budget)}</small></p><div id="panel" aria-live="polite"></div></aside>`);
+  machines?.stop();
+  const room = machineRoom(theatre!.run.budget, () => theatre?.mood ?? "waiting");
+  machines = new Live(() => room);
+  show("theatre", `<div class="stage"><h2>Training ${theatre!.run.family}</h2><div id="loss"></div></div><aside><div class="machines"></div><p class="meter"><small>Spent</small><b id="spent"></b><small>of ${money(theatre!.run.budget)}</small></p><div id="panel" aria-live="polite"></div></aside>`);
+  machines.canvas.setAttribute("aria-label", "Your racks at work on the run.");
+  modal.querySelector(".machines")!.append(machines.canvas);
   paintTheatre();
 }
 
 /** Called every animation frame, so it touches only what moves. */
 function paintTheatre() {
   if (!theatre || !modal.classList.contains("theatre")) return;
+  const cls = `theatre ${theatre.mood}`;
+  if (modal.className !== cls) {
+    modal.className = cls;
+    if (theatre.mood === "won") modal.querySelector(".stage")!.insertAdjacentHTML("beforeend", confetti());
+    // Without a moving picture, the racks still need to show the latest mood.
+    if (still()) machines?.paint();
+  }
   modal.querySelector("#loss")!.innerHTML = theatre.chart();
   modal.querySelector("#spent")!.textContent = money(theatre.spent);
   const panel = theatre.panel();
   if (panel !== paintedPanel) {
     modal.querySelector("#panel")!.innerHTML = paintedPanel = panel;
     modal.querySelector<HTMLElement>("#panel button")?.focus();
+    count(modal.querySelector("#reveal"), [0, theatre.result?.score ?? 0], score, 900);
   }
 }
+
+const confetti = () =>
+  `<div class="confetti" aria-hidden="true">${Array.from({ length: 44 }, (_, i) =>
+    `<i style="--x:${Math.random() * 100}vw;--drift:${(Math.random() - 0.5) * 160}px;--turn:${Math.random() * 900 - 450}deg;--wait:${Math.random() * 0.5}s;background:var(--c${i % 4})"></i>`).join("")}</div>`;
 
 function runChoice(choice: string) {
   if (!theatre) return;
@@ -320,6 +387,8 @@ function runChoice(choice: string) {
       ui.notice = s === null ? "The run was lost." : `Your ${theatre.run.family} model scored ${score(s)} ±${C.finalMargin}.`;
     }
     theatre = null;
+    machines?.stop();
+    machines = null;
     modal.close();
     ui.open = null;
     return playScenes(render);
@@ -407,7 +476,8 @@ function openEnding() {
     <dl class="truths">${FAMILIES.map((f) => `<div><dt>${familyLabel(f)}</dt><dd>${PROFILE_WORDS[profiles[f]]}</dd></div>`).join("")}
     <div><dt>${hotMarket}</dt><dd>The market that took off, in ${quarterName(takeoff)}</dd></div></dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
-    <div><p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p>${evidenceBoard(game, null, true)}</div></div>`);
+    <div><p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);
+  drawBoards();
 }
 
 // --- Events ---------------------------------------------------------------------------
@@ -419,6 +489,7 @@ document.addEventListener("click", (e) => {
   if (d.open) {
     ui.open = ui.open === d.open ? null : (d.open as Pick);
     render();
+    app.querySelector(".open")?.scrollIntoView({ block: "nearest" });
   } else if (d.do === "end") act({ type: "endQuarter" });
   else if (d.do) act(chosenAction(d.do as Pick));
   else if (d.toggle) {
@@ -457,8 +528,7 @@ app.addEventListener("input", (e) => {
   app.querySelector("#amount")!.textContent = text;
   app.querySelector("#consequence")!.innerHTML = consequence(ui.open);
   app.querySelector("#confirm")!.textContent = confirmLabel(ui.open);
-  const board = app.querySelector("#board");
-  if (board) board.innerHTML = evidenceBoard(game, plan());
+  drawBoards();
 });
 
 // Overlays are decisions, not notices, so Escape doesn't dismiss them. It does skip a scene.
@@ -480,6 +550,7 @@ function showTip(e: Event) {
   tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, box.x + box.width / 2 - tip.offsetWidth / 2))}px`;
   tip.style.top = `${Math.max(8, box.y - tip.offsetHeight - 6)}px`;
 }
+addEventListener("resize", () => drawBoards());
 document.addEventListener("pointerover", showTip);
 document.addEventListener("focusin", showTip);
 

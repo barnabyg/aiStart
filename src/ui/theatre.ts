@@ -6,8 +6,12 @@ import { CONFIG as C } from "../sim/config.ts";
 import { frontierAt, FORECAST_STAGES } from "../sim/game.ts";
 import type { Game, RunResult, TrainingRun } from "../sim/game.ts";
 import { money, score } from "./format.ts";
+import { still } from "./motion.ts";
+import type { RunMood } from "./office.ts";
 
 type Pt = [progress: number, loss: number];
+/** One continuous stretch of the curve. `hot` is the range of points where the loss is out of control. */
+interface Segment { pts: Pt[]; hot: [from: number, to: number] | null }
 
 const PARTS = FORECAST_STAGES + 1;
 const START = 10.5;
@@ -24,8 +28,9 @@ const path = (pts: Pt[]) => pts.map(([p, l], i) => `${i ? "L" : "M"}${px(p).toFi
 export class Theatre {
   run: TrainingRun;
   result: RunResult | null = null;
-  segments: { pts: Pt[]; broken: boolean }[] = [];
+  segments: Segment[] = [];
   drawn = 0;
+  private pushing = false;
   private frame = 0;
   private repaint: () => void;
   private readonly rival: number;
@@ -43,23 +48,48 @@ export class Theatre {
     return this.drawn < 1;
   }
 
+  /** How far along the newest stretch the curve has been drawn. */
+  private get reached() {
+    const { pts } = this.segments.at(-1)!;
+    return Math.min(pts.length, Math.max(2, Math.ceil(this.drawn * pts.length)));
+  }
+
+  /** What the overlay should feel like right now. Says nothing the curve hasn't shown yet. */
+  get mood(): RunMood {
+    if (this.result && !this.animating) {
+      if (this.result.kind !== "finished") return "lost";
+      return this.result.score! >= this.rival ? "won" : "behind";
+    }
+    const { hot } = this.segments.at(-1)!;
+    const at = this.reached - 1;
+    if (hot && at > hot[0] && at <= hot[1]) return "alarm";
+    return this.animating ? "running" : "waiting";
+  }
+
   /** Moves on after the player's choice. */
   update(g: Game, choice: "continue" | "rollBack" | "pushOn") {
     const at = this.run.stage / PARTS;
+    this.pushing = choice === "pushOn";
     if (choice === "continue") {
       const from = this.run.forecasts.at(-1)!.value;
       if (g.run) this.addPart(g.run, from);
       else this.addPart({ ...this.run, stage: PARTS, spike: false }, from, g.lastRun!.score!);
     } else if (choice === "rollBack") {
       const c = g.run!.forecasts.at(-1)!.value;
-      this.play(this.wobble(at - 0.07, at, () => c), true);
-    } else if (g.run) {
-      const c = g.run.forecasts.at(-1)!.value;
-      const peak = this.lastPoint()[1];
-      this.play(this.wobble(at, at + 0.03, () => c).map(([p, l], i, all) => [p, l + (peak - l) * (1 - i / (all.length - 1)) ** 3]));
+      this.play(this.wobble(at - 0.07, at, () => c));
     } else {
-      const peak = this.lastPoint()[1];
-      this.play(Array.from({ length: 12 }, (_, i): Pt => [at + i * 0.004, peak + (HIGH - peak) * (i / 11)]));
+      // The loss hangs at its peak for a moment, looking the same whichever way it will go.
+      const [, peak] = this.lastPoint();
+      const hold = Array.from({ length: 40 }, (_, i): Pt => [at + i * 0.0012, Math.min(HIGH, peak + (Math.random() - 0.5) * 0.5)]);
+      const from = hold.at(-1)![0];
+      if (g.run) {
+        const c = g.run.forecasts.at(-1)!.value;
+        const fall = this.wobble(from, from + 0.04, () => c).map(([p, l], i, all): Pt => [p, l + (peak - l) * (1 - i / (all.length - 1)) ** 3]);
+        this.play([...hold, ...fall], [-1, hold.length]);
+      } else {
+        const climb = Array.from({ length: 12 }, (_, i): Pt => [from + i * 0.004, peak + (HIGH - peak) * (i / 11)]);
+        this.play([...hold, ...climb], [-1, hold.length + climb.length]);
+      }
     }
     if (g.run) this.run = g.run;
     else this.result = g.lastRun;
@@ -74,15 +104,17 @@ export class Theatre {
   private lastPoint = () => this.segments.at(-1)!.pts.at(-1)!;
 
   private addPart(run: TrainingRun, from: number | null, final?: number) {
-    const [p0, p1] = [(run.stage - 1) / PARTS, run.stage / PARTS];
+    // Pushing through a spike carries the curve a little past the pause, so pick up from there.
+    const p0 = Math.max((run.stage - 1) / PARTS, this.segments.length ? this.lastPoint()[0] : 0), p1 = run.stage / PARTS;
     const to = final ?? run.forecasts.at(-1)!.value;
     const pts = this.wobble(p0, p1, (t) => (from ?? to) + (to - (from ?? to)) * t);
     if (this.segments.length) pts.unshift(this.lastPoint());
+    const calm = pts.length - 1;
     if (run.spike) {
       const base = pts.at(-1)![1];
       for (let i = 1; i <= 8; i++) pts.push([p1, base + Math.min(3.2, HIGH - 0.6 - base) * (i / 8)]);
     }
-    this.play(pts);
+    this.play(pts, run.spike ? [calm, pts.length] : null);
   }
 
   private wobble(p0: number, p1: number, capability: (t: number) => number): Pt[] {
@@ -94,10 +126,10 @@ export class Theatre {
     });
   }
 
-  private play(pts: Pt[], broken = false) {
-    this.segments.push({ pts, broken });
+  private play(pts: Pt[], hot: Segment["hot"] = null) {
+    this.segments.push({ pts, hot });
     cancelAnimationFrame(this.frame);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden) {
+    if (still() || document.hidden) {
       this.drawn = 1;
       return;
     }
@@ -117,15 +149,19 @@ export class Theatre {
     if (this.result && !this.animating) return this.run.budget;
     const pts = this.segments.at(-1)!.pts;
     const p = pts[Math.min(pts.length - 1, Math.floor(this.drawn * pts.length))]![0];
-    return this.run.budget * Math.min(1, p);
+    return this.run.budget * Math.min(this.pushing ? this.run.stage / PARTS : 1, p);
   }
 
   chart(): string {
-    const lines = this.segments.map((s, i) => {
+    const mood = this.mood;
+    const lines = this.segments.map((seg, i) => {
       const last = i === this.segments.length - 1;
-      const pts = last ? s.pts.slice(0, Math.max(2, Math.ceil(this.drawn * s.pts.length))) : s.pts;
+      const pts = last ? seg.pts.slice(0, this.reached) : seg.pts;
       const head = pts.at(-1)!;
-      return `<path class="loss" d="${path(pts)}"/>${last && !(this.result && !this.animating) ? `<circle class="head" cx="${px(head[0])}" cy="${py(head[1])}" r="5"/>` : ""}`;
+      const [from, to] = seg.hot ? [Math.max(0, seg.hot[0]), seg.hot[1]] : [pts.length, pts.length];
+      const stretches = [pts.slice(0, from + 1), pts.slice(from, to + 1), pts.slice(to)];
+      return stretches.map((part, k) => (part.length > 1 ? `<path class="loss ${k === 1 ? "hot" : ""}" d="${path(part)}"/>` : "")).join("") +
+        (last ? `<circle class="head ${mood}" cx="${px(head[0])}" cy="${py(head[1])}" r="${mood === "alarm" || mood === "won" ? 8 : 5}"/>` : "");
     }).join("");
 
     const parts = Array.from({ length: PARTS - 1 }, (_, i) => {
@@ -136,7 +172,7 @@ export class Theatre {
     let cone = "";
     if (!this.animating && !this.result && !this.run.spike) {
       const f = this.run.forecasts.at(-1)!;
-      const p0 = this.run.stage / PARTS;
+      const [p0] = this.lastPoint();
       const edge = (side: number): Pt[] => Array.from({ length: 21 }, (_, i) => {
         const p = p0 + (1 - p0) * (i / 20);
         return [p, lossAt(p, f.value + side * f.margin * (i / 20))];
@@ -144,16 +180,15 @@ export class Theatre {
       cone = `<path class="cone" d="${path([...edge(1), ...edge(-1).reverse()])}Z"/>`;
     }
 
+    const done = this.result && !this.animating ? this.result.score : null;
     const labels = [
       { c: this.rival, text: `Best rival ${score(this.rival)}`, cls: "rival" },
       ...(this.own === null ? [] : [{ c: this.own, text: `Your model ${score(this.own)}`, cls: "own" }]),
-    ].map((t) => ({ ...t, y: py(endLoss(t.c)), at: py(endLoss(t.c)) }));
-    if (labels[1] && Math.abs(labels[0]!.at - labels[1].at) < 18) {
-      const above = labels[1].at <= labels[0]!.at;
-      labels[1].at = labels[0]!.at + (above ? -18 : 18);
-    }
+      ...(done === null ? [] : [{ c: done, text: `This run ${score(done)}`, cls: "result" }]),
+    ].map((t) => ({ ...t, y: py(endLoss(t.c)), at: py(endLoss(t.c)) })).sort((a, b) => a.y - b.y);
+    labels.forEach((t, i) => { if (i) t.at = Math.max(t.at, labels[i - 1]!.at + 18); });
     const targets = labels.map((t) =>
-      `<line class="target ${t.cls}" x1="${L}" x2="${px(1)}" y1="${t.y}" y2="${t.y}"/><text class="target-label" x="${px(1) + 10}" y="${t.at + 4}">${t.text}</text>`).join("");
+      `${t.cls === "result" ? "" : `<line class="target ${t.cls}" x1="${L}" x2="${px(1)}" y1="${t.y}" y2="${t.y}"/>`}<text class="target-label ${t.cls}" x="${px(1) + (t.cls === "result" ? 15 : 10)}" y="${t.at + 4}">${t.text}</text>`).join("");
 
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Training loss falling as the run progresses. Lower is better.">
       <line class="base" x1="${L}" x2="${px(1)}" y1="${H - B}" y2="${H - B}"/>${parts}${targets}${cone}${lines}
@@ -165,7 +200,7 @@ export class Theatre {
     const { run, result } = this;
     const f = run.forecasts.at(-1)!;
     if (this.animating) {
-      return `<p class="run-status">Training…</p><button class="ghost" data-run="skip">Skip ahead</button>`;
+      return `<p class="run-status">${this.pushing ? "Pushing on. Will it come back down?" : "Training…"}</p><button class="ghost" data-run="skip">Skip ahead</button>`;
     }
     if (result?.kind === "lost") {
       return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.budget)} is gone and there is no model.</p>
@@ -174,8 +209,9 @@ export class Theatre {
     if (result?.kind === "finished") {
       const s = result.score!;
       const gap = s - this.rival;
-      return `<h3>Your model scores ${score(s)} ±2</h3>
-        <p>${gap >= 0 ? `That beats the best rival by ${score(gap)}.` : `That is ${score(-gap)} behind the best rival.`}
+      return `<p class="reveal" aria-hidden="true"><b id="reveal">${score(s)}</b> ±${C.finalMargin}</p>
+        <h3><span class="sr">Your model scores ${score(s)} ±${C.finalMargin}. </span>${gap >= 0 ? `You beat the best rival by ${score(gap)}` : `${score(-gap)} behind the best rival`}</h3>
+        <p>${gap >= 0 && result.adopted ? "Nobody has a better model, for now." : !result.adopted ? "" : this.own === null ? "It works, but nobody will be impressed yet." : "It's the best you've built, but not the best there is."}
         ${result.adopted ? "" : "It doesn't beat the model you already have, so you'll keep using that one."}</p>
         <button class="primary" data-run="close">Back to the company</button>`;
     }
@@ -186,7 +222,8 @@ export class Theatre {
         <p>Before this, the forecast was ${score(f.value)} ±${f.margin}.</p>
         <div class="choices">
           <button class="primary" data-run="rollBack">Roll back<small>Safe, but wastes ${Math.round((1 - C.rollbackKeeps) * 100)}% of the budget's effect</small></button>
-          <button class="primary" data-run="pushOn">Push on<small>Even odds: it recovers, or the whole run is lost</small></button>
+          <button class="danger" data-run="pushOn">Push on<small>A coin flip on the whole run</small>
+            <span class="odds"><span>It recovers</span><span>All ${money(run.budget)} is lost</span></span></button>
           ${kill}</div>`;
     }
     return `<h3>Forecast: ${score(f.value)} ±${f.margin}</h3>

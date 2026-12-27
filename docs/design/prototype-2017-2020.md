@@ -117,10 +117,13 @@ What it doesn't show:
 One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence.
-- **Left:** the evidence board, plotting every test and run by size and capability for each family. The player judges the slopes by eye.
+- **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
+- **Left, below:** the evidence board, plotting every test and run by size and capability for each family. The player judges the slopes by eye.
 - **Centre:** available actions and remaining focus.
 - **Right:** headlines, product revenue and your model against the frontier.
 - **Overlay:** the training run.
+
+Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
 
 ## Technical approach
 

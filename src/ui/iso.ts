@@ -231,12 +231,12 @@ export class Iso {
   }
 
   /** A speech bubble whose tail points at the head of someone standing at x, y. */
-  say(x: number, y: number, text: string, shown: number, height = 1.95) {
+  say(x: number, y: number, text: string, shown: number, height = 1.95, size = 1) {
     if (shown <= 0) return;
     const { ctx } = this;
     ctx.save();
     ctx.translate(...this.at(x, y, height));
-    ctx.scale(shown, shown);
+    ctx.scale(shown * size, shown * size);
     ctx.font = "600 12px Archivo, sans-serif";
     const w = ctx.measureText(text).width + 14;
     ctx.beginPath();
