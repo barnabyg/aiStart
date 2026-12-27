@@ -10,6 +10,8 @@ npm test         # rules and balance tests
 npm run balance  # scripted players, 5,000 games each
 ```
 
+On Windows, double-click `run.bat` to install what is needed and open the game in your browser.
+
 Add `?seed=123` to the address to replay a particular game's hidden truths, or `?scenes` to watch every cut-scene.
 
 - `src/sim`: the rules, with no knowledge of the interface. Every tunable number is in `config.ts`.
