@@ -16,7 +16,7 @@ const names = (ids: ProductId[]) => ids.map((id) => PRODUCTS[id].name);
 function helpsLine(g: Game, t: TechniqueId): string {
   if (t === "serving") return servingLine(g);
   return ([["Full", 1], ["Half", 0.5]] as const).map(([label, share]) => [label, helped(t).filter((id) => fullShare(t, id) === share)] as const)
-    .filter(([, ids]) => ids.length).map(([label, ids]) => `${label}: ${names(ids).join(", ")}.`).join(" ");
+    .filter(([, ids]) => ids.length).map(([label, ids]) => `${label}: ${names(ids).join(", ")}.`).join(" ") + (t === "reasoning" ? " Only at high effort." : "");
 }
 
 const inWords = (n: number) => ["none", "one", "two", "three", "four", "five"][n] ?? String(n);
@@ -45,7 +45,8 @@ export function effectLine(g: Game, t: TechniqueId): string {
   }
   const adds = helped(t).sort((a, b) => fullShare(t, b) - fullShare(t, a)).map((id) => `${score(points * fullShare(t, id))} to ${PRODUCTS[id].name}`);
   if (!adds.length) return "";
-  return `Adds ${listed(adds)}, ${margin === null ? "if it turns out solid" : "going by your latest reading"}.`;
+  const cost = t === "reasoning" ? ` Only at high effort, which you set for each product and which adds ${C.highEffortCost * 100} points to its serving cost.` : "";
+  return `Adds ${listed(adds)}, ${margin === null ? "if it turns out solid" : "going by your latest reading"}.${cost}`;
 }
 
 const reading = (r: { value: number; margin: number }) => `${score(r.value)} ±${r.margin}`;
@@ -61,10 +62,15 @@ export function techniqueChoice(g: Game, t: TechniqueId): string {
   return `<b>${TECHNIQUES[t].name}</b>${progress(g, t)}<small>${latest ? reading(latest) : "Unknown"}</small>`;
 }
 
-function status(g: Game, t: TechniqueId): string {
-  const yours = !isFinished(g, t) ? "" : !TECHNIQUES[t].inModels ? "Working" : bestModel(g)?.techniques.includes(t) ? "In use" : "Not in a model yet";
-  return [yours, rivalsHave(g, t) ? "Rivals have it" : ""].filter(Boolean).join(" · ");
+function yourStatus(g: Game, t: TechniqueId): string {
+  if (!isFinished(g, t)) return "";
+  const inModel = bestModel(g)?.techniques.includes(t);
+  if (t === "reasoning" && inModel && !g.products.some((p) => p.effort === "high")) return "Ready to turn up";
+  return !TECHNIQUES[t].inModels ? "Working" : inModel ? "In use" : "Not in a model yet";
 }
+
+const status = (g: Game, t: TechniqueId) =>
+  [yourStatus(g, t), rivalsHave(g, t) ? "Rivals have it" : ""].filter(Boolean).join(" · ");
 
 /** Whether a rival's quality for a product rests on a technique you have no reading of. */
 export const rivalIsGuess = (g: Game, id: ProductId) =>

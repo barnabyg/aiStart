@@ -4,9 +4,9 @@ import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
   FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, offeredTechniques, onSale, pastItsUse, projectLimit,
-  projectOf, quality, rivalQuality, rivalsHave, runway, spareEngineers, stakeAfterRaise, stepCost, valuation,
+  projectOf, quality, rivalQuality, rivalsHave, runway, servingCost, spareEngineers, stakeAfterRaise, stepCost, valuation,
 } from "../sim/game.ts";
-import type { Action, Game, Product, Role } from "../sim/game.ts";
+import type { Action, Effort, Game, Product, Role } from "../sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
@@ -59,6 +59,8 @@ let ui: {
   product: ProductId;
   /** The product whose Retire button is open, waiting for a yes. */
   retiring: ProductId | null;
+  /** The product whose reasoning effort is open. Only one of these two is open at a time. */
+  tuning: ProductId | null;
   role: Role;
   raise: number;
   /** What the evidence board shows. */
@@ -78,7 +80,7 @@ function start(seed: number) {
   else office = new Office(game);
   seen = new Set();
   queue = [];
-  ui = { open: null, family: "Recurrent", test: 50, train: 400, technique: "feedback", product: "api", retiring: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "" };
+  ui = { open: null, family: "Recurrent", test: 50, train: 400, technique: "feedback", product: "api", retiring: null, tuning: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "" };
   render();
 }
 
@@ -169,7 +171,7 @@ function nextStep(t: TechniqueId): string {
 }
 
 function finishedNote(t: TechniqueId) {
-  if (TECHNIQUES[t].inModels) return "Every new model you train will have it.";
+  if (TECHNIQUES[t].inModels) return `Every new model you train will have it.${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
   return isFinished(game, t) ? `Serving customers now costs ${percent(baseServingCost(game))} of revenue instead of ${percent(C.servingCost)}.` : "It then works for everything you sell, straight away.";
 }
 
@@ -253,8 +255,8 @@ function advance(a: Action) {
 function act(a: Action) {
   const before = advance(a);
   ui.notice = describe(a, before);
-  ui.retiring = null;
-  place = { endQuarter: "end", retire: "products" }[a.type as string] ?? `act-${a.type}`;
+  ui.retiring = ui.tuning = null;
+  place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products" }[a.type as string] ?? `act-${a.type}`;
   if (a.type === "endQuarter" || !game.focus) ui.open = null;
   if (a.type === "research" && isFinished(game, a.technique)) ui.technique = offeredTechniques().find((t) => !isFinished(game, t)) ?? a.technique;
   if (a.type in FOCUS_COST && a.type !== "test" && pastItsUse(game, a.type as Pick) && !ui.past) {
@@ -285,6 +287,7 @@ function describe(a: Action, before: Game): string {
     }
     case "launch": return `${PRODUCTS[a.product].name} is live. Revenue arrives when the quarter ends.`;
     case "retire": return `${PRODUCTS[a.product].name} is off sale, and its engineer is free.`;
+    case "setEffort": return `${PRODUCTS[a.product].name} now runs at ${a.effort} effort. Serving it costs ${percent(servingCost(game, a.product))} of its revenue.`;
     case "scout": return `Your scouting points to ${game.scouting.at(-1)!.market}.`;
     case "consult": return `You earned ${money(game.cash - before.cash)} consulting.`;
     case "hire": return `Your new ${a.role} starts next quarter.`;
@@ -378,25 +381,47 @@ function actions(from: Game) {
     <button class="end ${game.focus ? "" : "ready"}" id="end" data-do="end">End ${quarterName(game.quarter)}</button></section>`;
 }
 
+const effortName = (effort: Effort) => (effort === "high" ? "High effort" : "Normal effort");
+
+/** What switching a product's reasoning effort would do, and the button that does it. */
+function effortDetail(id: ProductId, effort: Effort): string {
+  const switched: Action = { type: "setEffort", product: id, effort: effort === "high" ? "normal" : "high" };
+  const why = blocked(game, switched);
+  const then = why ? null : apply(game, switched);
+  const change = then && `Quality ${score(quality(game, id) ?? 0)} to ${score(quality(then, id) ?? 0)}, by your latest reading. Serving cost ${percent(servingCost(game, id))} to ${percent(servingCost(then, id))} of its revenue.`;
+  return `<div class="detail"><p class="${why ? "why" : ""}">${change ?? why}</p>
+      <button class="primary" id="confirm-effort" data-do="effort" data-product="${id}" data-effort="${switched.effort}" ${why ? "disabled" : ""}>Switch to ${switched.effort}</button></div>`;
+}
+
 /** One product on sale. Quality uses benchmark scores, as the player can't see true capability. */
-function productRow({ id, since }: Product) {
+function productRow({ id, since, effort }: Product) {
   const { name, market } = PRODUCTS[id];
   const [ours, theirs] = [quality(game, id) ?? 0, rivalQuality(game, id)];
   const gap = ours - theirs;
   const open = ui.retiring === id;
-  return `<li class="${open ? "open" : ""}"><div class="product"><b>${name} <small>for ${market}</small></b>
+  const tuning = ui.tuning === id;
+  // The setting appears once there's something to set.
+  const dial = !isFinished(game, "reasoning") ? "" : ` <button class="link" id="effort-${id}" data-tune="${id}" aria-expanded="${tuning}" aria-label="${effortName(effort)} for ${name}">${effortName(effort)}</button>`;
+  return `<li class="${open || tuning ? "open" : ""}"><div class="product"><b>${name} <small>for ${market}</small></b>
       <span class="earned">${since === game.quarter ? "<small>No sales yet</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>
       <button class="link" id="retire-${id}" data-retire="${id}" aria-expanded="${open}" aria-label="Retire ${name}">Retire</button>
-      <span class="quality"><span>Quality ${score(ours)}, best rival ${rivalIsGuess(game, id) ? "about " : ""}${score(theirs)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b></span></div>
+      <span class="quality"><span>Quality ${score(ours)}, best rival ${rivalIsGuess(game, id) ? "about " : ""}${score(theirs)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
+    ${tuning ? effortDetail(id, effort) : ""}
     ${open ? `<div class="detail"><p>Frees its engineer. Relaunching costs ${money(C.launchCost)}.</p>
       <button class="primary" id="confirm-retire" data-do="retire" data-product="${id}">Retire ${name}</button></div>` : ""}</li>`;
 }
+
+/** What serving costs, with the figure for high effort while anything runs at it. */
+const servingNote = () => {
+  const high = game.products.find((p) => p.effort === "high");
+  return high ? `Serving costs ${percent(baseServingCost(game))} of revenue, or ${percent(servingCost(game, high.id))} at high effort.` : servingLine(game);
+};
 
 function products() {
   if (!game.products.length) return `<p class="quiet">Nothing on sale${game.history.some((h) => h.revenue) ? "" : " yet"}.</p>`;
   const spare = spareEngineers(game);
   return `<ul class="products">${game.products.map(productRow).join("")}</ul>
-    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${servingLine(game)}</p>`;
+    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${servingNote()}</p>`;
 }
 
 function side(from: Game) {
@@ -414,7 +439,7 @@ function side(from: Game) {
     <section class="sheet selling"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
       ${game.history.some((h) => h.revenue) ? revenueChart(game, from) : ""}
-      ${ui.retiring ? "" : `<p class="quiet">${takeoffNote(true)}</p>`}</section>
+      ${ui.retiring || ui.tuning ? "" : `<p class="quiet">${takeoffNote(true)}</p>`}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
 
@@ -591,7 +616,7 @@ function openEnding() {
   const title = { finished: "You made it to the end of 2020", bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
-    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about $3.8M. One that knows the answers from the start typically reaches about $9M.`,
+    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about $3.8M. One that knows the answers from the start typically reaches about $8M.`,
     bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have. Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];
@@ -608,7 +633,7 @@ function openEnding() {
 // --- Events ---------------------------------------------------------------------------
 
 document.addEventListener("click", (e) => {
-  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-do],[data-toggle],[data-run],[data-close],[data-scene]");
+  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-tune],[data-do],[data-toggle],[data-run],[data-close],[data-scene]");
   if (!el) return;
   const d = el.dataset;
   if (d.open) {
@@ -623,9 +648,15 @@ document.addEventListener("click", (e) => {
     render();
   } else if (d.retire) {
     ui.retiring = ui.retiring === d.retire ? null : (d.retire as ProductId);
+    ui.tuning = null;
+    render();
+  } else if (d.tune) {
+    ui.tuning = ui.tuning === d.tune ? null : (d.tune as ProductId);
+    ui.retiring = null;
     render();
   } else if (d.do === "end") act({ type: "endQuarter" });
   else if (d.do === "retire") act({ type: "retire", product: d.product as ProductId });
+  else if (d.do === "effort") act({ type: "setEffort", product: d.product as ProductId, effort: d.effort as Effort });
   else if (d.do) act(chosenAction(d.do as Pick));
   else if (d.toggle) {
     if (d.toggle === "scenes") setScenes(!scenesOn);
