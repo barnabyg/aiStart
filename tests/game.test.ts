@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
-  newGame, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, trueCapability, valuation,
+  newGame, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
 import type { ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
@@ -524,4 +524,63 @@ test("research is past its use once every technique on offer is finished", () =>
     g = apply(finish(g, technique), end);
   }
   assert.equal(pastItsUse(g, "research"), true);
+});
+
+test("finishing efficient serving cuts what every product pays to serve customers, from that quarter", () => {
+  for (const [strength, cost] of [["breakthrough", 0.1], ["solid", 0.15], ["deadEnd", 0.23]] as const) {
+    let g: Game = withStrengths({ ...withModel(frontierAt(1)), cash: 1e4, engineers: 2 }, { serving: strength });
+    g = play(g, { type: "launch", product: "api" });
+    const closing = (before: Game) => {
+      const after = apply(before, end);
+      return { after, keeps: (after.cash - before.cash + burn(before)) / after.revenue };
+    };
+    for (let step = 1; step <= 3; step++) {
+      g = apply(g, research("serving"));
+      if (step === 3) break;
+      const { after, keeps } = closing(g);
+      near(keeps, 0.75);
+      g = after;
+    }
+    const { after, keeps } = closing(g);
+    near(keeps, 1 - cost);
+    // A product launched later pays the same.
+    near(closing(apply(after, { type: "launch", product: "chat" })).keeps, 1 - cost);
+  }
+});
+
+test("runway uses the new serving cost as soon as efficient serving is finished", () => {
+  const start = withStrengths({ ...withModel(frontierAt(1)), cash: 1e4 }, { serving: "breakthrough" });
+  const g = play(start, { type: "launch", product: "api" }, research("serving"), end, research("serving"), end);
+  // The starting team burns $150k.
+  near(runway(g), g.cash / (150 - g.revenue * 0.75));
+  const done = apply(g, research("serving"));
+  near(runway(done), done.cash / (150 - g.revenue * 0.9));
+});
+
+test("efficient serving adds nothing to quality or to revenue, for you or your rivals", () => {
+  const g = withStrengths({ ...withModel(20), cash: 1e4, engineers: 2 }, { serving: "breakthrough" });
+  const plain = play(g, end, end);
+  const done = finish(g, "serving");
+  for (const id of ["api", "chat"] as const) {
+    assert.deepEqual([quality(done, id), rivalQuality(done, id)], [quality(plain, id), rivalQuality(plain, id)]);
+    const sells = (from: Game) => quarterRevenue(apply({ ...from, focus: 3 }, { type: "launch", product: id }));
+    assert.equal(sells(done), sells(plain));
+  }
+  assert.deepEqual(bestModel(trainOut({ ...done, focus: 3 }))!.techniques, [], "it isn't part of a model");
+});
+
+test("a reading of efficient serving stands for a serving cost, matching the design at each possible strength", () => {
+  assert.deepEqual([1, 5, 10].map(servingCostAt), [0.23, 0.15, 0.1]);
+  near(servingCostAt(3), 0.19);
+  near(servingCostAt(7.5), 0.125);
+  assert.deepEqual([servingCostAt(-4), servingCostAt(16)], [0.23, 0.1], "never outside what is possible");
+});
+
+test("what serving will cost stays hidden until efficient serving is finished", () => {
+  const seen = (strength: Strength) => {
+    const g = withStrengths({ ...withModel(20), cash: 1e4 }, { serving: strength });
+    const { secret: _, projects: __, ...rest } = play(g, { type: "launch", product: "api" }, research("serving"), end, research("serving"), end);
+    return { ...rest, runway: runway({ ...g, ...rest }) };
+  };
+  assert.deepEqual(seen("breakthrough"), seen("deadEnd"));
 });

@@ -15,7 +15,7 @@ import type { Cue } from "./milestones.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { sceneFor } from "./scenes.ts";
-import { dealLine, effectLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
+import { dealLine, effectLine, readingMeans, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
@@ -168,7 +168,10 @@ function nextStep(t: TechniqueId): string {
   return `Step ${steps + 1} of ${C.researchSteps} ${margin === undefined ? `finishes it. ${finishedNote(t)}` : `reads its strength to about ±${margin}.`}`;
 }
 
-const finishedNote = (t: TechniqueId) => (TECHNIQUES[t].inModels ? "Every new model you train will have it." : "");
+function finishedNote(t: TechniqueId) {
+  if (TECHNIQUES[t].inModels) return "Every new model you train will have it.";
+  return isFinished(game, t) ? servingLine(game) : "It then works for everything you sell, straight away.";
+}
 
 /** What one more engineer would do, once everyone already hired has started. */
 function engineerUse() {
@@ -278,7 +281,7 @@ function describe(a: Action, before: Game): string {
       const { steps, readings } = projectOf(game, a.technique)!;
       if (isFinished(game, a.technique)) return `You've finished ${name.toLowerCase()}. ${finishedNote(a.technique)}`;
       const left = C.researchSteps - steps;
-      return `${name} reads ${score(readings.at(-1)!.value)} ±${readings.at(-1)!.margin}. ${people(left, "step")} to go.`;
+      return `${name} reads ${score(readings.at(-1)!.value)} ±${readings.at(-1)!.margin}${readingMeans(a.technique, readings.at(-1)!.value)}. ${people(left, "step")} to go.`;
     }
     case "launch": return `${PRODUCTS[a.product].name} is live. Revenue arrives when the quarter ends.`;
     case "retire": return `${PRODUCTS[a.product].name} is off sale, and its engineer is free.`;
@@ -393,7 +396,7 @@ function products() {
   if (!game.products.length) return `<p class="quiet">Nothing on sale${game.history.some((h) => h.revenue) ? "" : " yet"}.</p>`;
   const spare = spareEngineers(game);
   return `<ul class="products">${game.products.map(productRow).join("")}</ul>
-    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`}</p>`;
+    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${servingLine(game)}</p>`;
 }
 
 function side(from: Game) {
