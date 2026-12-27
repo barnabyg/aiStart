@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLAYERS, summarise } from "../src/sim/players.ts";
+import { finishedTechniques, offeredTechniques } from "../src/sim/game.ts";
+import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player } from "../src/sim/players.ts";
 
 // Guards the design's central claims, with room for noise. Exact figures: npm run balance.
@@ -24,6 +25,17 @@ test("selling in both markets and picking one are both worth doing", () => {
   const one = median("Experiments at two sizes");
   const both = median("sells in both markets");
   assert.ok(Math.max(one, both) <= 1.25 * Math.min(one, both), `medians within 25%: ${one} and ${both}`);
+});
+
+test("a player that researches also builds what it learns into its models", () => {
+  const player = PLAYERS.find((p) => p.name.endsWith("researches and retrains"))!;
+  const t = new Table(3, rollBack);
+  while (!t.g.outcome) {
+    player.quarter(t);
+    t.try({ type: "endQuarter" });
+  }
+  assert.deepEqual(finishedTechniques(t.g), offeredTechniques());
+  assert.ok(t.g.models.some((m) => m.techniques.length), "a model should have a technique in it");
 });
 
 test("how busy a player is counts only the quarters that begin with a product on sale", () => {

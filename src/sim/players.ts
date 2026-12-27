@@ -3,8 +3,8 @@
  * the oracle, which is told the scaling family and marks the ceiling on good play.
  */
 import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS } from "./config.ts";
-import type { Family, Market } from "./config.ts";
-import { apply, bestModel, blocked, burn, finalScore, frontierAt, maxRaise, newGame } from "./game.ts";
+import type { Family, Market, TechniqueId } from "./config.ts";
+import { apply, bestModel, blocked, burn, finalScore, frontierAt, isFinished, maxRaise, modelTechniques, newGame, offeredTechniques } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
 
@@ -66,8 +66,16 @@ const bySlope: Pick = (t) =>
     return large.reading + slope * Math.log2(1000 / large.effective);
   });
 
+/** Chooses the next technique to work on, or null to leave research alone. */
+type Study = (t: Table) => TechniqueId | null;
+
+/** Finishes one technique before starting the next, in the order they're listed. */
+const inOrder: Study = (t) => offeredTechniques().find((id) => !isFinished(t.g, id)) ?? null;
+
+interface Habits { bothMarkets?: boolean; study?: Study }
+
 /** Tests each family at the given sizes, then raises, trains, ships and keeps retraining. */
-function lab(sizes: number[], pick: Pick, { bothMarkets = false } = {}) {
+function lab(sizes: number[], pick: Pick, { bothMarkets = false, study = () => null }: Habits = {}) {
   return (t: Table) => {
     if (sizes.length && t.g.quarter <= FAMILIES.length) {
       for (const budget of sizes) t.try({ type: "test", family: FAMILIES[t.g.quarter - 1]!, budget });
@@ -83,7 +91,8 @@ function lab(sizes: number[], pick: Pick, { bothMarkets = false } = {}) {
     const budget = Math.min(1600, Math.floor(t.g.cash - burn(t.g) * 3));
     const model = bestModel(t.g);
     const behind = !model || model.score < frontierAt(t.g.quarter) + 3;
-    if (behind && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
+    const learned = !!model && modelTechniques(t.g).some((id) => !model.techniques.includes(id));
+    if ((behind || learned) && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
       if (t.try({ type: "train", family: t.family, budget })) t.lastTrained = t.g.quarter;
     }
     if (t.g.models.length && !t.g.products.length) {
@@ -91,6 +100,8 @@ function lab(sizes: number[], pick: Pick, { bothMarkets = false } = {}) {
       t.try(launchIn(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS)));
     }
     if (bothMarkets && t.g.products.length) for (const market of MARKETS) t.try(launchIn(market));
+    const technique = study(t);
+    if (technique && t.g.cash > burn(t.g) * 3) t.try({ type: "research", technique });
     // Two to spare earn the full revenue boost.
     const engineers = (bothMarkets ? MARKETS.length : 1) + 2;
     if (t.g.cash > burn(t.g) * 6 && t.g.engineers + t.g.arriving.engineer < engineers) t.try({ type: "hire", role: "engineer" });
@@ -121,6 +132,7 @@ export const PLAYERS: Player[] = [
   { name: "  … and pushes through spikes", quarter: lab(TWO_SIZES, bySlope), onRun: pushOn },
   { name: "  … and kills poor runs", quarter: lab(TWO_SIZES, bySlope), onRun: killBad },
   { name: "  … and sells in both markets", quarter: lab(TWO_SIZES, bySlope, { bothMarkets: true }) },
+  { name: "  … and researches and retrains", quarter: lab(TWO_SIZES, bySlope, { study: inOrder }) },
   { name: "Knows the answer", quarter: lab([], (t) => FAMILIES.find((f) => t.g.secret.profiles[f] === "scaler")!) },
 ];
 

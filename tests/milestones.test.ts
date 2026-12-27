@@ -43,7 +43,7 @@ test("a first run without any tests shows the rack, then training, then the mode
 test("killing the first run saves the first words for the run that finishes", () => {
   const { game, earned } = play(smooth({ focus: 9 }), [train, { type: "kill" }]);
   assert.deepEqual(earned, [["rack", "training"], []]);
-  assert.equal(cuesFor(game, { type: "continue" }, { ...game, models: [{ family: "Attention", score: 20, margin: 2, quarter: 1 }] }, new Set())[0]!.id, "words");
+  assert.equal(cuesFor(game, { type: "continue" }, { ...game, models: [{ family: "Attention", score: 20, margin: 2, quarter: 1, techniques: [] }] }, new Set())[0]!.id, "words");
 });
 
 test("launching and raising each get their own scene, once", () => {
@@ -78,7 +78,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     game = apply(game, a);
     const twist = (g: Game): Game => ({
       ...g,
-      secret: { profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, capabilities: [-99], run: null },
+      secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, capabilities: [-99], run: null },
     });
     const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
     assert.deepEqual(show(before, game), show(twist(before), twist(game)));

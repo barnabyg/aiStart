@@ -22,6 +22,69 @@ export const PRODUCTS = {
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
 
+/** How strong a technique can be, in capability points at full effect, and how many of the techniques are dealt it. */
+export const STRENGTHS = {
+  breakthrough: { points: 10, count: 1 },
+  solid: { points: 5, count: 3 },
+  deadEnd: { points: 1, count: 1 },
+} as const;
+export type Strength = keyof typeof STRENGTHS;
+
+export interface TechniqueSettings {
+  name: string;
+  /** The share of its points each product gets. A product left out gets none. */
+  helps: Partial<Record<ProductId, number>>;
+  blurb: string;
+  /** Whether it's built and can be researched. Strengths are dealt to all of them either way. */
+  offered: boolean;
+  /** Whether it has to be trained into a model, or works for the whole company once it's finished. */
+  inModels: boolean;
+}
+
+/**
+ * What you can research. The order decides how strengths are dealt, so moving or adding a
+ * technique changes what a seed produces.
+ */
+export const TECHNIQUES = {
+  feedback: {
+    name: "Learning from feedback",
+    helps: { api: 0.5, chat: 1 },
+    blurb: "People mark its answers. It learns to want the marks.",
+    offered: true,
+    inModels: true,
+  },
+  context: {
+    name: "Longer context",
+    helps: { api: 0.5 },
+    blurb: "It remembers the start of the document by the time it reaches the end.",
+    offered: true,
+    inModels: true,
+  },
+  reasoning: {
+    name: "Reasoning effort",
+    helps: { api: 0.5, chat: 0.5 },
+    blurb: "It thinks before it speaks. Few of us can say the same.",
+    offered: false,
+    inModels: true,
+  },
+  tools: {
+    name: "Tool use",
+    helps: {},
+    blurb: "It can press the buttons itself.",
+    offered: false,
+    inModels: true,
+  },
+  serving: {
+    name: "Efficient serving",
+    helps: {},
+    blurb: "The same answers from fewer machines.",
+    offered: false,
+    inModels: false,
+  },
+} as const satisfies Record<string, TechniqueSettings>;
+export type TechniqueId = keyof typeof TECHNIQUES;
+export const TECHNIQUE_IDS = Object.keys(TECHNIQUES) as TechniqueId[];
+
 export const CONFIG = {
   quarters: 16,
   focus: 3,
@@ -49,6 +112,13 @@ export const CONFIG = {
   spikeChance: 0.25,
   rollbackKeeps: 0.6,
   pushOnSurvival: 0.5,
+
+  /** One step of a project. */
+  researchCost: 50,
+  researchSteps: 3,
+  /** The reading after each step. The last step gives none. */
+  researchMargins: [4, 2],
+  researchersPerProject: 2,
 
   launchCost: 60,
   scoutCost: 20,

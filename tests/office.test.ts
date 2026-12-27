@@ -4,6 +4,7 @@ import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { evidenceBoard, revenueChart } from "../src/ui/charts.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
+import { techniqueBoard } from "../src/ui/techniques.ts";
 
 /** Plays actions in order and returns every state along the way. */
 function play(start: Game, actions: Action[]) {
@@ -59,13 +60,47 @@ test("the lights dim as the money runs out", () => {
   assert.deepEqual([at(1000), at(300), at(100)], ["fine", "low", "critical"]);
 });
 
-test("the office and what people say are the same whatever the hidden truth is", () => {
+/** Three quarters of work on one technique, one reading of another, and a model trained with the first. */
+const study: Action[] = [
+  { type: "research", technique: "feedback" }, { type: "research", technique: "context" }, { type: "endQuarter" },
+  { type: "research", technique: "feedback" }, { type: "endQuarter" },
+  { type: "research", technique: "feedback" }, { type: "endQuarter" },
+  { type: "train", family: "Attention", budget: 800 }, { type: "continue" }, { type: "continue" }, { type: "continue" },
+];
+
+/** A company whose run at the end of `study` goes smoothly. */
+function studied(): Game[] {
+  for (let seed = 1; ; seed++) {
+    const start = { ...newGame(seed), cash: 1e5, researchers: 4 };
+    const ready = play(start, study.slice(0, 8)).at(-1)!;
+    if (ready.secret.run!.spikeAt === null) return play(start, study);
+  }
+}
+
+test("the board of techniques shows every reading, says when there is none, and tracks what a model has", () => {
+  const states = studied();
+  const board = (i: number) => techniqueBoard(states[i]!);
+  const marks = (html: string) => html.match(/class="reading/g)?.length ?? 0;
+  assert.deepEqual([0, 1, 2, 4, 6].map((i) => marks(board(i))), [0, 1, 2, 3, 3], "the last step gives no reading");
+  assert.match(board(1), /Longer context: no reading yet, so it counts as solid/);
+  assert.match(board(2), /1 of 3 steps done/);
+  assert.match(board(6), /Not in a model yet/);
+  assert.match(board(11), /In use/);
+});
+
+test("a step of research gets a remark, and the last one doesn't say how strong it is", () => {
+  const states = studied();
+  assert.match(remarkFor(states[0]!, states[1]!)!.text, /^It reads /);
+  assert.equal(remarkFor(states[5]!, states[6]!)!.text, "We wrote it all down.");
+});
+
+test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, capabilities: [-99], run: null },
   });
-  const states = play(smooth(), story);
-  states.forEach((g, i) => {
+  for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
+    assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
     assert.deepEqual(officeFor(g), officeFor(twist(g)));
     assert.equal(describeOffice(officeFor(g)), describeOffice(officeFor(twist(g))));
     if (i) assert.deepEqual(remarkFor(states[i - 1]!, g), remarkFor(twist(states[i - 1]!), twist(g)));

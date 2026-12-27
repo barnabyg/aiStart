@@ -114,7 +114,7 @@ export function evidenceTable(g: Game): string {
 
 /** Quarterly revenue bars. */
 export function revenueChart(g: Game, from = g): string {
-  const W = 280, H = 74, B = 4;
+  const W = 340, H = 74, B = 4;
   const max = Math.max(100, g.board?.target ?? 0, ...g.history.map((h) => h.revenue));
   const slot = W / 16;
   const bars = g.history.map((h, i) => {

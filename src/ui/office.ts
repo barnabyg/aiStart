@@ -3,7 +3,7 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { bestModel, frontierAt, runway } from "../sim/game.ts";
+import { bestModel, frontierAt, isFinished, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
@@ -78,6 +78,12 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     return s! > frontierAt(to.quarter) ? { who: "team", text: "We beat everyone!", cheer: true } : { who: "team", text: "We'll get them next time." };
   }
   if (to.evidence.length > from.evidence.length) return { who: "team", text: `It reads ${score(to.evidence.at(-1)!.reading)}.` };
+  if (to.projects !== from.projects) {
+    const step = to.projects.find((p) => !from.projects.includes(p));
+    const latest = step?.readings.at(-1);
+    if (step && isFinished(to, step.technique)) return { who: "team", text: "We wrote it all down." };
+    if (latest) return { who: "team", text: `It reads ${score(latest.value)}.` };
+  }
   if (to.products.some((p) => !from.products.some((q) => q.id === p.id))) return { who: "you", text: "We're live!", cheer: true };
   if (to.products.length < from.products.length) return { who: "you", text: "Take the page down." };
   if (to.raised !== from.raised) return { who: "board", text: "Love it." };
