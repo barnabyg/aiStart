@@ -1,6 +1,6 @@
 # Plan: research, products and modalities
 
-How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 4 are built. The playtest is next.** The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
+How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 4 are built, and slice 5 has begun.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
 
 ## The order, and why
 
@@ -70,7 +70,7 @@ The largest slice in A. If it gets too big, split it after the second bullet.
 
 ### Playtest
 
-Run the playtest in the design's "How we'll judge it". **Go on to B only if most players hesitate over a choice made after their first launch.** If they don't, fix that first, because modalities would add more of the same.
+Run the playtest in the design's "How we'll judge it". The rule was to **go on to B only if most players hesitate over a choice made after their first launch**, and otherwise to fix that first, because modalities would add more of the same. The maintainer waived it on 27 December 2026, so Stage B began before the playtest. The playtest is still worth running, and that risk stands until it has been.
 
 Scripted players leave four things to watch for:
 
@@ -81,9 +81,10 @@ Scripted players leave four things to watch for:
 
 ### 5. The longer game
 
-- Extend to 32 quarters, with up to three funding rounds, the second takeoff and the fourth focus.
+- Let the player raise up to three rounds, and add the fourth focus. **Built.**
+- Extend to 32 quarters, with the second takeoff.
 - Rebalance frontier growth, market growth and training budgets. The budget slider needs larger steps.
-- Make the text that names 2020, "once only" or "the other won't take off" follow the rules.
+- Make the text that names 2020 or "the other won't take off" follow the rules.
 - Decide whether saving is needed. A game twice as long may not fit in one sitting.
 
 **Done when:** the careful scripted player can afford a run that matches the frontier at some point in every year, and still fails sometimes.

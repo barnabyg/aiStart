@@ -167,6 +167,10 @@ interface Plan {
 
 const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, raise: "early", raiseUpTo: 2000, study: byReadings };
 
+/** Raises a first round and never another, so none of these players shows what later rounds are worth. */
+const raiseOnce = (t: Table, upTo: number) =>
+  !t.g.rounds.length && t.try({ type: "raise", amount: Math.min(upTo, maxRaise(t.g)) });
+
 /** The most it spends on a run: on the first, on one in mid-game, and in the last quarter. */
 const BUDGETS = { first: 1600, later: 800, last: 6400 };
 
@@ -194,7 +198,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   }
   t.family ??= plan.pick(t);
 
-  if (plan.raise === "early" || (plan.raise === "withModel" && t.g.models.length)) t.try({ type: "raise", amount: Math.min(plan.raiseUpTo, maxRaise(t.g)) });
+  if (plan.raise === "early" || (plan.raise === "withModel" && t.g.models.length)) raiseOnce(t, plan.raiseUpTo);
   if (last) research();
   // A run in the last quarter is worth more than an early launch, and takes the techniques with it.
   if (plan.rush && !last) launch();
@@ -298,8 +302,8 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
     return;
   }
   t.family ??= pick(t);
-  if (!t.g.raised) {
-    t.try({ type: "raise", amount: Math.min(2000, maxRaise(t.g)) });
+  if (!t.g.rounds.length) {
+    raiseOnce(t, 2000);
     t.try({ type: "consult" });
     return;
   }
@@ -333,7 +337,7 @@ export const PLAYERS: Player[] = [
       if (t.g.quarter === 1) t.try({ type: "train", family: t.family, budget: 800 });
       else if (!t.g.products.length) {
         t.try({ type: "launch", product: anyModelRuns(t.rng.pick(MARKETS)) });
-        t.try({ type: "raise", amount: Math.min(2000, maxRaise(t.g)) });
+        raiseOnce(t, 2000);
       } else if (t.g.cash > 900 && bestModel(t.g)!.score < frontierAt(t.g.quarter) + 3) {
         t.try({ type: "train", family: t.family, budget: Math.floor(t.g.cash - 200) });
       }

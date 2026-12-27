@@ -165,6 +165,12 @@ export const CONFIG = {
   valuationPerLead: 250,
   leadOffset: 8,
   maxRaiseShare: 0.5,
+  rounds: 3,
+  /** The fewest quarters from one round to the next. */
+  roundGap: 6,
+  /** The round that pays for managers, and the focus they add from the quarter after it. */
+  managersRound: 2,
+  managersFocus: 1,
 
   boardGrace: 4,
   boardMinTarget: 150,

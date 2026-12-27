@@ -52,10 +52,13 @@ test("killing the first run saves the first words for the run that finishes", ()
 
 test("launching and raising each get their own scene, once", () => {
   const g = smooth({ focus: 20, engineers: 2 });
-  const { earned } = play(g, [
-    train, ...finish, { type: "launch", product: "chat" }, { type: "launch", product: "api" }, { type: "raise", amount: 500 },
+  const raise: Action = { type: "raise", amount: 500 };
+  const { game, earned } = play(g, [
+    train, ...finish, { type: "launch", product: "chat" }, { type: "launch", product: "api" }, raise,
   ]);
   assert.deepEqual(earned.slice(4), [["launch"], [], ["board"]]);
+  const later: Game = { ...game, quarter: 7, revenue: 500 };
+  assert.deepEqual(cuesFor(later, raise, apply(later, raise), new Set(["board"])), [], "the board only arrives with the first round");
 });
 
 test("a new hire's scene waits until they start", () => {
