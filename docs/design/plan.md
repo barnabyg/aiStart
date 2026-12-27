@@ -1,6 +1,6 @@
 # Plan: research, products and modalities
 
-How to build Part 2 of the [game design](game-design.md). The rules live there. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
+How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 4 are built. The playtest is next.** The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
 
 ## The order, and why
 
@@ -98,25 +98,25 @@ Run the playtest in the design's "How we'll judge it". **Go on to B only if most
 
 ## Scripted checks for A
 
-Measured with `npm run balance` at 5,000 games each.
+All of these pass. The figures, how they were measured and which ones are close are in the design's [balance check](game-design.md#balance-check).
 
-| Check | Today | Target |
-|---|---|---|
-| Focus used per quarter after launch, careful player | 1.1 of 3 | At least 2 |
-| Quarters after launch with no action, careful player | 21% | 5% or less |
-| Quarters after launch with no action, player who knows the best architecture | 65% | 10% or less |
-| Researching beats only retraining | n/a | Higher median score |
-| No technique is always the right first choice | n/a | Best and worst within 25% on median score |
-| Following the readings beats any fixed order | n/a | Higher median score |
-| Launching everything as soon as possible isn't best | n/a | Lower median score than the careful player |
-| Part 1's claims about experimenting still hold | Pass | `tests/balance.test.ts` passes |
+| Check | Before Stage A | Target | Now |
+|---|---|---|---|
+| Focus used per quarter after launch, careful player | 1.1 of 3 | At least 2 | 3.0, or 1.9 without gigs |
+| Quarters after launch with no action, careful player | 21% | 5% or less | 0% |
+| Quarters after launch with no action, player who knows the best architecture | 65% | 10% or less | 0% |
+| Researching beats only retraining | n/a | Higher median score | 44–45% higher |
+| No technique is always the right first choice | n/a | Best and worst within 25% on median score | Within 4% |
+| Following the readings beats any fixed order | n/a | Higher median score | 0.7–1.4% higher |
+| Launching everything as soon as possible isn't best | n/a | Lower median score than the careful player | 0.4–1.4% lower |
+| Part 1's claims about experimenting still hold | Pass | `tests/balance.test.ts` passes | Pass |
 
-Today's figures come from 2,000 games each. A scripted player only does what it's told, so these show that the game offers choices, not that they're fun.
+A scripted player only does what it's told, so these show that the game offers choices, not that they're fun.
 
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
 - **Research is too slow to matter.** The careful player launches around Q6, leaving about ten quarters. If techniques arrive too late to pay off, cut their cost or length.
-- **Snowballing.** Several products in a market that quadruples could make winners unbeatable. The demand figures in the design are the first thing to lower.
+- **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.
 - **The training bet gets lost.** If techniques outweigh training, the heart of the game goes. A breakthrough is worth about as much as doubling a run's budget with the best architecture, and should never be worth much more.

@@ -653,7 +653,7 @@ function openEnding() {
   const title = { finished: "You made it to the end of 2020", bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
-    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about $3.8M. One that knows the answers from the start typically reaches about $8M.`,
+    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about $3.8M, and one that does everything well reaches about $29M. Knowing the answers from the start is worth about $44M.`,
     bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have. Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];

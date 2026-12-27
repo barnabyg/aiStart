@@ -9,7 +9,7 @@ export type Market = (typeof MARKETS)[number];
 /** `base` is capability at a $50k run; `slope` is the gain per doubling of budget. */
 export const PROFILES = {
   scaler: { base: 5, slope: 9 },
-  steady: { base: 14, slope: 6 },
+  steady: { base: 15, slope: 5 },
   plateau: { base: 22, slope: 3 },
 } as const;
 export type Profile = keyof typeof PROFILES;
@@ -18,8 +18,8 @@ export type Profile = keyof typeof PROFILES;
 export const PRODUCTS = {
   api: { name: "API", market: "Enterprise", demand: 1 },
   chat: { name: "Chat", market: "Consumer", demand: 1 },
-  cli: { name: "Command line coding", market: "Enterprise", demand: 0.7 },
-  gui: { name: "GUI coding", market: "Consumer", demand: 0.7 },
+  cli: { name: "Command line coding", market: "Enterprise", demand: 0.4 },
+  gui: { name: "GUI coding", market: "Consumer", demand: 0.4 },
 } as const satisfies Record<string, { name: string; market: Market; demand: number }>;
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
@@ -128,7 +128,7 @@ export const CONFIG = {
   researchCost: 50,
   researchSteps: 3,
   /** The reading after each step. The last step gives none. */
-  researchMargins: [4, 2],
+  researchMargins: [1.5, 1],
   researchersPerProject: 2,
   updateCost: 100,
 
@@ -146,17 +146,17 @@ export const CONFIG = {
   consultFee: 90,
 
   frontierStart: 16,
-  frontierGrowth: 2.3,
+  frontierGrowth: 2,
   marketStart: 350,
   marketGrowth: 1.05,
   maxShare: 0.5,
-  shareWidth: 6,
+  shareWidth: 10,
   servingCost: 0.25,
   /** What efficient serving cuts it to, by how strong the technique is. */
   servingCostWith: { breakthrough: 0.1, solid: 0.15, deadEnd: 0.23 } satisfies Record<Strength, number>,
   /** Added to a product's serving cost while it runs at high reasoning effort. */
-  highEffortCost: 0.15,
-  takeoffMultiplier: 4,
+  highEffortCost: 0.1,
+  takeoffMultiplier: 3,
   takeoffEarliest: 8,
   takeoffLatest: 14,
 

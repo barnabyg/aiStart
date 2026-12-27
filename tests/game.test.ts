@@ -97,7 +97,7 @@ test("hidden truths vary: each family gets a distinct profile, and every family 
 test("capability matches the design table, with the cheap-test ranking reversed at scale", () => {
   const row = (p: "scaler" | "steady" | "plateau") => [50, 200, 400, 800, 1600].map((b) => trueCapability(p, b));
   assert.deepEqual(row("scaler"), [5, 23, 32, 41, 50]);
-  assert.deepEqual(row("steady"), [14, 26, 32, 38, 44]);
+  assert.deepEqual(row("steady"), [15, 25, 30, 35, 40]);
   assert.deepEqual(row("plateau"), [22, 28, 31, 34, 37]);
 });
 
@@ -195,7 +195,7 @@ test("a spike must be answered, and rolling back costs 40% of the budget's effec
   const g = runWith(true);
   assert.ok(blocked(g, { type: "continue" }));
   const back = apply(g, { type: "rollBack" });
-  const { slope } = { scaler: { slope: 9 }, steady: { slope: 6 }, plateau: { slope: 3 } }[g.secret.profiles.Attention];
+  const { slope } = { scaler: { slope: 9 }, steady: { slope: 5 }, plateau: { slope: 3 } }[g.secret.profiles.Attention];
   near(back.secret.run!.final - g.secret.run!.final, slope * Math.log2(0.6));
   assert.equal(blocked(back, { type: "continue" }), null);
 });
@@ -298,7 +298,7 @@ test("matching the frontier earns a quarter of the market, and only the hot mark
   const { takeoff } = newGame(1).secret;
   const g = { ...withModel(frontierAt(takeoff)), quarter: takeoff };
   const [hot, cold] = hotAndCold(g).map((product) => quarterRevenue(apply(g, { type: "launch", product })));
-  near(hot! / cold!, 4);
+  near(hot! / cold!, 3);
 });
 
 test("takeoff is announced once any product has sold in that market, and never if none does", () => {
@@ -371,7 +371,7 @@ test("the game ends after quarter 16 and scores true capability, not the benchma
   g.models[0]!.score = 90;
   const over = apply(g, end);
   assert.deepEqual([over.outcome, over.quarter], ["finished", 16]);
-  near(finalScore(over), 3000 + 250 * (60 - 50.5 + 8) + 850);
+  near(finalScore(over), 3000 + 250 * (60 - 46 + 8) + 850);
 });
 
 test("strengths are one breakthrough, one dead end and three solid, and any technique can be either extreme", () => {
@@ -402,9 +402,9 @@ test("old seeds keep the architectures, hot market, takeoff and dice they had be
 test("a project takes three steps at 1 focus and $50k each, with readings after the first two", () => {
   let g = apply(newGame(3), research("feedback"));
   assert.deepEqual([g.focus, g.cash], [2, 950]);
-  assert.deepEqual(projectOf(g, "feedback")!.readings.map((r) => r.margin), [4]);
+  assert.deepEqual(projectOf(g, "feedback")!.readings.map((r) => r.margin), [1.5]);
   g = play(g, end, research("feedback"));
-  assert.deepEqual(projectOf(g, "feedback")!.readings.map((r) => r.margin), [4, 2]);
+  assert.deepEqual(projectOf(g, "feedback")!.readings.map((r) => r.margin), [1.5, 1]);
   assert.deepEqual(finishedTechniques(g), []);
   g = play(g, end, research("feedback"));
   assert.equal(projectOf(g, "feedback")!.readings.length, 2);
@@ -413,7 +413,7 @@ test("a project takes three steps at 1 focus and $50k each, with readings after 
   assert.equal(blocked({ ...newGame(3), cash: 49 }, research("feedback")), "Not enough cash.");
 });
 
-test("readings centre on the true strength, with typical errors of 4 and then 2", () => {
+test("readings centre on the true strength, with typical errors of 1.5 and then 1", () => {
   for (const [strength, points] of [["breakthrough", 10], ["solid", 5], ["deadEnd", 1]] as const) {
     const errors: [number[], number[]] = [[], []];
     for (let seed = 0; seed < 1500; seed++) {
@@ -421,7 +421,7 @@ test("readings centre on the true strength, with typical errors of 4 and then 2"
       projectOf(g, "context")!.readings.forEach((r, i) => errors[i]!.push(r.value - points));
     }
     const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-    for (const [i, margin] of [4, 2].entries()) {
+    for (const [i, margin] of [1.5, 1].entries()) {
       assert.ok(Math.abs(mean(errors[i]!)) < margin * 0.1, `${strength} is off by ${mean(errors[i]!)}`);
       const spread = Math.sqrt(mean(errors[i]!.map((e) => e * e)));
       assert.ok(Math.abs(spread - margin) < margin * 0.1, `spread ${spread}`);
@@ -619,7 +619,7 @@ test("a new model that opens a coding product counts as adopted, even if it scor
   assert.equal(g.lastRun!.adopted, true);
 });
 
-test("the coding products sell to Enterprise and Consumer, with 0.7 of the API's demand", () => {
+test("the coding products sell to Enterprise and Consumer, with 0.4 of the API's demand", () => {
   assert.deepEqual([PRODUCTS.cli.market, PRODUCTS.gui.market], ["Enterprise", "Consumer"]);
   const sells = (id: ProductId, points: number) => {
     const g = withStrengths({ ...withModels([30 - points, "tools"]), engineers: 1 }, { tools: "breakthrough" });
@@ -629,8 +629,8 @@ test("the coding products sell to Enterprise and Consumer, with 0.7 of the API's
   };
   // Tool use brings half its 10 points to one and all of them to the other, so both end up equally good.
   const api = quarterRevenue(apply({ ...withModels([30]), engineers: 1 }, launch("api")));
-  near(sells("cli", 5), api * 0.7);
-  near(sells("gui", 10), api * 0.7);
+  near(sells("cli", 5), api * 0.4);
+  near(sells("gui", 10), api * 0.4);
 });
 
 test("each coding product gets its share of every technique in the game", () => {
@@ -656,7 +656,7 @@ test("both products in a market rise when it takes off, and neither in the other
   const [before, after] = [sales(all), sales(apply(all, end))];
   for (const id of ["api", "chat", "cli", "gui"] as const) {
     const rose = after[id]! / before[id]!;
-    if (PRODUCTS[id].market === hotMarket) assert.ok(rose > 3.5, `${id} rose ${rose}`);
+    if (PRODUCTS[id].market === hotMarket) assert.ok(rose > 2.7, `${id} rose ${rose}`);
     else assert.ok(rose < 1.1, `${id} rose ${rose}`);
   }
 });
@@ -923,20 +923,20 @@ test("high effort gives a product half of a reasoning technique's points, and no
   }
 });
 
-test("high effort adds 15 points to one product's serving cost, which cash and runway both use", () => {
+test("high effort adds 10 points to one product's serving cost, which cash and runway both use", () => {
   const base = servingCost(newGame(1), "api");
   const g = reasoningCompany();
   const up = apply(g, effort("chat", "high"));
-  near(servingCost(up, "chat"), base + 0.15);
+  near(servingCost(up, "chat"), base + 0.1);
   assert.equal(servingCost(up, "api"), base);
   assert.deepEqual([servingCost(g, "api"), servingCost(g, "chat")], [base, base]);
 
   const closed = apply(up, end);
   const { api, chat } = closed.history.at(-1)!.sales;
-  const income = api! * (1 - base) + chat! * (1 - base - 0.15);
+  const income = api! * (1 - base) + chat! * (1 - base - 0.1);
   near(closed.cash - up.cash, income - burn(up));
   near(runway(closed), closed.cash / (burn(closed) - income));
-  near(runway(apply(closed, effort("chat", "normal"))), closed.cash / (burn(closed) - income - chat! * 0.15));
+  near(runway(apply(closed, effort("chat", "normal"))), closed.cash / (burn(closed) - income - chat! * 0.1));
 });
 
 test("whether high effort pays depends on how strong the technique turned out", () => {
@@ -963,11 +963,11 @@ test("switching effort replays, leaves the state it was given alone, and shows n
   assert.deepEqual(shown("breakthrough"), shown("deadEnd"));
 });
 
-test("high effort adds the same 15 points once serving is cheaper", () => {
+test("high effort adds the same 10 points once serving is cheaper", () => {
   const g = withStrengths(reasoningCompany(), { serving: "breakthrough" });
   g.projects = [{ technique: "serving", steps: 3, readings: [], worked: 1 }];
   const up = apply(g, effort("api", "high"));
-  near(servingCost(up, "api"), 0.25);
+  near(servingCost(up, "api"), 0.2);
   near(servingCost(up, "chat"), 0.1);
 });
 

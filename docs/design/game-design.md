@@ -4,12 +4,12 @@ You run an AI start-up from a garage in 2017 to the end of 2024. You decide what
 
 Money is in thousands of dollars unless stated.
 
-**Status:** Part 1 is built and covers 2017–2020. Part 2 is designed but not built, and the order of work is in the [plan](plan.md). The first informal playthrough found that the game goes flat after the first launch.
+**Status:** Part 1 is built and covers 2017–2020. That includes all of Stage A of the [plan](plan.md): several products at once, research, updates, rivals that adopt techniques, reasoning effort, efficient serving and the coding products. Its numbers have been tuned with scripted players. Next comes a playtest with people, because the first informal playthrough found that the game went flat after the first launch. Part 2 is designed but not built.
 
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
-2. **What do you do with a lead once you have one?** Part 1 has only begun to answer this, with four products to sell, techniques to research and rivals that catch up on them. After the first launch, the careful scripted player still uses 1.1 of its 3 focus a quarter and does nothing at all in 20% of quarters. Researching as well, and updating its model with what it learns, raises that to 1.9 and leaves almost no idle quarters. The one that knows the best architecture does nothing in 66%.
+2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for about 1.9 and fills the rest with consulting gigs, so no quarter goes by without an action.
 3. **Do you specialise or go broad?** This is the question for the later game, when text, image, audio and video compete for the same money and attention.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
@@ -51,14 +51,14 @@ The families are Recurrent, Convolutional and Attention. Each secretly gets one 
 | Capability at a run costing | $50k | $200k | $400k | $800k | $1,600k |
 |---|---|---|---|---|---|
 | **Scaler** | 5 | 23 | 32 | 41 | 50 |
-| **Steady** | 14 | 26 | 32 | 38 | 44 |
+| **Steady** | 15 | 25 | 30 | 35 | 40 |
 | **Plateau** | 22 | 28 | 31 | 34 | 37 |
 
 This is the heart of the game: **the family that looks best in a cheap experiment is the worst at scale.** One experiment misleads you. Two at different sizes show the slope, but cost cash and time.
 
 ### 2. Which market takes off, and when
 
-Either Enterprise or Consumer demand quadruples at a random quarter from Q4 2018 to Q2 2020. The other never does.
+Either Enterprise or Consumer demand triples at a random quarter from Q4 2018 to Q2 2020. The other never does.
 
 The player is told this rule, including the size of the jump and the range of dates, in the opening letter, beside revenue and when launching. Only which market and the exact quarter are secret. Without it, players take poor early revenue for the ceiling.
 
@@ -76,7 +76,7 @@ There are five techniques. Each game secretly makes one a breakthrough, one a de
 
 The player is told this rule but not which technique is which. Strengths are dealt from their own random stream, so a seed keeps its architectures and takeoff.
 
-Level with the best rival, 5 points raises a product's revenue by about 39% and 10 points by about 68%.
+Level with the best rival, 5 points raises a product's revenue by about 24% and 10 points by about 46%. A breakthrough at full effect is worth about as much as doubling a run's budget with the best architecture, which adds 9 points.
 
 ### 4. When rivals adopt each technique
 
@@ -104,8 +104,8 @@ A **product** is something you sell in a market. You can sell several at once.
 |---|---|---|---|
 | **API** | Enterprise | – | 1.0 |
 | **Chat** | Consumer | – | 1.0 |
-| **Command line coding** | Enterprise | A score of at least 25, and tool use | 0.7 |
-| **GUI coding** | Consumer | A score of at least 30, and tool use | 0.7 |
+| **Command line coding** | Enterprise | A score of at least 25, and tool use | 0.4 |
+| **GUI coding** | Consumer | A score of at least 30, and tool use | 0.4 |
 
 GUI coding is aimed at people who would rather describe an app than open a terminal, which is why it sits in the Consumer market.
 
@@ -133,7 +133,7 @@ Research gives you a way to compete besides a bigger training run. A **technique
 
 - A project takes three steps, with at most one step per project each quarter.
 - Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two.
-- The first step gives a reading of the technique's strength to about ±4 points, and the second to about ±2. The last gives none.
+- The first step gives a reading of the technique's strength to about ±1.5 points, and the second to about ±1. The last gives none.
 - You can stop at any time by not continuing, and come back later. Progress is kept.
 - Once rivals have a technique it's public knowledge, and each step you have left costs half as much.
 - A finished technique goes into every model you train from then on. A run already under way doesn't gain it.
@@ -142,14 +142,14 @@ Research gives you a way to compete besides a bigger training run. A **technique
 - Its readings are in points like any other, and the game says what serving cost each one stands for, reading between the figures for the three strengths. Once it's finished the player is told the true cost, because they pay it.
 - On screen, quality uses the latest reading. A technique without one counts as solid and is marked as unknown. A reading can fall outside the possible strengths, so for quality it's held between 1 and 10.
 
-**Reasoning effort is a dial.** Each product launches at normal effort, and can be switched between normal and high whenever you like once its model has the technique. High effort gives the points above but adds 15 percentage points to that product's serving cost, whatever the cost was before. Normal effort gives and costs nothing. Before switching, you see what it would do to the product's quality, by your latest reading, and to its serving cost.
+**Reasoning effort is a dial.** Each product launches at normal effort, and can be switched between normal and high whenever you like once its model has the technique. High effort gives the points above but adds 10 percentage points to that product's serving cost, whatever the cost was before. Normal effort gives and costs nothing. Before switching, you see what it would do to the product's quality, by your latest reading, and to its serving cost.
 
 For a product level with its rival, at the normal 25% serving cost and at half effect:
 
-- a breakthrough raises income after serving by about 12%;
-- a solid technique lowers it by about 4%, and a dead end by more.
+- a breakthrough raises income after serving by about 8%;
+- a solid technique lowers it by about 3%, and a dead end by more.
 
-Only command line coding gets the full effect. There a solid technique raises income by about 12%, so high effort pays more often.
+Only command line coding gets the full effect. There a solid technique raises income by about 8%, so high effort pays more often.
 
 So the right setting depends on the game, on how far ahead the product is, and on whether you've finished efficient serving. If a newer model with the technique would suit a product better at high effort than the one it runs on, switching moves the product to it.
 
@@ -170,10 +170,10 @@ Every ± is a typical error: about two readings in three land inside it.
 
 ## Rivals and revenue
 
-- The **frontier** is the best rival model. It starts at 16 and rises 2.3 each quarter, reaching about 50 by the end.
+- The **frontier** is the best rival model. It starts at 16 and rises 2 each quarter, reaching 46 by the end.
 - Revenue depends on how your model compares with the frontier, so a product fades unless you retrain.
 - The base market is $350k a quarter, growing 5% a quarter. A share is capped at 50%, and level with the frontier earns 25%.
-- Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 15 points for a product at high effort. Cash, runway and the quarter's summary all count what's left.
+- Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 10 points for a product at high effort. Cash, runway and the quarter's summary all count what's left.
 - **Rivals research too.** From the quarter they adopt a technique, the best rival's quality for each product includes half of what that product could get from it. Researching early gives you a big lead that later shrinks. Never researching leaves you behind.
 - What rivals gain never depends on what you have finished or how you run your products.
 - The headline names the technique but never says how strong it is. On screen, a rival's quality counts the technique at your own latest reading of it, or as solid (marked "?") if you have none.
@@ -190,43 +190,85 @@ Every ± is a typical error: about two readings in three land inside it.
 
 ## Balance check
 
-`npm run balance` plays scripted strategies against the real rules, 5,000 games each. The rows starting "…" are variations on experimenting at two sizes.
+`npm run balance` plays scripted strategies against the real rules, 5,000 games each. Give it a second number to start from another seed, for a separate set of games.
 
-| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Quarters after launch with no action |
-|---|---|---|---|---|---|---|---|
-| Only consults | 0% | 0% | 3,760 | 3,760 | n/a | n/a | n/a |
-| Trusts cheap experiments | 0% | 73% | 0 | 3,585 | 0% | 1.2 | 5% |
-| All in, no reserve | 29% | 25% | 0 | 9,531 | 33% | 0.2 | 89% |
-| Always picks Attention | 0% | 38% | 3,718 | 11,482 | 34% | 0.7 | 54% |
-| Experiments at two sizes | 0% | 30% | 4,445 | 11,529 | 63% | 1.1 | 20% |
-|   … and pushes through spikes | 0% | 33% | 4,596 | 11,933 | 63% | 1.0 | 23% |
-|   … and kills poor runs | 0% | 29% | 4,793 | 11,850 | 63% | 1.0 | 24% |
-|   … and sells in both markets | 0% | 30% | 4,464 | 13,224 | 63% | 1.1 | 16% |
-|   … and researches and retrains | 0% | 30% | 4,359 | 12,881 | 63% | 1.8 | 0% |
-|   … and researches and updates | 0% | 19% | 5,840 | 15,731 | 63% | 1.9 | 0% |
-|   … and launches coding products | 0% | 20% | 7,177 | 21,789 | 63% | 2.0 | 0% |
-| Knows the answer | 0% | 12% | 8,066 | 14,851 | 100% | 0.5 | 66% |
+- **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four products, reasoning effort, and one last run in Q4 2020 with whatever cash is left. The rows starting "…" below it change one thing about that player.
+- **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. Each raises money when that suits it best. Knowing the answer, it's best never to raise.
+- **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run and doesn't plan for the end.
 
-The last two columns count only quarters that begin with a product on sale. "No action" means no focus was used, so retiring a product doesn't count. "n/a" means the player never launches.
+| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action |
+|---|---|---|---|---|---|---|---|---|
+| Only consults | 0% | 0% | 3,760 | 3,760 | n/a | n/a | n/a | n/a |
+| All in, no reserve | 15% | 36% | 0 | 10,477 | 33% | 0.2 | 0.2 | 90% |
+| Ordinary play | 0% | 17% | 6,577 | 12,914 | 73% | 1.0 | 0.3 | 22% |
+|   … and sells in both markets | 0% | 17% | 6,713 | 15,400 | 73% | 1.0 | 0.4 | 19% |
+| Trusts cheap experiments | 0% | 0% | 13,538 | 17,561 | 0% | 3.0 | 1.8 | 0% |
+| Always picks Attention | 0% | 0% | 25,719 | 44,090 | 34% | 3.0 | 1.8 | 0% |
+| Experiments at two sizes | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% |
+|   … and pushes through spikes | 0% | 12% | 28,912 | 32,391 | 74% | 3.0 | 2.0 | 0% |
+|   … and kills poor runs | 0% | 0% | 28,879 | 32,133 | 74% | 3.0 | 1.9 | 0% |
+|   … and sells in one market | 0% | 8% | 18,632 | 24,140 | 74% | 3.0 | 1.8 | 0% |
+|   … and only retrains | 0% | 0% | 19,959 | 23,416 | 74% | 3.0 | 0.5 | 0% |
+|   … and launches everything at once | 0% | 0% | 28,623 | 31,907 | 74% | 3.0 | 1.8 | 0% |
+|   … and researches learning from feedback first | 0% | 0% | 28,574 | 31,831 | 74% | 3.0 | 2.0 | 0% |
+|   … and researches longer context first | 0% | 0% | 28,206 | 31,560 | 74% | 3.0 | 2.0 | 0% |
+|   … and researches reasoning effort first | 0% | 0% | 27,809 | 31,275 | 74% | 3.0 | 2.0 | 0% |
+|   … and researches tool use first | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% |
+|   … and researches efficient serving first | 0% | 0% | 28,608 | 31,955 | 74% | 3.0 | 1.9 | 0% |
+|   … and researches in the best set order | 0% | 0% | 28,608 | 31,923 | 74% | 3.0 | 1.9 | 0% |
+| Knows the answer | 0% | 0% | 44,048 | 48,292 | 100% | 3.0 | 1.7 | 0% |
+
+The last three columns count only quarters that begin with a product on sale. "Without gigs" leaves out consulting, which the better players do with any focus they have left. "No action" means no focus was used at all. "n/a" means the player never launches.
+
+### Targets
+
+Each was checked on three separate sets of 5,000 games, and the figures are the range across them. The ones marked with a star have room to spare, so `npm test` checks them too.
+
+| Check | Target | Measured |
+|---|---|---|
+| Focus used per quarter after launch, careful player * | At least 2 of 3 | 3.0, or 1.9 without gigs |
+| Quarters after launch with no action, careful player * | 5% or less | 0% |
+| Quarters after launch with no action, knowing the best architecture * | 10% or less | 0% |
+| Researching compared with only retraining * | Higher median | 44–45% higher |
+| Best and worst first technique * | Within 1.25 times | 1.04 times |
+| Following the readings compared with the best of all 120 set orders | Higher median | 0.7–1.4% higher |
+| Launching everything at once compared with the careful player | Lower median | 0.4–1.4% lower |
+| Claims about experimenting * | Still hold | Hold |
 
 What it shows:
 
-- Careful experimenting beats guessing and hindsight, but doesn't guarantee success.
+- Careful experimenting beats guessing and hindsight at the median, but doesn't guarantee success. Always picking Attention does have the better average and top end, because it saves the cost of experimenting and is right a third of the time.
 - Playing safe survives and achieves little.
-- Killing poor runs early is worth doing.
-- Selling in both markets and picking one are both worth doing: the medians are within 1% of each other, and going broad has the higher top end.
-- Research pays if you update the model you have with what you learn: the median is 31% higher than without research. Paying for a full training run to use each technique doesn't: the median is 2% lower and the top end 12% higher. Both scripted players take techniques in a fixed order, whatever the readings say, so the game ends before they finish reasoning effort, tool use or efficient serving.
-- Rivals adopting techniques makes every strategy that sells something harder: careful experimenting's median falls by 26% and it's ousted in 30% of games instead of 18%. Going all in now fails more often than not.
-- Coding products pay: the player that researches tool use first, updates its model and launches both has a median 23% higher than the one that only researches and updates, and a top end 39% higher. That hasn't been tuned yet.
-- There is too little to do after launch without research. Careful experimenting uses about 1.1 of 3 focus a quarter, and knowing the answer uses about half that. Part 2 is meant to fix this.
-- Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
-- An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
+- Research and the products it opens are worth a lot. Which technique comes first matters much less.
+- Following the readings and holding back a launch each help, but only just. Those two choices are the weakest in the game.
+- Ordinary play is about as winnable as before Stage A: a median of about 6,500 and 17–19% ousted, against 6,036 and 18%.
+- Going broad is much better than selling in one market for a player that does everything else well. In ordinary play the two are within 3% of each other.
+- Pushing through a spike is a gamble with a similar median and many more oustings. Killing poor runs no longer matters to the careful player, because its one big early run is nearly always ahead of its rivals.
+- A player that does everything well is almost never ousted or bankrupt. The danger is all in learning the game.
 
 What it doesn't show:
 
 - Whether any of this is fun. Only people playing it can show that.
-- The value of hiring researchers, who now also allow more research projects. No scripted player does.
-- Whether a cleverer strategy breaks the economy.
+- The value of hiring researchers. The careful player did no better when it hired some.
+
+**A known shortcut:** the family that does worst in a $50k experiment is almost always the scaler. A player who notices this from the end screen needs three cheap experiments, finds the scaler nearly every time, and has a median of about 38,700. This was already true before Stage A. No scripted player in the table uses it.
+
+### What tuning changed
+
+| Setting | Was | Now | Why |
+|---|---|---|---|
+| Coding products' demand, compared with the API | 0.7 | 0.4 | Winners ran away with it, and tool use was too clearly the best first technique |
+| Size of the takeoff | 4 times | 3 times | Winners ran away with it, even after the cut above |
+| Points of quality needed to pull ahead (`shareWidth`) | 6 | 10 | A good lead sold almost all it could, so further techniques added little; a small deficit was also fatal |
+| Steady architecture | 14, then 6 a doubling | 15, then 5 a doubling | It was good enough at scale that always picking Attention beat experimenting |
+| Error of technique readings | ±4, then ±2 | ±1.5, then ±1 | The first reading was too vague to act on |
+| Extra serving cost of high effort | 15 points | 10 points | With the wider spread above, even a breakthrough wouldn't have paid at half effect |
+| Growth of the frontier | 2.3 a quarter | 2 a quarter | Rivals' techniques now add to it, which had made ordinary play much harder |
+
+Two older changes still stand:
+
+- Rolling back a spike originally cost 30% of the budget's effect, which gave it the better median as well as the lower risk, so it costs 40%.
+- An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
 
 ## Screen
 
@@ -290,7 +332,7 @@ Doing all three well shouldn't be affordable. Skipping all of them should be a r
 
 ## A longer game
 
-Modalities need room, so the game grows to 32 quarters. This can't be done by changing the number of turns. If the frontier kept rising 2.3 a quarter, it would reach about 87 by Q4 2024. Matching that would take a run of about $28M even with the best architecture, while a product level with its rival would earn about $1.6M a quarter after takeoff.
+Modalities need room, so the game grows to 32 quarters. This can't be done by changing the number of turns. If the frontier kept rising 2 a quarter, it would reach 78 by Q4 2024. Matching that would take a run of about $14M even with the best architecture, while a product level with its rival would earn about $1.2M a quarter after takeoff.
 
 So the longer game also needs:
 
