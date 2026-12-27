@@ -112,6 +112,20 @@ test("hires cost focus now, and arrive and draw pay next quarter", () => {
   assert.deepEqual([g.researchers, burn(g), g.cash], [3, 195, 850]);
 });
 
+test("engineers can't be hired past the revenue cap, counting any still to join; researchers can", () => {
+  const engineer: Action = { type: "hire", role: "engineer" };
+  const researcher: Action = { type: "hire", role: "researcher" };
+  const one = play(newGame(1), engineer);
+  assert.equal(blocked(one, engineer), null);
+  const joining = apply(one, engineer);
+  const joined = apply(joining, end);
+  for (const g of [joining, joined]) {
+    assert.equal(blocked(g, engineer), "More engineers won't add revenue.");
+    assert.equal(blocked(g, researcher), null);
+  }
+  assert.equal(joined.engineers, 3);
+});
+
 test("nothing can be bought without the cash, or below its minimum", () => {
   const g = newGame(1);
   assert.ok(blocked(g, { type: "test", family: "Attention", budget: 1001 }));
