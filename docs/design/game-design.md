@@ -9,7 +9,7 @@ Money is in thousands of dollars unless stated.
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
-2. **What do you do with a lead once you have one?** Part 1 has little to say here. After the first launch, the careful scripted player uses 1.1 of its 3 focus a quarter and does nothing at all in 21% of quarters. The one that knows the best architecture does nothing in 65%.
+2. **What do you do with a lead once you have one?** Part 1 has little to say here, though it can now sell two products at once. After the first launch, the careful scripted player still uses 1.1 of its 3 focus a quarter and does nothing at all in 21% of quarters. The one that knows the best architecture does nothing in 65%.
 3. **Do you specialise or go broad?** This is the question for the later game, when text, image, audio and video compete for the same money and attention.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
@@ -20,7 +20,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 |---|---|---|---|
 | **Time** | 16 quarters, 2017–2020 | 32 quarters, 2017–2024 | |
 | **Research** | Experiments with architectures | Techniques, such as reasoning effort and longer context | Data, open source |
-| **Products** | The API or Chat, one at a time | Several at once, plus command line coding and GUI coding | Pricing |
+| **Products** | The API and Chat, side by side | Command line coding and GUI coding | Pricing |
 | **Modalities** | Text | Image, audio, video | Robotics |
 | **Rivals** | A steadily rising frontier | Rivals that adopt techniques | Named rivals that act on their own |
 | **Money** | One funding round | Up to three rounds | Buying hardware |
@@ -62,7 +62,7 @@ Either Enterprise or Consumer demand quadruples at a random quarter from Q4 2018
 
 The player is told this rule, including the size of the jump and the range of dates, in the opening letter, beside revenue and when launching. Only which market and the exact quarter are secret. Without it, players take poor early revenue for the ceiling.
 
-Takeoff is announced at the end of the first quarter the player sells in that market after it happens. If they aren't in it, the game says nothing, so scouting still matters.
+Takeoff belongs to a market, so it lifts every product sold there: two products in one market is a bet on it, and one in each is a hedge. It's announced at the end of the first quarter the player sells any product in that market after it happens. If they aren't in it, the game says nothing, so scouting still matters.
 
 ## Actions
 
@@ -70,13 +70,14 @@ Takeoff is announced at the end of the first quarter the player sells in that ma
 |---|---|---|---|
 | **Experiment** | 1 | You choose, from $30k | Noisy capability reading (±2) for one family at that size |
 | **Train** | 2 | You choose, from $200k | Produces a model; see below |
-| **Launch** | 1 | $60k | Puts one product on sale, replacing any current one; see below |
+| **Launch** | 1 | $60k | Adds a product to what you sell, if an engineer is free; see below |
+| **Retire** | – | Free | Takes a product off sale and releases its engineer |
 | **Scout** | 1 | $20k | Names the market that will take off; right 75% of the time |
 | **Consult** | 1 | Earns $90k | Each further gig in the same quarter pays half as much |
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
 | **Raise** | 2 | Up to 50% of valuation | Once per game; dilutes you and sets a board target |
 
-A **product** is something you sell in a market. It always runs on your best-scoring model.
+A **product** is something you sell in a market. You can sell several at once.
 
 | Product | Market | Demand compared with the API |
 |---|---|---|
@@ -84,7 +85,10 @@ A **product** is something you sell in a market. It always runs on your best-sco
 | **Chat** | Consumer | 1.0 |
 
 - Each researcher beyond the second makes training budgets go 10% further.
-- Each engineer beyond the first adds 25% to product revenue, up to 50%. Once two extra are hired or due to join, no more can be hired, since they would only cost salary.
+- **Every product needs an engineer** who has already started. Each engineer beyond that adds 25% to the revenue of all products, up to 50%.
+- You can hire engineers until you have one for each product on sale, one for the next launch and two to spare. Those still to join count. Any more would only cost salary.
+- **Quality** decides what a product sells, compared with the best rival's. For now it's simply the capability of the model it runs on. Each product runs on whichever of your models has the best visible quality for it, judged by benchmark score.
+- The board and investors look at total revenue.
 - Fixed overhead is $20k a quarter, so the starting team burns $150k.
 
 ## The training run
@@ -98,7 +102,7 @@ The run plays out within the turn, as a loss curve drawn in four parts with thre
    - **Push on**: a coin flip between no harm and losing the whole run.
 4. The finished model's score is shown as a range. Its true value emerges through sales.
 
-A new model that scores better than your current one goes straight into any live product. One that scores worse is not used.
+A new model that scores better than your current one goes straight into every live product. One that scores worse is not used.
 
 Every ± is a typical error: about two readings in three land inside it.
 
@@ -120,7 +124,7 @@ Every ± is a typical error: about two readings in three land inside it.
 
 ## Balance check
 
-`npm run balance` plays scripted strategies against the real rules, 5,000 games each. The two "…" rows are variations on experimenting at two sizes.
+`npm run balance` plays scripted strategies against the real rules, 5,000 games each. The three "…" rows are variations on experimenting at two sizes.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Quarters after launch with no action |
 |---|---|---|---|---|---|---|---|
@@ -131,15 +135,17 @@ Every ± is a typical error: about two readings in three land inside it.
 | Experiments at two sizes | 0% | 18% | 6,036 | 15,065 | 63% | 1.1 | 21% |
 |   … and pushes through spikes | 0% | 24% | 6,107 | 15,476 | 63% | 1.0 | 24% |
 |   … and kills poor runs | 0% | 18% | 6,571 | 15,373 | 63% | 1.0 | 26% |
+|   … and sells in both markets | 0% | 18% | 6,317 | 17,581 | 63% | 1.1 | 17% |
 | Knows the answer | 0% | 6% | 11,668 | 18,111 | 100% | 0.5 | 65% |
 
-The last two columns count only quarters that begin with a product on sale. "n/a" means the player never launches.
+The last two columns count only quarters that begin with a product on sale. "No action" means no focus was used, so retiring a product doesn't count. "n/a" means the player never launches.
 
 What it shows:
 
 - Careful experimenting beats guessing and hindsight, but doesn't guarantee success.
 - Playing safe survives and achieves little.
 - Killing poor runs early is worth doing.
+- Selling in both markets and picking one are both worth doing: the medians are within 5% of each other, and going broad has the higher top end.
 - There is too little to do after launch. Careful experimenting uses about 1.1 of 3 focus a quarter, and knowing the answer uses about half that. Part 2 is meant to fix this.
 - Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
 - An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
@@ -158,7 +164,7 @@ One page, no scrolling between decisions:
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, plotting every experiment and run by size and capability for each family. The player judges the slopes by eye.
 - **Centre:** available actions and remaining focus. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise once it's done. Experiment can still be used from there.
-- **Right:** headlines, product revenue and your model against the frontier.
+- **Right:** your model against the frontier, the products on sale and headlines. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores, never true capability) and a way to retire it.
 - **Overlay:** the training run.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
@@ -237,24 +243,17 @@ Rivals adopt each technique at a random quarter from Q2 2018 to Q4 2020, and a h
 
 The headline never says how strong the technique is.
 
-## Products
+## Coding products
 
-You can run several products at once, and there are two new ones.
+Two products join the API and Chat.
 
 | Product | Market | Needs | Demand compared with the API |
 |---|---|---|---|
-| **API** | Enterprise | Any model | 1.0 |
-| **Chat** | Consumer | Any model | 1.0 |
 | **Command line coding** | Enterprise | Capability 25 and tool use | 0.7 |
 | **GUI coding** | Consumer | Capability 30 and tool use | 0.7 |
 
-- **Launching** still costs 1 focus and $60k, but no longer replaces what you already sell.
-- **Every product needs an engineer.** Engineers beyond that each add 25% to product revenue, up to 50%, as now. You can hire until you have one for each live product, one for the next launch and two to spare.
-- **Retiring** a product is free and releases its engineer.
-- **Quality** is the model's capability plus its techniques' effect on that product. Revenue compares this with the best rival's quality for the same product.
-- Each product uses whichever of your models scores best for it.
+- **Quality** becomes the model's capability plus its techniques' effect on that product. Revenue compares this with the best rival's quality for the same product.
 - The capability a product needs is checked against the benchmark score you can see.
-- **Takeoff** still happens to a market, so it lifts every product in that market. Two products in one market is a bet on it, and one in each is a hedge.
 
 GUI coding is aimed at people who would rather describe an app than open a terminal, which is why it sits in the Consumer market.
 
@@ -292,7 +291,7 @@ So the longer game also needs:
 The page still fits without scrolling between decisions.
 
 - **Centre:** Research and Update join the actions. Launch shows what each product needs.
-- **Right:** the revenue panel becomes a list of products. Each row shows revenue, your quality against the best rival's, and the reasoning dial once you have it. Quality is worked out from benchmark scores and your latest technique readings, so it never gives away a hidden strength.
+- **Right:** each product gains the reasoning dial once you have it. Quality is worked out from benchmark scores and your latest technique readings, so it never gives away a hidden strength.
 - **Left, below:** the evidence board gains a second view for techniques, with readings and progress. Later it gains a switch between modalities.
 - **Experiment** leaves the "Less useful now" group when a new modality opens.
 - **Cut-scenes:** first technique finished, first coding product, first image, first voice and first video. As now, they never hint at a hidden truth.

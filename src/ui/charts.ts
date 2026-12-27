@@ -124,8 +124,9 @@ export function revenueChart(g: Game, from = g): string {
       h.revenue > 0 ? `<rect class="rev ${i >= from.history.length ? "grow" : ""}" x="${(h.quarter - 1) * slot + 2}" y="${H - B - height}" width="${slot - 4}" height="${height}" rx="2"/>` : ""
     }<rect class="hit" x="${(h.quarter - 1) * slot}" y="0" width="${slot}" height="${H}"/></g>`;
   }).join("");
+  const line = H - B - ((g.board?.target ?? 0) / max) * (H - B - 6);
   const target = g.board
-    ? `<line class="frontier" x1="0" x2="${W}" y1="${H - B - (g.board.target / max) * (H - B - 6)}" y2="${H - B - (g.board.target / max) * (H - B - 6)}"/>`
+    ? `<line class="frontier" x1="0" x2="${W}" y1="${line}" y2="${line}"/><text class="note" x="${W}" y="${line > 18 ? line - 5 : line + 13}" text-anchor="end">Board's target</text>`
     : "";
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Revenue by quarter">
     <line class="base" x1="0" x2="${W}" y1="${H - B}" y2="${H - B}"/>${bars}${target}</svg>`;

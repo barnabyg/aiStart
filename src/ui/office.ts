@@ -20,11 +20,13 @@ export interface OfficeView {
   racks: number;
   hasModel: boolean;
   leading: boolean;
-  /** Revenue each quarter, as a share of the best one. Null until something is on sale. */
+  /** Revenue each quarter, as a share of the best one. Null until something has gone on sale. */
   revenue: number[] | null;
   confidence: number | null;
   mood: "fine" | "low" | "critical";
 }
+
+const everSold = (g: Game) => g.history.some((h) => h.revenue > 0);
 
 /** One rack for a $200k run, and another each time the budget doubles, up to three. */
 export const racksFor = (budget: number) => clamp(Math.floor(Math.log2(budget / 100)), 1, 3);
@@ -34,14 +36,15 @@ export function officeFor(g: Game): OfficeView {
   const best = Math.max(1, ...g.history.map((h) => h.revenue));
   const left = runway(g);
   const model = bestModel(g);
+  const trading = g.products.length > 0 || everSold(g);
   return {
-    moved: !!(g.products.length || g.raised),
+    moved: trading || !!g.raised,
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: spends.length ? racksFor(Math.max(...spends)) : 0,
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter),
-    revenue: g.products.length ? g.history.map((h) => h.revenue / best) : null,
+    revenue: trading ? g.history.map((h) => h.revenue / best) : null,
     confidence: g.board?.confidence ?? null,
     mood: left < 1 ? "critical" : left < 2.5 ? "low" : "fine",
   };
@@ -65,7 +68,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (from.board && to.board && to.board.confidence < from.board.confidence) return { who: "board", text: "We expected more." };
     if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
-    if (from.revenue === 0 && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
+    if (!everSold(from) && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
     return null;
   }
   if (to.lastRun && to.lastRun !== from.lastRun) {
@@ -76,6 +79,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   }
   if (to.evidence.length > from.evidence.length) return { who: "team", text: `It reads ${score(to.evidence.at(-1)!.reading)}.` };
   if (to.products.some((p) => !from.products.some((q) => q.id === p.id))) return { who: "you", text: "We're live!", cheer: true };
+  if (to.products.length < from.products.length) return { who: "you", text: "Take the page down." };
   if (to.raised !== from.raised) return { who: "board", text: "Love it." };
   if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };

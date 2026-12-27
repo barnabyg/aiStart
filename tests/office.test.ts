@@ -25,6 +25,7 @@ const story: Action[] = [
   { type: "train", family: "Attention", budget: 800 }, { type: "continue" }, { type: "continue" }, { type: "continue" },
   { type: "launch", product: "chat" }, { type: "scout" }, { type: "consult" }, { type: "raise", amount: 500 },
   { type: "hire", role: "engineer" }, { type: "endQuarter" },
+  { type: "launch", product: "api" }, { type: "endQuarter" }, { type: "retire", product: "chat" }, { type: "endQuarter" },
 ];
 
 test("the office starts as a bare garage and fills up as the company grows", () => {
@@ -38,6 +39,19 @@ test("the office starts as a bare garage and fills up as the company grows", () 
   assert.equal(views[9]!.confidence, 3);
   assert.equal(views[10]!.joining, 1);
   assert.deepEqual([views[11]!.staff, views[11]!.joining, views[11]!.revenue], [4, 0, [1]]);
+});
+
+test("retiring everything doesn't undo the company's past", () => {
+  const states = play(smooth(), [
+    ...story.slice(1, 6), { type: "endQuarter" }, { type: "retire", product: "chat" }, { type: "endQuarter" },
+    { type: "launch", product: "chat" }, { type: "endQuarter" },
+  ]);
+  const [selling, retired, idle, , again] = states.slice(6);
+  const view = officeFor(idle!);
+  assert.deepEqual([view.moved, view.revenue], [true, [1, 0]]);
+  assert.equal(remarkFor(selling!, retired!)!.text, "Take the page down.");
+  assert.equal(remarkFor(states[5]!, selling!)!.text, "Our first sales!");
+  assert.equal(remarkFor(states[9]!, again!), null, "they're only first once");
 });
 
 test("the lights dim as the money runs out", () => {
