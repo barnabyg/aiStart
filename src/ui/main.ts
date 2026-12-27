@@ -1,8 +1,8 @@
 import "./styles.css";
-import { CONFIG as C, FAMILIES, MARKETS } from "../sim/config.ts";
-import type { Family, Market } from "../sim/config.ts";
+import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS } from "../sim/config.ts";
+import type { Family, Market, ProductId } from "../sim/config.ts";
 import {
-  apply, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, finalScore, FOCUS_COST,
+  apply, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, finalScore, FOCUS_COST,
   frontierAt, maxRaise, newGame, pastItsUse, runway, stakeAfterRaise, valuation,
 } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
@@ -23,7 +23,7 @@ const BUDGETS = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600
 const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Experiment", blurb: "Try an architecture small before you bet on it" },
   { id: "train", name: "Train", blurb: "Commit to a full run and get a model" },
-  { id: "launch", name: "Launch", blurb: "Sell your best model in one market" },
+  { id: "launch", name: "Launch", blurb: "Sell your best model as a product" },
   { id: "scout", name: "Scout", blurb: "Ask which market is going to take off" },
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
@@ -52,7 +52,7 @@ let ui: {
   family: Family;
   test: number;
   train: number;
-  market: Market;
+  product: ProductId;
   role: Role;
   raise: number;
   table: boolean;
@@ -70,7 +70,7 @@ function start(seed: number) {
   else office = new Office(game);
   seen = new Set();
   queue = [];
-  ui = { open: null, family: "Recurrent", test: 50, train: 400, market: "Enterprise", role: "engineer", raise: 1000, table: false, past: false, notice: "" };
+  ui = { open: null, family: "Recurrent", test: 50, train: 400, product: "api", role: "engineer", raise: 1000, table: false, past: false, notice: "" };
   render();
 }
 
@@ -92,7 +92,7 @@ const chosenRaise = () => Math.min(ui.raise, Math.floor(maxRaise(game) / 50) * 5
 function chosenAction(id: Pick): Action {
   switch (id) {
     case "test": case "train": return { type: id, family: ui.family, budget: chosenBudget(id) };
-    case "launch": return { type: id, market: ui.market };
+    case "launch": return { type: id, product: ui.product };
     case "hire": return { type: id, role: ui.role };
     case "raise": return { type: id, amount: chosenRaise() };
     default: return { type: id };
@@ -103,6 +103,11 @@ const radios = (name: string, options: readonly string[], value: string, label =
   `<div class="radios">${options.map((o) => `<label><input type="radio" name="${name}" value="${o}" id="${name}-${o}" ${o === value ? "checked" : ""}/><span>${label(o)}</span></label>`).join("")}</div>`;
 
 const familyLabel = (f: string) => `<svg width="14" height="14" aria-hidden="true">${marker(f as Family, 7, 7, 4.5)}</svg>${f}`;
+
+const productLabel = (id: string) => {
+  const { name, market } = PRODUCTS[id as ProductId];
+  return `${name} <small>for ${market}</small>`;
+};
 
 function budgetSlider(kind: "test" | "train") {
   const list = budgetsFor(kind);
@@ -115,10 +120,10 @@ function budgetSlider(kind: "test" | "train") {
 function consequence(id: Pick): string {
   const after = (cost: number) => `Leaves ${money(game.cash - cost)}: ${quarters(runway(game, game.cash - cost)).toLowerCase()}${runway(game) === Infinity ? "" : " of runway"}.`;
   switch (id) {
-    case "test": return `Reads capability to about ±${C.testMargin}. ${game.model ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
+    case "test": return `Reads capability to about ±${C.testMargin}. ${game.models.length ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
     case "train": return after(chosenBudget("train"));
     case "launch": {
-      const live = game.product ? `Moves your product out of ${game.product.market}. ` : "";
+      const live = game.products.filter((p) => p.id !== ui.product).map((p) => `Replaces ${PRODUCTS[p.id].name}. `).join("");
       return `${live}Costs ${money(C.launchCost)}. Better models you train later go live automatically.`;
     }
     case "scout": return `Costs ${money(C.scoutCost)}. The answer is right about three times in four.`;
@@ -138,7 +143,7 @@ function consequence(id: Pick): string {
 function controls(id: Pick): string {
   switch (id) {
     case "test": case "train": return radios("family", FAMILIES, ui.family, familyLabel) + budgetSlider(id);
-    case "launch": return radios("market", MARKETS, ui.market) + `<p class="quiet">${takeoffNote()}</p>` + scoutNotes();
+    case "launch": return radios("product", PRODUCT_IDS, ui.product, productLabel) + `<p class="quiet">${takeoffNote()}</p>` + scoutNotes();
     case "scout": return scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
     case "raise": {
@@ -173,7 +178,7 @@ function confirmLabel(id: Pick): string {
   switch (id) {
     case "test": return `Experiment with ${ui.family} at ${money(chosenBudget("test"))}`;
     case "train": return `Train ${ui.family} for ${money(chosenBudget("train"))}`;
-    case "launch": return `Launch in ${ui.market}`;
+    case "launch": return `Launch ${PRODUCTS[ui.product].name}`;
     case "scout": return "Scout the markets";
     case "consult": return `Consult for ${money(consultFee(game))}`;
     case "hire": return `Hire ${ui.role === "engineer" ? "an engineer" : "a researcher"}`;
@@ -218,7 +223,7 @@ function describe(a: Action, before: Game): string {
       const e = game.evidence.at(-1)!;
       return `${e.family} read ${score(e.reading)} ±${e.margin} at ${money(e.cost)}.`;
     }
-    case "launch": return `Your model is live in ${a.market}. Revenue arrives when the quarter ends.`;
+    case "launch": return `${PRODUCTS[a.product].name} is live. Revenue arrives when the quarter ends.`;
     case "scout": return `Your scouting points to ${game.scouting.at(-1)!.market}.`;
     case "consult": return `You earned ${money(game.cash - before.cash)} consulting.`;
     case "hire": return `Your new ${a.role} starts next quarter.`;
@@ -291,7 +296,7 @@ function actions(from: Game) {
   const row = ({ id, name, blurb }: (typeof ACTIONS)[number]) => {
     const open = ui.open === id;
     const cost = FOCUS_COST[id];
-    const dim = game.focus < cost || (id === "raise" && game.raised) || (id === "launch" && !game.model);
+    const dim = game.focus < cost || (id === "raise" && game.raised) || (id === "launch" && !game.models.length);
     const done = id === "raise" && game.raised;
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
@@ -312,19 +317,20 @@ function actions(from: Game) {
 
 function side(from: Game) {
   const rival = frontierAt(game.quarter);
-  const max = Math.max(60, game.model?.score ?? 0);
+  const model = bestModel(game);
+  const max = Math.max(60, model?.score ?? 0);
   const wide = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
   const bar = (cls: string, v: number, was: number, label: string) =>
     `<div class="versus"><span>${label}</span><span class="track"><i class="${cls} ${was === v ? "" : "widen"}" style="width:${wide(v)};--from:${wide(was)}"></i></span><b>${score(v)}</b></div>`;
   return `<div class="side">
     <section class="sheet"><h2>Against the best rival</h2>
       ${bar("theirs", rival, frontierAt(from.quarter), "Rival")}
-      ${game.model ? bar("yours", game.model.score, from.model?.score ?? 0, "You") : ""}
-      <p class="quiet">${game.model ? `Yours is ${game.model.family === "Attention" ? "an" : "a"} ${game.model.family} model from ${quarterName(game.model.quarter)}, scored to ±${game.model.margin}.` : "You have no model yet."} Rivals gain about ${C.frontierGrowth} every quarter.</p></section>
+      ${model ? bar("yours", model.score, bestModel(from)?.score ?? 0, "You") : ""}
+      <p class="quiet">${model ? `Yours is ${model.family === "Attention" ? "an" : "a"} ${model.family} model from ${quarterName(model.quarter)}, scored to ±${model.margin}.` : "You have no model yet."} Rivals gain about ${C.frontierGrowth} every quarter.</p></section>
     <section class="sheet"><h2>Revenue</h2>
-      ${game.product ? `<p class="big">${money(game.revenue)} <small>last quarter, in ${game.product.market}</small></p>` : `<p class="quiet">Nothing on sale yet.</p>`}
+      ${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter, from ${game.products.map((p) => PRODUCTS[p.id].name).join(" and ")}</small></p>` : `<p class="quiet">Nothing on sale yet.</p>`}
       ${game.history.some((h) => h.revenue) ? revenueChart(game, from) : ""}
-      ${game.product && game.board ? `<p class="quiet">Dashed line: the board's ${money(game.board.target)} target.</p>` : ""}
+      ${game.products.length && game.board ? `<p class="quiet">Dashed line: the board's ${money(game.board.target)} target.</p>` : ""}
       <p class="quiet">${takeoffNote()}</p></section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
@@ -337,7 +343,7 @@ function render() {
   const scrolls = [".news ol", ".actions ul"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
-    <section class="sheet office"><h2>${game.product || game.raised ? "The office" : "The garage"}</h2></section>${evidence()}</div>${actions(from)}${side(from)}</div>`;
+    <section class="sheet office"><h2>${game.products.length || game.raised ? "The office" : "The garage"}</h2></section>${evidence()}</div>${actions(from)}${side(from)}</div>`;
   app.querySelector(".office")!.append(office!.live.canvas);
   for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
   drawBoards(from);

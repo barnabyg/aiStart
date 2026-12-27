@@ -2,9 +2,9 @@
  * Scripted players for balance checks. They see only what a human sees; the exception is
  * the oracle, which is told the scaling family and marks the ceiling on good play.
  */
-import { CONFIG as C, FAMILIES, MARKETS } from "./config.ts";
-import type { Family } from "./config.ts";
-import { apply, blocked, burn, finalScore, frontierAt, maxRaise, newGame } from "./game.ts";
+import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS } from "./config.ts";
+import type { Family, Market } from "./config.ts";
+import { apply, bestModel, blocked, burn, finalScore, frontierAt, maxRaise, newGame } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
 
@@ -48,6 +48,8 @@ export const killBad: RunPolicy = (g, run) => {
 
 type Pick = (t: Table) => Family;
 
+const launchIn = (market: Market): Action => ({ type: "launch", product: PRODUCT_IDS.find((id) => PRODUCTS[id].market === market)! });
+
 const bestBy = (score: (f: Family) => number) =>
   FAMILIES.reduce((a, b) => (score(b) > score(a) ? b : a));
 
@@ -79,13 +81,14 @@ function lab(sizes: number[], pick: Pick) {
       return;
     }
     const budget = Math.min(1600, Math.floor(t.g.cash - burn(t.g) * 3));
-    const behind = !t.g.model || t.g.model.score < frontierAt(t.g.quarter) + 3;
+    const model = bestModel(t.g);
+    const behind = !model || model.score < frontierAt(t.g.quarter) + 3;
     if (behind && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
       if (t.try({ type: "train", family: t.family, budget })) t.lastTrained = t.g.quarter;
     }
-    if (t.g.model && !t.g.product) {
+    if (t.g.models.length && !t.g.products.length) {
       if (!t.g.scouting.length) t.try({ type: "scout" });
-      t.try({ type: "launch", market: t.g.scouting[0]?.market ?? t.rng.pick(MARKETS) });
+      t.try(launchIn(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS)));
     }
     if (t.g.cash > burn(t.g) * 6 && t.g.engineers + t.g.arriving.engineer < 3) t.try({ type: "hire", role: "engineer" });
     if (t.g.cash < burn(t.g) * 5) t.try({ type: "consult" });
@@ -102,10 +105,10 @@ export const PLAYERS: Player[] = [
     quarter: (t) => {
       t.family ??= t.rng.pick(FAMILIES);
       if (t.g.quarter === 1) t.try({ type: "train", family: t.family, budget: 800 });
-      else if (!t.g.product) {
-        t.try({ type: "launch", market: t.rng.pick(MARKETS) });
+      else if (!t.g.products.length) {
+        t.try(launchIn(t.rng.pick(MARKETS)));
         t.try({ type: "raise", amount: Math.min(2000, maxRaise(t.g)) });
-      } else if (t.g.cash > 900 && t.g.model!.score < frontierAt(t.g.quarter) + 3) {
+      } else if (t.g.cash > 900 && bestModel(t.g)!.score < frontierAt(t.g.quarter) + 3) {
         t.try({ type: "train", family: t.family, budget: Math.floor(t.g.cash - 200) });
       }
     },

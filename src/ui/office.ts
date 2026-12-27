@@ -3,7 +3,7 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { frontierAt, runway } from "../sim/game.ts";
+import { bestModel, frontierAt, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
@@ -33,14 +33,15 @@ export function officeFor(g: Game): OfficeView {
   const spends = [...g.evidence.map((e) => e.cost), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.budget] : []))];
   const best = Math.max(1, ...g.history.map((h) => h.revenue));
   const left = runway(g);
+  const model = bestModel(g);
   return {
-    moved: !!(g.product || g.raised),
+    moved: !!(g.products.length || g.raised),
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: spends.length ? racksFor(Math.max(...spends)) : 0,
-    hasModel: !!g.model,
-    leading: !!g.model && g.model.score > frontierAt(g.quarter),
-    revenue: g.product ? g.history.map((h) => h.revenue / best) : null,
+    hasModel: !!model,
+    leading: !!model && model.score > frontierAt(g.quarter),
+    revenue: g.products.length ? g.history.map((h) => h.revenue / best) : null,
     confidence: g.board?.confidence ?? null,
     mood: left < 1 ? "critical" : left < 2.5 ? "low" : "fine",
   };
@@ -74,7 +75,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     return s! > frontierAt(to.quarter) ? { who: "team", text: "We beat everyone!", cheer: true } : { who: "team", text: "We'll get them next time." };
   }
   if (to.evidence.length > from.evidence.length) return { who: "team", text: `It reads ${score(to.evidence.at(-1)!.reading)}.` };
-  if (to.product !== from.product) return { who: "you", text: "We're live!", cheer: true };
+  if (to.products.some((p) => !from.products.some((q) => q.id === p.id))) return { who: "you", text: "We're live!", cheer: true };
   if (to.raised !== from.raised) return { who: "board", text: "Love it." };
   if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };

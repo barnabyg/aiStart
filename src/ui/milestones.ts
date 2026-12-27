@@ -3,7 +3,8 @@
  * tested, and fed only things the player already knows: a scene must never hint at a hidden
  * truth. (`finalScore` is safe because it is zero until the game is over.)
  */
-import { finalScore } from "../sim/game.ts";
+import { PRODUCTS } from "../sim/config.ts";
+import { bestModel, finalScore } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import type { Family, Market } from "../sim/config.ts";
 import { money, quarterName } from "./format.ts";
@@ -25,8 +26,8 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
   const cues: Cue[] = [];
   if (a.type === "test" || a.type === "train") cues.push({ id: "rack" });
   if (a.type === "train") cues.push({ id: "training", family: a.family, budget: a.budget });
-  if (!before.model && after.model) cues.push({ id: "words", score: after.model.score });
-  if (a.type === "launch") cues.push({ id: "launch", market: a.market });
+  if (!before.models.length && after.models.length) cues.push({ id: "words", score: bestModel(after)!.score });
+  if (a.type === "launch") cues.push({ id: "launch", market: PRODUCTS[a.product].market });
   if (a.type === "raise") cues.push({ id: "board", amount: a.amount });
   if (after.outcome === "finished") cues.push({ id: "finished", worth: finalScore(after) });
   else if (after.outcome) cues.push({ id: after.outcome, quarter: after.quarter });

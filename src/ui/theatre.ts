@@ -3,7 +3,7 @@
  * already been given: it never draws on hidden state, so it can't leak the outcome.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { frontierAt, FORECAST_STAGES } from "../sim/game.ts";
+import { bestModel, frontierAt, FORECAST_STAGES } from "../sim/game.ts";
 import type { Game, RunResult, TrainingRun } from "../sim/game.ts";
 import { money, score } from "./format.ts";
 import { still } from "./motion.ts";
@@ -40,7 +40,7 @@ export class Theatre {
     this.run = g.run!;
     this.repaint = repaint;
     this.rival = frontierAt(g.quarter);
-    this.own = before.model?.score ?? null;
+    this.own = bestModel(before)?.score ?? null;
     this.addPart(g.run!, null);
   }
 

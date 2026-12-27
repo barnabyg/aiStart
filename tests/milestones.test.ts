@@ -43,13 +43,13 @@ test("a first run without any tests shows the rack, then training, then the mode
 test("killing the first run saves the first words for the run that finishes", () => {
   const { game, earned } = play(smooth({ focus: 9 }), [train, { type: "kill" }]);
   assert.deepEqual(earned, [["rack", "training"], []]);
-  assert.equal(cuesFor(game, { type: "continue" }, { ...game, model: { family: "Attention", score: 20, margin: 2, quarter: 1 } }, new Set())[0]!.id, "words");
+  assert.equal(cuesFor(game, { type: "continue" }, { ...game, models: [{ family: "Attention", score: 20, margin: 2, quarter: 1 }] }, new Set())[0]!.id, "words");
 });
 
 test("launching and raising each get their own scene, once", () => {
   const g = smooth({ focus: 20 });
   const { earned } = play(g, [
-    train, ...finish, { type: "launch", market: "Consumer" }, { type: "launch", market: "Enterprise" }, { type: "raise", amount: 500 },
+    train, ...finish, { type: "launch", product: "chat" }, { type: "launch", product: "api" }, { type: "raise", amount: 500 },
   ]);
   assert.deepEqual(earned.slice(4), [["launch"], [], ["board"]]);
 });
@@ -70,7 +70,7 @@ test("each way the game can end has its scene, and nothing else plays alongside 
 test("until the game ends, scenes are the same whatever the hidden truth is", () => {
   const actions: Action[] = [
     { type: "test", family: "Recurrent", budget: 50 }, train, ...finish,
-    { type: "launch", market: "Consumer" }, { type: "raise", amount: 500 }, { type: "hire", role: "engineer" }, { type: "endQuarter" },
+    { type: "launch", product: "chat" }, { type: "raise", amount: 500 }, { type: "hire", role: "engineer" }, { type: "endQuarter" },
   ];
   let game = smooth({ focus: 20 });
   for (const a of actions) {
@@ -78,7 +78,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     game = apply(game, a);
     const twist = (g: Game): Game => ({
       ...g,
-      secret: { profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, capability: -99, run: null },
+      secret: { profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, capabilities: [-99], run: null },
     });
     const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
     assert.deepEqual(show(before, game), show(twist(before), twist(game)));
