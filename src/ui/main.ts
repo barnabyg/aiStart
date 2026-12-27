@@ -411,11 +411,17 @@ function productRow({ id, since, effort }: Product) {
       <button class="primary" id="confirm-retire" data-do="retire" data-product="${id}">Retire ${name}</button></div>` : ""}</li>`;
 }
 
+/** What serving costs, with the figure for high effort while anything runs at it. */
+const servingNote = () => {
+  const high = game.products.find((p) => p.effort === "high");
+  return high ? `Serving costs ${percent(baseServingCost(game))} of revenue, or ${percent(servingCost(game, high.id))} at high effort.` : servingLine(game);
+};
+
 function products() {
   if (!game.products.length) return `<p class="quiet">Nothing on sale${game.history.some((h) => h.revenue) ? "" : " yet"}.</p>`;
   const spare = spareEngineers(game);
   return `<ul class="products">${game.products.map(productRow).join("")}</ul>
-    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${servingLine(game)}${game.products.some((p) => p.effort === "high") ? ` High effort adds ${C.highEffortCost * 100} points.` : ""}</p>`;
+    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${servingNote()}</p>`;
 }
 
 function side(from: Game) {
