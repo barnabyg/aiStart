@@ -34,7 +34,7 @@ test("a player that researches also builds what it learns into its models", () =
     player.quarter(t);
     t.try({ type: "endQuarter" });
   }
-  // The first two on its list. There is more on offer than it has time to finish.
+  // The game is too short for it to finish them all.
   assert.deepEqual(finishedTechniques(t.g), ["feedback", "context"]);
   assert.ok(t.g.models.some((m) => m.techniques.length), "a model should have a technique in it");
 });

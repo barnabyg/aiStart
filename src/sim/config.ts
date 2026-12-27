@@ -78,7 +78,7 @@ export const TECHNIQUES = {
     name: "Efficient serving",
     helps: {},
     blurb: "The same answers from fewer machines.",
-    offered: false,
+    offered: true,
     inModels: false,
   },
 } as const satisfies Record<string, TechniqueSettings>;
@@ -132,6 +132,8 @@ export const CONFIG = {
   maxShare: 0.5,
   shareWidth: 6,
   servingCost: 0.25,
+  /** What efficient serving cuts it to, by how strong the technique is. */
+  servingCostWith: { breakthrough: 0.1, solid: 0.15, deadEnd: 0.23 } satisfies Record<Strength, number>,
   /** Added to a product's serving cost while it runs at high reasoning effort. */
   highEffortCost: 0.15,
   takeoffMultiplier: 4,
