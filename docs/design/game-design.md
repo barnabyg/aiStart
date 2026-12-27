@@ -4,7 +4,7 @@ You run an AI start-up from a garage in 2017 to the end of 2024. You decide what
 
 Money is in thousands of dollars unless stated.
 
-**Status:** everything here is built and covers 2017–2024: all of Stage A and Stage B of the [plan](plan.md). Its numbers have been tuned with scripted players. It still needs a playtest with people. The scripted players leave two things to watch: a company that stays with text has little to do after 2021, and video is worth more than any other choice after text.
+**Status:** everything here is built and covers 2017–2024: all of Stage A and Stage B of the [plan](plan.md). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave two things to watch: a company that stays with text has little to do after 2021, and video is worth more than any other choice after text.
 
 ## The questions the game asks
 
@@ -279,7 +279,7 @@ The careful player, year by year:
 
 ### Targets
 
-Each was checked on three separate sets of 5,000 games, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. **Six are missed**, and two are met only just. None has been tuned away: the playtest will show whether they matter.
+Each was checked on three separate sets of 5,000 games, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. **Six are missed**, and two are met only just. None has been tuned away, and scripted players can't show whether they matter to people.
 
 | Check | Target | Measured | |
 |---|---|---|---|
@@ -398,7 +398,7 @@ Changes play out on screen: cash counts through costs and then sales, new readin
 
 - TypeScript in the browser, with no server.
 - The simulation is a pure function of state, action and random seed, separate from the interface. This makes games replayable and lets scripted players test balance.
-- The build is one HTML file, so it can be sent to playtesters.
+- The build is one HTML file, so it can be sent to someone to play as it is.
 
 ## Cut-scenes
 
@@ -431,14 +431,14 @@ The same people turn up throughout: the player in an orange jumper, the same fir
 
 They change no rules. Until the game is over they use only what the player already knows, so a scene can't hint at a hidden truth.
 
-# How we'll judge it
+# What was never tested
 
-Have about five people play twice without coaching. It passes if most of them:
+The plan was to have about five people play twice without coaching. The maintainer decided not to, so nobody knows whether most people would:
 
 - hesitate over, or talk through, at least one training run;
 - hesitate over at least one choice made after their first launch;
-- can explain why they lost or won in terms of their own choices;
+- be able to explain why they lost or won in terms of their own choices;
 - play differently the second time;
 - ask for another game.
 
-The checks for scripted players are in the [plan](plan.md).
+What scripted players could check is in the [balance check](#balance-check) and the [plan](plan.md).

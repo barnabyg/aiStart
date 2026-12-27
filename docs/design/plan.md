@@ -1,6 +1,6 @@
 # Plan: research, products and modalities
 
-How the [game design](game-design.md) was built. The rules live there. **All seven slices are built.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
+How the [game design](game-design.md) was built. The rules live there. **All seven slices are built.** The playtest planned between the two stages was never run: on 27 December 2026 the maintainer first decided to start Stage B without waiting for it, then dropped it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
 
 ## The order, and why
 
@@ -11,7 +11,7 @@ How the [game design](game-design.md) was built. The rules live there. **All sev
 | 2 | Several products | API and Chat side by side, staffed by engineers | 1 |
 | 3 | Research | Five techniques, Update, and rivals that adopt them | 2 |
 | 4 | Coding products | Command line and GUI coding | 3 |
-| | *Playtest, then decide whether to go on* | | |
+| | *A playtest was planned here, but never run* | | |
 | **B** | **A bigger world** (2017–2024) | | |
 | 5 | The longer game | 32 quarters, more funding rounds, second takeoff | 4 |
 | 6 | Image | The first new modality | 5 |
@@ -70,9 +70,9 @@ The largest slice in A. If it gets too big, split it after the second bullet.
 
 ### Playtest
 
-Run the playtest in the design's "How we'll judge it". The rule was to **go on to B only if most players hesitate over a choice made after their first launch**, and otherwise to fix that first, because modalities would add more of the same. The maintainer waived it on 27 December 2026, so Stage B began before the playtest. The playtest is still worth running, and that risk stands until it has been.
+**Dropped.** The design's [What was never tested](game-design.md#what-was-never-tested) lists what it would have asked. The rule was to **go on to B only if most players hesitate over a choice made after their first launch**, and otherwise to fix that first, because modalities would add more of the same. The maintainer waived that rule on 27 December 2026, and once Stage B was built decided not to run the playtest at all ([issue 20](https://github.com/barnabyg/aiStart/issues/20)). So the risk stands: nothing here shows that the middle of the game is interesting to people.
 
-Scripted players leave six things to watch for:
+Scripted players leave six questions that they can't answer, worth keeping in mind when changing the game:
 
 - **A flat late game.** The careful player finds real work for 1.4 to 2.5 focus a quarter from 2018 to 2021, then almost none: 87% of its quarters in 2023 are nothing but consulting gigs, and 78% in 2024. Do people run out of things to do by then, or consult only because nothing else is left?
 - **Selling in both markets.** Now that both markets take off, ordinary play does about 4 times as well with both as with one, and the careful player 2.3 times. Does anyone see picking a market as a real choice?
@@ -90,7 +90,7 @@ Scripted players leave six things to watch for:
 - Rebalance frontier growth, market growth and training budgets. In the end only the frontier's growth and the board's target after a raise had to change. The budget slider needs larger steps.
 - Make the text that names 2020 or "the other won't take off" follow the rules.
 
-**Still to decide: saving.** A full game takes a careful scripted player about 160 choices, or 90 without consulting gigs, and ordinary play about 80. Whether that fits in one sitting is for the playtest to show.
+**Still open: saving.** A full game takes a careful scripted player about 160 choices, or 90 without consulting gigs, and ordinary play about 80. Whether that fits in one sitting hasn't been tested, so whether the game needs saving is for the maintainer to decide.
 
 **Done when:** the careful scripted player can afford a run that matches the frontier at some point in every year, and still fails sometimes. It can, in 54–55% of games in 2018 and 73% or more in every other year. It fails in only 0.3–0.5% of games, so that half is met only just.
 
