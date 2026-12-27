@@ -28,8 +28,8 @@ export type Cue =
   | { id: "bankrupt"; quarter: number }
   | { id: "ousted"; quarter: number };
 
-/** The market the player has been told has taken off, if any. */
-const toldOf = (g: Game): Market | null => g.tookOff;
+/** The first market the player was told has taken off, if any. */
+const toldOf = (g: Game): Market | null => g.tookOff[0] ?? null;
 
 /**
  * Whether sales, after serving costs, covered the running costs of the quarter that has just closed.
@@ -135,7 +135,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
         ? "They've just opened the codebase. They've gone very quiet."
         : "They've read every paper on the subject. They have notes on yours." };
     case "finished": return {
-      title: "The last night of 2020", text: "Four years ago this was four people in a garage." };
+      title: "The last night of 2024", text: "Eight years ago this was four people in a garage." };
     case "bankrupt": return {
       title: `The lights go out, ${quarterName(cue.quarter)}`, text: "The rack went first. They let you keep the plant." };
     case "ousted": return {

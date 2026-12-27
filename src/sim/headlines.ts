@@ -1,11 +1,12 @@
 import type { TechniqueId } from "./config.ts";
 import type { Rng } from "./rng.ts";
 
-const RIVALS = ["Borealis Research", "Kestrel Labs", "Mirrorlake", "Old Harbour AI", "Tessellate"];
+export const RIVALS = ["Borealis Research", "Kestrel Labs", "Mirrorlake", "Old Harbour AI", "Tessellate"];
 
 /**
  * Flavour for the rival frontier moving. These must never hint at the hidden truths:
- * no architecture names, no remarks about which market is growing.
+ * no architecture names, no remarks about which market is growing. There are enough for
+ * a whole game, so that none has to be used twice.
  */
 const LINES = [
   "{r} tops the public benchmark. Its blog post has eleven authors and one chart.",
@@ -18,12 +19,38 @@ const LINES = [
   "{r} beats last quarter's best and rents a larger office.",
   "{r} claims the top score. Two professors disagree at length.",
   "{r} improves on the state of the art by what it calls 'a vibe and a half'.",
+  "{r} overtakes everyone. Its founder calls it 'a quiet day at the office' in eleven posts.",
+  "{r} announces a new best model, then announces that the announcement was early.",
+  "{r} tops the rankings and thanks its electricity supplier by name.",
+  "{r} has the best model again. Its waiting list has a waiting list.",
+  "{r} sets a record on a test it helped to write.",
+  "{r} pulls ahead. Its press release was plainly not written by a person.",
+  "{r} beats the old best score, which it had called unbeatable in spring.",
+  "{r} unveils its strongest model yet. The demo works on the third try.",
+  "{r} takes first place and hires a chief philosopher.",
+  "{r} edges past the field. Its rivals call the margin 'a rounding error', at length.",
+  "{r} breaks its own record and names the new model after a cheese.",
+  "{r} posts a chart that goes up and to the right. The axes have no labels.",
+  "{r} leads the benchmark. The benchmark's authors ask everyone to stop emailing.",
+  "{r} ships a better model. The version number goes up by 0.01.",
+  "{r} claims an unlikely score. The footnote is longer than the paper.",
+  "{r} raises the bar. A senator asks whether it can be lowered.",
+  "{r} improves its best score while its own status page is down.",
+  "{r} reclaims the top spot and buys the whole team matching jackets.",
+  "{r} moves ahead with a model that took a month to train and a year to name.",
+  "{r} tops every ranking except the one it doesn't mention.",
+  "{r} publishes a new record under the title 'Some Preliminary Notes'.",
+  "{r} beats the state of the art. Its founder steps away to 'think about lighthouses'.",
 ];
 
-export const headlineFor = (quarter: number, rng: Rng) =>
-  quarter === 1
-    ? "Rival labs are small, underfunded and already ahead of you."
-    : rng.pick(LINES).replace("{r}", rng.pick(RIVALS));
+const used = (line: string, before: readonly string[]) => RIVALS.some((r) => before.includes(line.replace("{r}", r)));
+
+/** The quarter's news, told in a way that none of the earlier headlines has been. */
+export function headlineFor(quarter: number, rng: Rng, before: readonly string[] = []): string {
+  if (quarter === 1) return "Rival labs are small, underfunded and already ahead of you.";
+  const fresh = LINES.filter((line) => !used(line, before));
+  return rng.pick(fresh.length ? fresh : LINES).replace("{r}", rng.pick(RIVALS));
+}
 
 /**
  * What the news says when rivals adopt a technique. Each names it and says that everyone has it,

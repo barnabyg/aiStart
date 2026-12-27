@@ -62,7 +62,7 @@ export interface Remark { who: "you" | "team" | "new" | "board"; text: string; c
 /** What someone says about what has just changed. */
 export function remarkFor(from: Game, to: Game): Remark | null {
   if (to.history.length > from.history.length) {
-    if (to.tookOff && !from.tookOff) return { who: "you", text: "We've taken off!", cheer: true };
+    if (to.tookOff.length > from.tookOff.length) return { who: "you", text: from.tookOff.length ? "We've taken off again!" : "We've taken off!", cheer: true };
     if (from.board && to.board && to.board.confidence < from.board.confidence) return { who: "board", text: "We expected more." };
     if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
@@ -202,7 +202,8 @@ export class Office {
     if (v.revenue) s.on("left", 4.35, 0, 2.2, (c) => {
       rect(c, 0, 0, 66, 34, "#0c1a15");
       c.fillStyle = LIME;
-      v.revenue!.forEach((r, i) => c.fillRect(4 + i * 3.7, 30 - r * 25, 2.7, r * 25));
+      // The screen has room for four years, so it shows the latest.
+      v.revenue!.slice(-16).forEach((r, i) => c.fillRect(4 + i * 3.7, 30 - r * 25, 2.7, r * 25));
     });
     if (v.moved) {
       for (const y of [5.5, 3]) s.on("right", 0, y, 2.1, (c) => {
