@@ -9,7 +9,7 @@ Money is in thousands of dollars unless stated.
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
-2. **What do you do with a lead once you have one?** Part 1 has only begun to answer this, with a second product to sell, techniques to research and rivals that catch up on them. After the first launch, the careful scripted player still uses 1.1 of its 3 focus a quarter and does nothing at all in 20% of quarters. Researching as well raises that to 1.8 and leaves almost no idle quarters. The one that knows the best architecture does nothing in 66%.
+2. **What do you do with a lead once you have one?** Part 1 has only begun to answer this, with a second product to sell, techniques to research and rivals that catch up on them. After the first launch, the careful scripted player still uses 1.1 of its 3 focus a quarter and does nothing at all in 20% of quarters. Researching as well, and updating its model with what it learns, raises that to 1.9 and leaves almost no idle quarters. The one that knows the best architecture does nothing in 66%.
 3. **Do you specialise or go broad?** This is the question for the later game, when text, image, audio and video compete for the same money and attention.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
@@ -19,7 +19,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | Area | Built | Planned (Part 2) | Later |
 |---|---|---|---|
 | **Time** | 16 quarters, 2017–2020 | 32 quarters, 2017–2024 | |
-| **Research** | Experiments with architectures; four techniques | One more technique, and Update | Data, open source |
+| **Research** | Experiments with architectures; four techniques, and Update | One more technique | Data, open source |
 | **Products** | The API and Chat, side by side | Command line coding and GUI coding | Pricing |
 | **Modalities** | Text | Image, audio, video | Robotics |
 | **Rivals** | A steadily rising frontier; rivals that adopt techniques | – | Named rivals that act on their own |
@@ -89,6 +89,7 @@ Each technique has its own random quarter, from Q2 2018 to Q4 2020, when rivals 
 | **Experiment** | 1 | You choose, from $30k | Noisy capability reading (±2) for one family at that size |
 | **Train** | 2 | You choose, from $200k | Produces a model; see below |
 | **Research** | 1 | $50k, or $25k once rivals have the technique | Moves one technique a step forward; see below |
+| **Update** | 1 | $100k | Adds every finished technique to your best-scoring model; see below |
 | **Launch** | 1 | $60k | Adds a product to what you sell, if an engineer is free; see below |
 | **Retire** | – | Free | Takes a product off sale and releases its engineer |
 | **Set effort** | – | Free | Turns a product's reasoning effort up or down; see below |
@@ -128,6 +129,7 @@ Research gives you a way to compete besides a bigger training run. A **technique
 - You can stop at any time by not continuing, and come back later. Progress is kept.
 - Once rivals have a technique it's public knowledge, and each step you have left costs half as much.
 - A finished technique goes into every model you train from then on. A run already under way doesn't gain it.
+- **Update** adds every finished technique that goes into models to the one you have with the best benchmark score. Products that run on it gain at once. Its benchmark score and true capability don't change. It's refused if there's nothing to add.
 - Efficient serving is the exception. It isn't part of a model: it applies to every product, present and future, from the quarter it's finished. It adds nothing to quality, for the player or for rivals.
 - Its readings are in points like any other, and the game says what serving cost each one stands for, reading between the figures for the three strengths. Once it's finished the player is told the true cost, because they pay it.
 - On screen, quality uses the latest reading. A technique without one counts as solid and is marked as unknown. A reading can fall outside the possible strengths, so for quality it's held between 1 and 10.
@@ -164,7 +166,7 @@ Every ± is a typical error: about two readings in three land inside it.
 - Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 15 points for a product at high effort. Cash, runway and the quarter's summary all count what's left.
 - **Rivals research too.** From the quarter they adopt a technique, the best rival's quality for each product includes half of what that product could get from it. Researching early gives you a big lead that later shrinks. Never researching leaves you behind.
 - What rivals gain never depends on what you have finished or how you run your products. A technique that isn't in the game yet gives them nothing and gets no headline.
-- The headline names the technique but never says how strong it is. On screen, a rival's quality counts the technique at your own latest reading of it, or as solid (marked "about") if you have none.
+- The headline names the technique but never says how strong it is. On screen, a rival's quality counts the technique at your own latest reading of it, or as solid (marked "?") if you have none.
 - Adoption doesn't change the frontier itself, so it doesn't affect your valuation or score directly.
 - Otherwise rivals appear only as headlines when the frontier moves. They don't act on their own yet.
 
@@ -191,6 +193,7 @@ Every ± is a typical error: about two readings in three land inside it.
 |   … and kills poor runs | 0% | 29% | 4,793 | 11,850 | 63% | 1.0 | 24% |
 |   … and sells in both markets | 0% | 30% | 4,464 | 13,224 | 63% | 1.1 | 16% |
 |   … and researches and retrains | 0% | 30% | 4,359 | 12,881 | 63% | 1.8 | 0% |
+|   … and researches and updates | 0% | 19% | 5,840 | 15,731 | 63% | 1.9 | 0% |
 | Knows the answer | 0% | 12% | 8,066 | 14,851 | 100% | 0.5 | 66% |
 
 The last two columns count only quarters that begin with a product on sale. "No action" means no focus was used, so retiring a product doesn't count. "n/a" means the player never launches.
@@ -201,7 +204,7 @@ What it shows:
 - Playing safe survives and achieves little.
 - Killing poor runs early is worth doing.
 - Selling in both markets and picking one are both worth doing: the medians are within 1% of each other, and going broad has the higher top end.
-- Research keeps the player busy but doesn't pay on average yet: the median is 2% lower than never researching and the top end 12% higher. Before rivals adopted techniques, the median was 3% lower. The scripted player takes techniques in a fixed order, so the game ends before it finishes reasoning effort or efficient serving. It carries on whatever the readings say, and pays for a full training run to use what it learns.
+- Research pays if you update the model you have with what you learn: the median is 31% higher than without research. Paying for a full training run to use each technique doesn't: the median is 2% lower and the top end 12% higher. Both scripted players take techniques in a fixed order, whatever the readings say, so the game ends before they finish reasoning effort or efficient serving.
 - Rivals adopting techniques makes every strategy that sells something harder: careful experimenting's median falls by 26% and it's ousted in 30% of games instead of 18%. Going all in now fails more often than not.
 - There is too little to do after launch without research. Careful experimenting uses about 1.1 of 3 focus a quarter, and knowing the answer uses about half that. Part 2 is meant to fix this.
 - Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
@@ -220,8 +223,8 @@ One page, no scrolling between decisions:
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
-- **Centre:** available actions and remaining focus. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise once it's done, Research once every technique is finished. Experiment can still be used from there.
-- **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth) a way to retire it and, once you've finished the technique, its reasoning effort. There's room for four products at 1366×768.
+- **Centre:** available actions and remaining focus. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise once it's done, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
+- **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for four products at 1366×768.
 - **Overlay:** the training run.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
@@ -242,6 +245,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | First GPU rack | First experiment or training run |
 | First model in training | First training run starts; shows the chosen architecture reading, with more racks for a bigger budget |
 | First model says hello | First run to finish; what it says depends on its benchmark score |
+| First finished technique | The last step of the first technique; names it, but looks the same however strong it is |
 | First launch | First launch; offices or homes light up, depending on the market |
 | The board arrives | The raise; the pile of money matches the amount |
 | First new hire | The quarter they start |
@@ -255,9 +259,7 @@ Every number here is a starting guess, to be settled by scripted players and pla
 
 ## Research
 
-Projects, readings and strengths work as in Part 1. Still to come:
-
-- To add finished techniques to a model you already have, use **Update**: 1 focus and $100k adds everything you've finished.
+Projects, readings and strengths work as in Part 1. Tool use is still to come.
 
 ### The techniques
 
@@ -319,10 +321,10 @@ So the longer game also needs:
 
 The page still fits without scrolling between decisions.
 
-- **Centre:** Update joins the actions. Launch shows what each product needs.
+- **Centre:** Launch shows what each product needs.
 - **Left, below:** the evidence board gains a switch between modalities.
 - **Experiment** leaves the "Less useful now" group when a new modality opens.
-- **Cut-scenes:** first technique finished, first coding product, first image, first voice and first video. As now, they never hint at a hidden truth.
+- **Cut-scenes:** first coding product, first image, first voice and first video. As now, they never hint at a hidden truth.
 - **End screen:** reveals each modality's profiles beside today's reveals.
 
 # How we'll judge it

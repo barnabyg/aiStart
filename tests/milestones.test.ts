@@ -4,6 +4,7 @@ import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { captionFor, cuesFor } from "../src/ui/milestones.ts";
 import type { Cue } from "../src/ui/milestones.ts";
+import type { TechniqueId } from "../src/sim/config.ts";
 
 /** Plays actions in order and lists the scenes each one earned, as the page does. */
 function play(start: Game, actions: Action[]) {
@@ -83,4 +84,29 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
     assert.deepEqual(show(before, game), show(twist(before), twist(game)));
   }
+});
+
+const step = (technique: TechniqueId): Action => ({ type: "research", technique });
+const next: Action = { type: "endQuarter" };
+
+test("the first technique finished gets a scene, once, and the steps before it don't", () => {
+  const { earned } = play({ ...newGame(1), cash: 1e4 }, [
+    step("feedback"), next, step("feedback"), next, step("feedback"), next, step("context"), next, step("context"), next, step("context"),
+  ]);
+  assert.deepEqual(earned, [[], [], [], [], ["technique"], [], [], [], [], [], []]);
+});
+
+test("the scene for a technique names it but looks the same however strong it is", () => {
+  const shown = (["breakthrough", "deadEnd"] as const).map((strength) => {
+    const g = newGame(1);
+    let after: Game = { ...g, secret: { ...g.secret, strengths: { ...g.secret.strengths, context: strength } } };
+    let before = after;
+    for (const a of [step("context"), next, step("context"), next, step("context")]) {
+      before = after;
+      after = apply(after, a);
+    }
+    return cuesFor(before, step("context"), after, new Set()).map((c) => [c, captionFor(c)] as const);
+  });
+  assert.deepEqual(shown[0], shown[1]);
+  assert.match(JSON.stringify(shown[0]), /longer context/i);
 });

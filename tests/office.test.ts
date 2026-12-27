@@ -130,6 +130,15 @@ test("the board says which techniques rivals have, and their quality is a guess 
   assert.equal(rivalIsGuess(adopted(states[2]!), "api"), false, "it has been read by now");
 });
 
+test("an update gets a remark that doesn't say how much it helped", () => {
+  const trained = play(smooth(), story.slice(1, 6)).at(-1)!;
+  const before: Game = { ...trained, projects: [{ technique: "feedback", steps: 3, readings: [], worked: 0 }] };
+  const after = apply(before, { type: "update" });
+  assert.equal(remarkFor(before, after)!.text, "It's picked up a thing or two.");
+  const strong = (g: Game): Game => ({ ...g, secret: { ...g.secret, strengths: { ...g.secret.strengths, feedback: "breakthrough" } } });
+  assert.deepEqual(remarkFor(strong(before), strong(after)), remarkFor(before, after));
+});
+
 test("the board of techniques says what a reading of efficient serving means, and what serving costs once it's finished", () => {
   const work: Action[] = [{ type: "research", technique: "serving" }, { type: "endQuarter" }];
   const start = { ...newGame(1), cash: 1e5 };

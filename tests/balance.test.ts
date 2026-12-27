@@ -68,8 +68,21 @@ test("how busy a player is after launch is unknown if they never launch", () => 
   assert.equal(s.idleAfterLaunch, null);
 });
 
-test("never researching gives up the best results that researching can bring", () => {
-  const never = summarise(PLAYERS.find((p) => p.name === "Experiments at two sizes")!, 1500);
-  const researches = summarise(PLAYERS.find((p) => p.name.endsWith("researches and retrains"))!, 1500);
-  assert.ok(researches.top10 > never.top10, `top 10% scores: ${researches.top10} and ${never.top10}`);
+test("a player that never researches does worse than one that researches and updates its model", () => {
+  const median = (name: string) => summarise(PLAYERS.find((p) => p.name.endsWith(name))!, 1500).median;
+  const [never, researches] = [median("Experiments at two sizes"), median("researches and updates")];
+  assert.ok(researches > never, `medians: ${researches} and ${never}`);
+});
+
+test("a scripted player updates the model it has instead of retraining for a technique", () => {
+  const player = PLAYERS.find((p) => p.name.endsWith("researches and updates"))!;
+  const t = new Table(3, rollBack);
+  let updates = 0;
+  while (!t.g.outcome) {
+    const { models } = t.g;
+    player.quarter(t);
+    updates += models.filter((m, i) => t.g.models[i]!.techniques.length > m.techniques.length).length;
+    t.try({ type: "endQuarter" });
+  }
+  assert.ok(updates > 0, "it should have updated a model");
 });

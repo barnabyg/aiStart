@@ -119,6 +119,7 @@ export const CONFIG = {
   /** The reading after each step. The last step gives none. */
   researchMargins: [4, 2],
   researchersPerProject: 2,
+  updateCost: 100,
 
   /** The quarters in which rivals can adopt a technique: Q2 2018 to Q4 2020. */
   adoptionEarliest: 6,

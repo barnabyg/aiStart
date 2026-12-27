@@ -84,6 +84,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (step && isFinished(to, step.technique)) return { who: "team", text: "We wrote it all down." };
     if (latest) return { who: "team", text: `It reads ${score(latest.value)}.` };
   }
+  if (to.models.some((m) => !from.models.includes(m))) return { who: "team", text: "It's picked up a thing or two." };
   if (to.products.some((p) => !from.products.some((q) => q.id === p.id))) return { who: "you", text: "We're live!", cheer: true };
   if (to.products.length < from.products.length) return { who: "you", text: "Take the page down." };
   if (to.raised !== from.raised) return { who: "board", text: "Love it." };

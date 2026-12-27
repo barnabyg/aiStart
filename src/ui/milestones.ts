@@ -3,10 +3,10 @@
  * tested, and fed only things the player already knows: a scene must never hint at a hidden
  * truth. (`finalScore` is safe because it is zero until the game is over.)
  */
-import { PRODUCTS } from "../sim/config.ts";
-import { bestModel, finalScore } from "../sim/game.ts";
+import { PRODUCTS, TECHNIQUES } from "../sim/config.ts";
+import { bestModel, finalScore, isFinished } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
-import type { Family, Market } from "../sim/config.ts";
+import type { Family, Market, TechniqueId } from "../sim/config.ts";
 import { money, quarterName } from "./format.ts";
 
 export type Cue =
@@ -14,6 +14,7 @@ export type Cue =
   | { id: "rack" }
   | { id: "training"; family: Family; budget: number }
   | { id: "words"; score: number }
+  | { id: "technique"; technique: TechniqueId }
   | { id: "launch"; market: Market }
   | { id: "board"; amount: number }
   | { id: "hire"; role: Role }
@@ -27,6 +28,7 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
   if (a.type === "test" || a.type === "train") cues.push({ id: "rack" });
   if (a.type === "train") cues.push({ id: "training", family: a.family, budget: a.budget });
   if (!before.models.length && after.models.length) cues.push({ id: "words", score: bestModel(after)!.score });
+  if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
   if (a.type === "launch") cues.push({ id: "launch", market: PRODUCTS[a.product].market });
   if (a.type === "raise") cues.push({ id: "board", amount: a.amount });
   if (after.outcome === "finished") cues.push({ id: "finished", worth: finalScore(after) });
@@ -55,6 +57,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first model starts training", text: "It reads everything you could find and guesses the next word. The early guesses are terrible." };
     case "words": return {
       title: "Your first model says hello", text: cue.score < 15 ? "It isn't much of a conversation. Nobody in the room cares." : "Nobody in the room typed that." };
+    case "technique": return {
+      title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
     case "launch": return {
       title: "Your first launch", text: cue.market === "Enterprise"
         ? "Somewhere across town, a procurement department opens a ticket about you."
