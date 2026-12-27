@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONFIG } from "../src/sim/config.ts";
-import type { Market, Modality } from "../src/sim/config.ts";
+import { CONFIG, MODALITIES } from "../src/sim/config.ts";
+import type { Market } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
-import type { Action, Game } from "../src/sim/game.ts";
+import type { Action, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, revenueChart } from "../src/ui/charts.ts";
+import { boardViews, choices, liftLine, modelWord, openingNews, profileTruths } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
@@ -109,7 +110,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -134,12 +135,13 @@ test("repeated tests at one size are drawn side by side", () => {
 
 test("the evidence board shows one modality at a time", () => {
   const e = { kind: "test", modality: "text", family: "Recurrent", effective: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
-  // Text is the only modality so far, so this stands in for one to come.
-  const other = { ...e, modality: "other" as string as Modality, reading: 90 };
+  const other = { ...e, modality: "image", reading: 90 } as const;
   const g = { ...newGame(1), evidence: [e] };
   const both = { ...g, evidence: [other, e] };
   assert.equal(evidenceBoard(both, { width: 500, height: 400 }), evidenceBoard(g, { width: 500, height: 400 }));
   assert.equal(evidenceTable(both), evidenceTable(g));
+  assert.equal(evidenceTable(both, "image").match(/<td>90/g)!.length, 1);
+  assert.doesNotMatch(evidenceTable(both, "image"), /15\.0/);
 });
 
 test("the board of techniques says which products can't do without one", () => {
@@ -216,4 +218,39 @@ test("the revenue chart has room for every quarter of the game", () => {
   const bars = [...svg.matchAll(/class="rev [^"]*" x="([\d.]+)"[^>]* width="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
   assert.equal(bars.length, CONFIG.quarters);
   bars.forEach(([x, wide], i) => assert.ok(wide > 4 && x + wide <= (bars[i + 1]?.[0] ?? width), `bar ${i + 1} at ${x}`));
+});
+
+const IMAGES_OPEN = MODALITIES.image.opens;
+const at = (quarter: number, change: Partial<Game> = {}): Game => ({ ...newGame(1), quarter, ...change });
+
+test("the board turns between modalities once there's more than one, and until then images aren't mentioned", () => {
+  const names = (g: Game, place: "view" | "reveal" = "view") => [...boardViews(g, "text", place).matchAll(/<button[^>]*>([^<]*)/g)].map((m) => m[1]);
+  assert.deepEqual(names(at(IMAGES_OPEN - 1)), ["Architectures", "Techniques"]);
+  assert.deepEqual(names(at(IMAGES_OPEN)), ["Text", "Images", "Techniques"]);
+  assert.deepEqual([names(at(IMAGES_OPEN - 1), "reveal"), names(at(IMAGES_OPEN), "reveal")], [[], ["Text", "Images"]]);
+  assert.match(boardViews(at(IMAGES_OPEN), "image", "view"), /data-board-view="image" aria-pressed="true"/);
+  assert.deepEqual([choices(at(IMAGES_OPEN - 1)), choices(at(IMAGES_OPEN))], [[], ["text", "image"]]);
+  assert.deepEqual([modelWord(at(1), "text"), modelWord(at(IMAGES_OPEN), "text")], ["model", "text model"]);
+});
+
+test("a quarter that opens images says so, and no other does", () => {
+  assert.match(openingNews(at(IMAGES_OPEN - 1), at(IMAGES_OPEN)), /^You can now work on images\./);
+  assert.equal(openingNews(at(IMAGES_OPEN), at(IMAGES_OPEN + 1)), "");
+});
+
+test("what an image model does for other products is told as it stands, by its benchmark score", () => {
+  const model = (score: number) => ({ modality: "image", family: "Attention", score, margin: 2, quarter: IMAGES_OPEN, techniques: [] }) satisfies Model;
+  assert.match(liftLine(at(IMAGES_OPEN), "image"), /^A model that matches the best rival also adds 3 to Chat and 3 to GUI coding\.$/);
+  assert.match(liftLine(at(IMAGES_OPEN, { models: [model(9.9)] }), "image"), /^A model that matches/);
+  assert.match(liftLine(at(IMAGES_OPEN, { models: [model(10)] }), "image"), /^While it keeps up with the best rival, it adds 3 to Chat and 3 to GUI coding\.$/);
+  assert.equal(liftLine(at(IMAGES_OPEN), "text"), "");
+});
+
+test("the end reveals how each architecture scaled at images too, unless the game ended before they opened", () => {
+  const truths = (g: Game) => profileTruths(g, (f) => f);
+  assert.equal(truths(at(IMAGES_OPEN)).match(/<b>Images:<\/b>/g)!.length, 3);
+  assert.doesNotMatch(truths(at(IMAGES_OPEN - 1)), /Images|Text/);
+  const g = at(IMAGES_OPEN);
+  const other: Game = { ...g, secret: { ...g.secret, profiles: { ...g.secret.profiles, image: { Recurrent: "scaler", Convolutional: "plateau", Attention: "steady" } } } };
+  assert.match(truths(other), /Recurrent[\s\S]*Images:<\/b> Weak when small[\s\S]*Convolutional[\s\S]*Images:<\/b> Impressive in cheap/);
 });

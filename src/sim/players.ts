@@ -3,10 +3,10 @@
  * the oracle, which is told the scaling family and marks the ceiling on good play.
  */
 import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { Family, Market, ProductId, Strength, TechniqueId } from "./config.ts";
+import type { Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, burn, effectiveBudget, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  isFinished, marketSize, maxRaise, missingFor, modalityOf, newGame, onSale, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
+  isFinished, marketSize, maxRaise, missingFor, modalityOf, newGame, onSale, openModalities, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
   shareAt, spareNextQuarter, stepCost, trueCapability,
 } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
@@ -25,8 +25,9 @@ export interface Player {
 export class Table {
   g: Game;
   rng: Rng;
-  family: Family | null = null;
-  lastTrained = -9;
+  /** The architecture it has settled on for each modality. */
+  family: Partial<Record<Modality, Family>> = {};
+  lastTrained: Partial<Record<Modality, number>> = {};
   policy: RunPolicy;
   constructor(seed: number, policy: RunPolicy) {
     this.g = newGame(seed);
@@ -50,17 +51,17 @@ export const killBad: RunPolicy = (g, run) => {
   return f.value + f.margin < frontierAt(g.quarter, run.modality) ? { type: "kill" } : rollBack(g, run);
 };
 
-type Pick = (t: Table) => Family;
+type Pick = (t: Table, modality?: Modality) => Family;
 
 const bestBy = (score: (f: Family) => number) =>
   FAMILIES.reduce((a, b) => (score(b) > score(a) ? b : a));
 
-/** Everything measured of a family at text, which is all that any of these players work on. */
-const evidenceOf = (g: Game, family: Family) => g.evidence.filter((e) => e.modality === "text" && e.family === family);
+/** Everything measured of a family in one modality. */
+const evidenceOf = (g: Game, family: Family, modality: Modality) => g.evidence.filter((e) => e.modality === modality && e.family === family);
 
 /** What a family should score at a size, from a straight line through everything seen of it. */
-function expected(g: Game, family: Family, effective: number): number {
-  const seen = evidenceOf(g, family).map((e) => ({ x: Math.log2(e.effective), y: e.reading }));
+function expected(g: Game, family: Family, effective: number, modality: Modality = "text"): number {
+  const seen = evidenceOf(g, family, modality).map((e) => ({ x: Math.log2(e.effective), y: e.reading }));
   const mean = (of: (p: { x: number; y: number }) => number) => seen.reduce((sum, p) => sum + of(p), 0) / seen.length;
   const [x, y] = [mean((p) => p.x), mean((p) => p.y)];
   const spread = mean((p) => (p.x - x) ** 2);
@@ -70,15 +71,15 @@ function expected(g: Game, family: Family, effective: number): number {
 }
 
 /** The budget at which a family should reach a score, going by the same line. Infinite if it hardly improves with size. */
-function budgetFor(g: Game, family: Family, score: number): number {
-  const at = expected(g, family, effectiveBudget(g, 1000));
-  const slope = expected(g, family, effectiveBudget(g, 2000)) - at;
+function budgetFor(g: Game, family: Family, score: number, modality: Modality = "text"): number {
+  const at = expected(g, family, effectiveBudget(g, 1000, modality), modality);
+  const slope = expected(g, family, effectiveBudget(g, 2000, modality), modality) - at;
   return slope < 0.5 ? Infinity : 1000 * 2 ** ((score - at) / slope);
 }
 
-const byCheapest: Pick = ({ g }) => bestBy((f) => evidenceOf(g, f)[0]!.reading);
-const bySlope: Pick = ({ g }) => bestBy((f) => expected(g, f, 1000));
-const theScaler: Pick = ({ g }) => FAMILIES.find((f) => g.secret.profiles.text[f] === "scaler")!;
+const byCheapest: Pick = ({ g }, modality = "text") => bestBy((f) => evidenceOf(g, f, modality)[0]!.reading);
+const bySlope: Pick = ({ g }, modality = "text") => bestBy((f) => expected(g, f, 1000, modality));
+const theScaler: Pick = ({ g }, modality = "text") => FAMILIES.find((f) => g.secret.profiles[modality][f] === "scaler")!;
 
 // --- Judging what a product or a technique is worth, from what the player can see ---------
 
@@ -144,7 +145,9 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
   const quarters = C.quarters - g.quarter - steps + 1;
   const serving = baseServingCost(g);
   const value = (ahead: number, cost: number) => shareAt(ahead) * (CASH_VALUE * quarters * (1 - cost) + C.valuationPerRevenue);
-  const total = PRODUCT_IDS.reduce((sum, id) => {
+  // Another modality's products only count for a company that works on it.
+  const sells = PRODUCT_IDS.filter((id) => modalityOf(id) === "text" || bestModel(g, modalityOf(id)));
+  const total = sells.reduce((sum, id) => {
     const share = (t: TechniqueId) => belief[t] * fullShare(t, id);
     const rival = frontierAt(g.quarter, modalityOf(id));
     const lead = (bestModel(g, modalityOf(id))?.score ?? rival + C.leadOffset) - rival;
@@ -195,6 +198,8 @@ interface Plan {
   study: Study | null;
   /** Sells in one market at a time, chosen by scouting, instead of in both. */
   oneMarket?: boolean;
+  /** Goes into images as soon as they open. */
+  images?: boolean;
   /** Puts launching ahead of everything else, and never waits for a product to pay its way. */
   rush?: boolean;
 }
@@ -213,6 +218,9 @@ const AIM = 32;
 
 /** What it asks for in a later round. It wants the managers, and its shares are worth more to it than the cash. */
 const LATER_ROUND = 250;
+
+/** How it goes about images: the sizes it tests at, how far ahead of the best rival it aims, and how much of its spare cash goes into a run. */
+const IMAGES = { sizes: [50, 800], aim: 20, share: 0.3 };
 
 /** The cash it could put into a run and still pay the bills until its products bring in more. */
 const spendable = (g: Game) => g.cash - Math.max(0, burn(g) - g.revenue * 0.6);
@@ -235,17 +243,18 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     runway(t.g, t.g.cash - cost) >= Math.min(quarters, C.quarters + 1 - t.g.quarter) && t.try(a);
 
   const tests = FAMILIES.flatMap((family) => plan.sizes.map((budget): Action => ({ type: "test", family, budget }))).slice(t.g.evidence.length);
-  if (!t.g.models.length && t.family === null && tests.length) {
+  if (!t.g.models.length && !t.family.text && tests.length) {
     for (const test of tests.slice(0, C.focus)) t.try(test);
     return;
   }
-  t.family ??= plan.pick(t);
+  t.family.text ??= plan.pick(t);
 
   if (!last) raise();
   if (last) research();
   // A run in the last quarter is worth more than an early launch, and takes the techniques with it.
   if (plan.rush && !last) launch();
   train();
+  if (plan.images) workOnImages();
   if (plan.oneMarket) changeMarket();
   launch();
   afford({ type: "update" }, C.updateCost, 2);
@@ -272,15 +281,37 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   function train() {
     const { g } = t;
     const model = bestModel(g);
-    const most = !model ? BUDGETS.first : last ? BUDGETS.any : Math.min(BUDGETS.any, budgetFor(g, t.family!, frontierAt(g.quarter, model.modality) + AIM));
+    const family = t.family.text!;
+    const most = !model ? BUDGETS.first : last ? BUDGETS.any : Math.min(BUDGETS.any, budgetFor(g, family, frontierAt(g.quarter, model.modality) + AIM));
     // Until something sells, it keeps enough back to launch.
     const budget = Math.floor(Math.min(most, spendable(g) - (g.products.length ? 0 : C.launchCost)));
     if (budget < C.trainMinBudget) return;
     if (model) {
-      if (expected(g, t.family!, effectiveBudget(g, budget, model.modality)) < model.score + 3) return;
-      if (!last && (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained < 3)) return;
+      if (expected(g, family, effectiveBudget(g, budget)) < model.score + 3) return;
+      if (!last && (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained.text! < 3)) return;
     }
-    if (t.try({ type: "train", family: t.family!, budget })) t.lastTrained = t.g.quarter;
+    if (t.try({ type: "train", family, budget })) t.lastTrained.text = t.g.quarter;
+  }
+
+  /** Starts again from scratch: two sizes of experiment, then a run that should stay ahead for a while, and another once rivals catch up. */
+  function workOnImages() {
+    const modality = "image";
+    if (!openModalities(t.g).includes(modality)) return;
+    if (!t.family[modality]) {
+      const tests = FAMILIES.flatMap((family) => IMAGES.sizes.map((budget): Action => ({ type: "test", modality, family, budget })));
+      const done = t.g.evidence.filter((e) => e.modality === modality).length;
+      for (const test of tests.slice(done)) if (!afford(test, IMAGES.sizes.at(-1)!, 2)) return;
+      t.family[modality] = plan.pick(t, modality);
+    }
+    const { g } = t;
+    const family = t.family[modality]!;
+    const model = bestModel(g, modality);
+    const rival = frontierAt(g.quarter, modality);
+    if (model && !last && model.score >= rival + 3) return;
+    const budget = Math.floor(Math.min(BUDGETS.any, budgetFor(g, family, rival + IMAGES.aim, modality), spendable(g) * IMAGES.share));
+    if (budget < C.trainMinBudget) return;
+    if (model && expected(g, family, effectiveBudget(g, budget, modality), modality) < model.score + 3) return;
+    if (t.try({ type: "train", modality, family, budget })) t.lastTrained[modality] = g.quarter;
   }
 
   /** The products it would sell if it had the engineers, most promising first. */
@@ -357,7 +388,7 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
     t.try({ type: "consult" });
     return;
   }
-  t.family ??= pick(t);
+  t.family.text ??= pick(t);
   if (!t.g.rounds.length) {
     raiseOnce(t, 2000);
     t.try({ type: "consult" });
@@ -366,8 +397,8 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
   const budget = Math.floor(Math.min(Math.max(1600, t.g.cash / 2), t.g.cash - burn(t.g) * 3));
   const model = bestModel(t.g);
   const behind = !model || model.score < frontierAt(t.g.quarter, model.modality) + 3;
-  if (behind && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
-    if (t.try({ type: "train", family: t.family, budget })) t.lastTrained = t.g.quarter;
+  if (behind && budget >= C.trainMinBudget && t.g.quarter - (t.lastTrained.text ?? -9) >= 3) {
+    if (t.try({ type: "train", family: t.family.text, budget })) t.lastTrained.text = t.g.quarter;
   }
   if (t.g.models.length && !t.g.products.length) {
     if (!t.g.scouting.length) t.try({ type: "scout" });
@@ -389,13 +420,13 @@ export const PLAYERS: Player[] = [
   {
     name: "All in, no reserve",
     quarter: (t) => {
-      t.family ??= t.rng.pick(FAMILIES);
-      if (t.g.quarter === 1) t.try({ type: "train", family: t.family, budget: 800 });
+      const family = (t.family.text ??= t.rng.pick(FAMILIES));
+      if (t.g.quarter === 1) t.try({ type: "train", family, budget: 800 });
       else if (!t.g.products.length) {
         t.try({ type: "launch", product: anyModelRuns(t.rng.pick(MARKETS)) });
         raiseOnce(t, 2000);
       } else if (t.g.cash > 900 && bestModel(t.g)!.score < frontierAt(t.g.quarter) + 3) {
-        t.try({ type: "train", family: t.family, budget: Math.floor(t.g.cash - 200) });
+        t.try({ type: "train", family, budget: Math.floor(t.g.cash - 200) });
       }
     },
   },
@@ -410,6 +441,7 @@ export const PLAYERS: Player[] = [
   { name: "  … and only retrains", quarter: wholeGame({ ...CAREFUL, study: null }) },
   { name: "  … and raises only once", quarter: wholeGame({ ...CAREFUL, rounds: 1 }) },
   { name: "  … and raises a third round", quarter: wholeGame({ ...CAREFUL, rounds: 3 }) },
+  { name: "  … and adds images", quarter: wholeGame({ ...CAREFUL, images: true }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },
@@ -466,7 +498,7 @@ export function summarise(player: Player, games: number, from = 0): Summary {
       const year = years[Math.floor((start.quarter - 1) / 4)]!;
       if (start.quarter % 4 === 1) year.playing++;
       player.quarter(t);
-      if (afforded < start.quarter - ((start.quarter - 1) % 4) && t.family && affordsMatch(start, t.family)) {
+      if (afforded < start.quarter - ((start.quarter - 1) % 4) && t.family.text && affordsMatch(start, t.family.text)) {
         afforded = start.quarter;
         year.affords++;
       }
@@ -487,9 +519,9 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     }
     count[t.g.outcome]++;
     scores.push(finalScore(t.g));
-    if (t.family) {
+    if (t.family.text) {
       chose++;
-      if (t.g.secret.profiles.text[t.family] === "scaler") right++;
+      if (t.g.secret.profiles.text[t.family.text] === "scaler") right++;
     }
   }
   scores.sort((a, b) => a - b);

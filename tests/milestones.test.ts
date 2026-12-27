@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONFIG as C, PRODUCT_IDS } from "../src/sim/config.ts";
+import { CONFIG as C, MODALITIES, PRODUCT_IDS } from "../src/sim/config.ts";
 import type { ProductId } from "../src/sim/config.ts";
 import { apply, burn, frontierAt, newGame } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
-import { captionFor, cuesFor, GALLERY, MOST_AT_ONCE, schedule } from "../src/ui/milestones.ts";
+import { captionFor, cuesFor, firstPicture, GALLERY, MOST_AT_ONCE, schedule } from "../src/ui/milestones.ts";
 import type { Cue } from "../src/ui/milestones.ts";
 import { sceneFor } from "../src/ui/scenes.ts";
 import type { TechniqueId } from "../src/sim/config.ts";
@@ -104,7 +104,7 @@ test("each way the game can end has its scene, and nothing else plays alongside 
 /** The same game with every hidden truth changed, but nothing the player has seen. */
 const twist = (g: Game): Game => ({
   ...g,
-  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
 });
 
 test("until the game ends, scenes are the same whatever the hidden truth is", () => {
@@ -250,6 +250,22 @@ test("a quarter whose sales cover the running costs but not the serving costs to
   assert.ok(!play(between, [next]).earned[0]!.includes("profit"));
 });
 
+test("the first image model gets a scene, once, and the ones about learning to read are only for text", () => {
+  const draw: Action = { ...train, modality: "image" } as Action;
+  const start = smooth({ focus: 20, quarter: MODALITIES.image.opens });
+  const { earned } = play(start, [draw, ...finish, draw]);
+  assert.deepEqual(earned.flat(), ["rack", "picture"]);
+  const drawing = { ...start, models: [{ ...coder, modality: "image" as const }] };
+  const reading = play(drawing, [train, ...finish]).earned.flat();
+  assert.deepEqual(reading.filter((id) => id !== "ahead"), ["rack", "training", "words"], "a text model still says hello after an image model");
+});
+
+test("the first picture depends only on the benchmark score, and is described as it's drawn", () => {
+  assert.deepEqual([19.9, 20, 34.9, 35].map(firstPicture), ["smear", "legs", "legs", "likeness"]);
+  assert.match(sceneFor({ id: "picture", score: 28 }).alt, /six legs/);
+  assert.equal(new Set([10, 28, 45].map((score) => captionFor({ id: "picture", score }).text)).size, 3);
+});
+
 test("no action is followed by more than two scenes, and the rest play when later quarters end", () => {
   const { earned, shown } = play({ ...busy(), focus: 20 }, [next, step("feedback"), next, next]);
   assert.deepEqual(earned, [["takeoff", "profit", "managers", "hire"], [], [], []]);
@@ -269,7 +285,7 @@ test("scenes left waiting come after newer ones, and an ending plays without the
 test("the gallery has every kind of scene, and each is described and about the right length", () => {
   // Listed as a record so that adding a scene without showing it here won't compile.
   const every: Record<Cue["id"], true> = {
-    garage: true, rack: true, training: true, words: true, ahead: true, lost: true, technique: true, launch: true, coding: true,
+    garage: true, rack: true, training: true, words: true, picture: true, ahead: true, lost: true, technique: true, launch: true, coding: true,
     takeoff: true, profit: true, board: true, managers: true, hire: true, finished: true, bankrupt: true, ousted: true,
   };
   assert.deepEqual(new Set(GALLERY.map((c) => c.id)), new Set(Object.keys(every)));

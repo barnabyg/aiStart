@@ -4,7 +4,7 @@ import type { Family, TechniqueId } from "../sim/config.ts";
 import { money, score as points } from "./format.ts";
 import { clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
-import { firstWords } from "./milestones.ts";
+import { firstPicture, firstWords } from "./milestones.ts";
 import {
   bicycle, CARD, cat, cheers, during, idle, network, pan, PINE, plant, rackFront, rect, room, STEEL, TABBY, table, TEAM, WOOD, wrap, YOU,
 } from "./props.ts";
@@ -342,6 +342,95 @@ export function words(score: number): Scene {
       cat(s, 5.1, 4.45, TABBY, t, { size: 1.25, back: t < named, blink: t > named + 1.1 && t < named + 1.3 });
       s.glow(4.8, 0.6, 3, 190, LIME, 0.22 + 0.16 * ease(t, DONE, 0.5));
       s.glow(5, 3.4, 1, 150, LIME, 0.2 * ease(t, DONE, 0.5));
+    },
+  };
+}
+
+/** The portrait, in cells. */
+const ACROSS = 32, DOWN = 22;
+
+/** The colour of one cell of a cat standing side on. `smeared` pulls it out of shape. */
+function portrait(i: number, j: number, legs: number, smeared: boolean): string {
+  const x = i + (smeared ? Math.sin(j * 0.85) * 2.6 : 0), y = j + (smeared ? Math.cos(i * 0.6) * 2 : 0);
+  const coat = shade(TABBY, -0.05), dark = shade(TABBY, -0.35);
+  const inHead = Math.hypot(x - 24, y - 7.5) < 4.3;
+  if (inHead && Math.abs(y - 7) < 0.8 && (Math.abs(x - 22.4) < 0.7 || Math.abs(x - 25.8) < 0.7)) return INK;
+  if (inHead && Math.abs(x - 24.1) < 0.8 && Math.abs(y - 9) < 0.6) return "#d98fb0";
+  if (inHead) return coat;
+  for (const ear of [21.4, 26.6]) if (y > 1.4 && y < 5.5 && Math.abs(x - ear) < (y - 1.2) * 0.5) return dark;
+  if (((x - 14) / 8.6) ** 2 + ((y - 11) / 3.9) ** 2 < 1) return Math.floor(x) % 4 === 0 && y < 11 ? dark : coat;
+  if (Math.abs(x - 4.6 - Math.sin(y * 0.7) * 0.7) < 1 && y > 2 && y < 11) return dark;
+  for (let leg = 0; leg < legs; leg++) {
+    if (y > 12 && y < 18.6 && Math.abs(x - 7.4 - (leg * 13) / (legs - 1)) < 0.8) return leg % 2 ? dark : coat;
+  }
+  return j > 16 ? "#b9785a" : "#f0dca8";
+}
+
+export function picture(score: number): Scene {
+  const kind = firstPicture(score);
+  const START = 1.5, DONE = 4.4, W = 156, H = (W * DOWN) / ACROSS;
+  const legs = { smear: 7, legs: 6, likeness: 4 }[kind];
+  const verdict = { smear: "Is it a sofa?", legs: "…five, six.", likeness: "Spitting image." }[kind];
+  const looks = { smear: "a grey smear with two eyes", legs: "a cat with six legs", likeness: "a perfect likeness" }[kind];
+  /** How many cells share one colour: the picture sharpens in steps. */
+  const block = (t: number) => (t < START + 0.7 ? 8 : t < START + 1.4 ? 4 : t < START + 2.1 ? 2 : 1);
+  const wide = { centre: [4.9, 2.7, 2.1] as Scene["centre"], closer: 1 }, near = { centre: [4.2, 1.4, 2.9] as Scene["centre"], closer: 1.3 };
+  return {
+    length: 6.6, night: true, centre: wide.centre, size: [430, 400],
+    alt: `A cat poses on a stool under a lamp while the team watches a big screen. Coloured noise on the screen settles, step by step, into a picture of the cat: ${looks}. The cat turns to look at it. Someone says: "${verdict}"`,
+    camera: (t) => (t < 4.5 ? pan(t, 1, 1.6, wide, near) : pan(t, 4.5, 0.8, near, wide)),
+    draw(s, t) {
+      const { ctx } = s;
+      room(s, 9.8, 5.6, 5.2, "#8fa294", "#7d8f80");
+      s.dim(0.46);
+      s.on("left", 0.7, 0, 4.85, (c) => {
+        rect(c, -6, -6, W + 12, H + 12, "#c9a36b");
+        rect(c, 0, 0, W, H, "#0c1a15");
+        const size = block(t), cell = W / ACROSS;
+        // Noise gives way to the picture, but never quite evenly.
+        const clear = ease(t, START, DONE - START), flicker = Math.floor(t * 12);
+        c.save();
+        c.beginPath(); c.rect(0, 0, W, H); c.clip();
+        c.globalAlpha *= ease(t, 0.5, 0.5);
+        for (let i = 0; i < ACROSS; i += size) for (let j = 0; j < DOWN; j += size) {
+          const n = noise(i * 13 + j * 71 + flicker * 7);
+          const seen = clear >= 1 || noise(i * 5 + j * 37 + 11) < clear;
+          c.fillStyle = seen ? portrait(i + size / 2, j + size / 2, legs, kind === "smear") : ["#5a78b8", "#d9903f", "#a9626a", "#4f9a8a", "#e9efdc", "#3a2a4a"][Math.floor(n * 6) % 6]!;
+          // A hair over, so that no line shows between cells.
+          c.fillRect(i * cell, j * cell, size * cell + 0.4, size * cell + 0.4);
+        }
+        c.restore();
+        c.strokeRect(0, 0, W, H);
+      });
+      // The sitter, on a stool under a lamp.
+      const [sx, sy] = [8.2, 1.5];
+      s.box(sx - 0.4, sy - 0.4, 0, 0.8, 0.8, 0.95, WOOD);
+      const [lx, ly] = s.at(sx, sy, 4.6);
+      const [, foot] = s.at(sx, sy, 0.7);
+      s.fade(0.2, () => {
+        ctx.fillStyle = "#ffe2a0";
+        ctx.beginPath(); ctx.moveTo(lx - 6, ly); ctx.lineTo(lx + 6, ly); ctx.lineTo(lx + 34, foot); ctx.lineTo(lx - 34, foot); ctx.fill();
+      });
+      ctx.save();
+      ctx.strokeStyle = INK; ctx.fillStyle = STEEL;
+      ctx.beginPath(); ctx.moveTo(lx, ly - 60); ctx.lineTo(lx, ly - 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(lx - 5, ly - 9); ctx.lineTo(lx + 5, ly - 9); ctx.lineTo(lx + 11, ly); ctx.lineTo(lx - 11, ly); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      const turned = t > DONE + 0.35;
+      s.raised(0.95, () => cat(s, sx, sy, TABBY, t, { size: 1.35, gaze: turned ? -1 : 0, blink: (t > 2.6 && t < 2.75) || (t > 5.5 && t < 5.75) }));
+      s.glow(sx, sy, 1.6, 90, "#ffe2a0", 0.3);
+      s.glow(3.7, 0.6, 3, 170, "#ffe2a0", 0.12 + 0.16 * ease(t, START, DONE - START));
+
+      const lean = 0.45 * ease(t, START, 0.8) * (1 - ease(t, DONE, 0.4));
+      const crowd: [number, number, Look, number][] = [[1.4, 3.1, TEAM[0], 4.75], [3.4, 3.6, YOU, 4.6], [5, 3.1, TEAM[1], 4.9]];
+      crowd.forEach(([x, y, who, at], i) => {
+        const faces = t > at;
+        // Only a picture worth cheering gets a cheer from everyone.
+        s.person(x, y - lean, who, { size: 1.15, ...idle(t, i), back: !faces, ...(kind === "smear" ? (faces ? { mood: "shock", arms: i === 1 ? [1.25, 1.25] : [0, 0] } : {}) : cheers(t, at, Infinity, i)) });
+      });
+      // The oldest hand goes on looking.
+      s.person(8.1, 4.8, TEAM[2], { size: 1.15, ...idle(t, 3), back: t < 5, gaze: t > 5 ? -0.8 : 0, arms: [0, 0.75 * during(t, 5, 6.4)] });
+      s.say(8.1, 4.8, verdict, spring(t, 5.2, 0.35), 2.05);
     },
   };
 }

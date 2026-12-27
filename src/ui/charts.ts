@@ -120,8 +120,8 @@ export function evidenceTable(g: Game, modality: Modality = "text"): string {
 }
 
 /** Quarterly revenue bars. */
-export function revenueChart(g: Game, from = g): string {
-  const W = 340, H = 74, B = 4;
+export function revenueChart(g: Game, from = g, H = 74): string {
+  const W = 340, B = 4;
   const max = Math.max(100, g.board?.target ?? 0, ...g.history.map((h) => h.revenue));
   const slot = W / C.quarters;
   // A line where each year begins, to count the bars by.

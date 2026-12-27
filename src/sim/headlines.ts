@@ -1,4 +1,4 @@
-import type { TechniqueId } from "./config.ts";
+import type { Modality, TechniqueId } from "./config.ts";
 import type { Rng } from "./rng.ts";
 
 export const RIVALS = ["Borealis Research", "Kestrel Labs", "Mirrorlake", "Old Harbour AI", "Tessellate"];
@@ -65,3 +65,10 @@ const ADOPTIONS: Record<TechniqueId, string> = {
 };
 
 export const adoptionHeadline = (technique: TechniqueId) => ADOPTIONS[technique];
+
+/** What the news says when a modality opens. Text was there from the start. It says nothing of which architecture suits it. */
+const OPENINGS: Record<Exclude<Modality, "text">, string> = {
+  image: "Models can now make pictures, and rival labs have all begun. Nobody's can draw a hand.",
+};
+
+export const openingHeadline = (modality: Exclude<Modality, "text">) => OPENINGS[modality];
