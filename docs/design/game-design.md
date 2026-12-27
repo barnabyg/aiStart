@@ -9,7 +9,7 @@ Money is in thousands of dollars unless stated.
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
-2. **What do you do with a lead once you have one?** Part 1 has only begun to answer this, with a second product to sell and techniques to research. After the first launch, the careful scripted player still uses 1.1 of its 3 focus a quarter and does nothing at all in 21% of quarters. Researching as well raises that to 1.7 and cuts the idle quarters to 4%. The one that knows the best architecture does nothing in 65%.
+2. **What do you do with a lead once you have one?** Part 1 has only begun to answer this, with a second product to sell and techniques to research. After the first launch, the careful scripted player still uses 1.1 of its 3 focus a quarter and does nothing at all in 21% of quarters. Researching as well raises that to 1.8 and leaves almost no idle quarters. The one that knows the best architecture does nothing in 65%.
 3. **Do you specialise or go broad?** This is the question for the later game, when text, image, audio and video compete for the same money and attention.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
@@ -170,7 +170,7 @@ Every ± is a typical error: about two readings in three land inside it.
 |   … and pushes through spikes | 0% | 24% | 6,107 | 15,476 | 63% | 1.0 | 24% |
 |   … and kills poor runs | 0% | 18% | 6,571 | 15,373 | 63% | 1.0 | 26% |
 |   … and sells in both markets | 0% | 18% | 6,317 | 17,581 | 63% | 1.1 | 17% |
-|   … and researches and retrains | 0% | 18% | 5,935 | 16,926 | 63% | 1.7 | 4% |
+|   … and researches and retrains | 0% | 18% | 5,835 | 16,850 | 63% | 1.8 | 0% |
 | Knows the answer | 0% | 6% | 11,668 | 18,111 | 100% | 0.5 | 65% |
 
 The last two columns count only quarters that begin with a product on sale. "No action" means no focus was used, so retiring a product doesn't count. "n/a" means the player never launches.
@@ -181,7 +181,7 @@ What it shows:
 - Playing safe survives and achieves little.
 - Killing poor runs early is worth doing.
 - Selling in both markets and picking one are both worth doing: the medians are within 5% of each other, and going broad has the higher top end.
-- Research keeps the player busy but doesn't pay on average yet: the median is 2% lower and the top end 12% higher. The scripted player finishes both techniques in a fixed order, whatever the readings say, and pays for a full training run to use them.
+- Research keeps the player busy but doesn't pay on average yet: the median is 3% lower and the top end 12% higher. The scripted player takes techniques in a fixed order, so the game ends before it finishes efficient serving. It carries on whatever the readings say, and pays for a full training run to use them.
 - There is too little to do after launch without research. Careful experimenting uses about 1.1 of 3 focus a quarter, and knowing the answer uses about half that. Part 2 is meant to fix this.
 - Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
 - An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
