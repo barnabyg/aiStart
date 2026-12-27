@@ -1,0 +1,296 @@
+/**
+ * The live view of the company above the evidence board. `officeFor` decides what it shows and
+ * `remarkFor` what people say; both use only what the player already knows, so the picture can't
+ * hint at a hidden truth.
+ */
+import { frontierAt, runway } from "../sim/game.ts";
+import type { Game } from "../sim/game.ts";
+import { people, score } from "./format.ts";
+import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
+import type { Look, Pose } from "./iso.ts";
+import { Live, still } from "./motion.ts";
+import { bicycle, BOARD, CARD, desk, network, NEWCOMER, PINE, plant, rackFront, rect, room, table, TEAM, WARM, YOU } from "./scenes.ts";
+import type { Scene } from "./scenes.ts";
+
+export interface OfficeView {
+  /** The company leaves the garage once it has customers or investors. */
+  moved: boolean;
+  staff: number;
+  joining: number;
+  racks: number;
+  hasModel: boolean;
+  leading: boolean;
+  /** Revenue each quarter, as a share of the best one. Null until something is on sale. */
+  revenue: number[] | null;
+  confidence: number | null;
+  mood: "fine" | "low" | "critical";
+}
+
+/** One rack for a $200k run, and another each time the budget doubles, up to three. */
+export const racksFor = (budget: number) => clamp(Math.floor(Math.log2(budget / 100)), 1, 3);
+
+export function officeFor(g: Game): OfficeView {
+  const spends = [...g.evidence.map((e) => e.cost), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.budget] : []))];
+  const best = Math.max(1, ...g.history.map((h) => h.revenue));
+  const left = runway(g);
+  return {
+    moved: !!(g.product || g.raised),
+    staff: g.researchers + g.engineers,
+    joining: g.arriving.researcher + g.arriving.engineer,
+    racks: spends.length ? racksFor(Math.max(...spends)) : 0,
+    hasModel: !!g.model,
+    leading: !!g.model && g.model.score > frontierAt(g.quarter),
+    revenue: g.product ? g.history.map((h) => h.revenue / best) : null,
+    confidence: g.board?.confidence ?? null,
+    mood: left < 1 ? "critical" : left < 2.5 ? "low" : "fine",
+  };
+}
+
+export function describeOffice(v: OfficeView): string {
+  return [
+    `Your ${v.moved ? "office" : "garage"}: you and ${people(v.staff, "colleague")} at work.`,
+    v.racks ? `${people(v.racks, "server rack")} running.` : "",
+    v.confidence === null ? "" : v.confidence === 3 ? "The board is content." : `${people(3 - v.confidence, "board member")} out of patience.`,
+    v.mood === "fine" ? "" : "The lights are dim: money is short.",
+  ].filter(Boolean).join(" ");
+}
+
+export interface Remark { who: "you" | "team" | "new" | "board"; text: string; cheer?: boolean }
+
+/** What someone says about what has just changed. */
+export function remarkFor(from: Game, to: Game): Remark | null {
+  if (to.history.length > from.history.length) {
+    if (from.board && to.board && to.board.confidence < from.board.confidence) return { who: "board", text: "We expected more." };
+    if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
+    if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
+    if (from.revenue === 0 && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
+    return null;
+  }
+  if (to.lastRun && to.lastRun !== from.lastRun) {
+    const { kind, score: s } = to.lastRun;
+    if (kind === "lost") return { who: "team", text: "Nobody say anything." };
+    if (kind === "killed") return { who: "you", text: "Better to know now." };
+    return s! > frontierAt(to.quarter) ? { who: "team", text: "We beat everyone!", cheer: true } : { who: "team", text: "We'll get them next time." };
+  }
+  if (to.evidence.length > from.evidence.length) return { who: "team", text: `It reads ${score(to.evidence.at(-1)!.reading)}.` };
+  if (to.product !== from.product) return { who: "you", text: "We're live!", cheer: true };
+  if (to.raised !== from.raised) return { who: "board", text: "Love it." };
+  if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
+  if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
+  if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
+  return null;
+}
+
+// --- Drawing ----------------------------------------------------------------------------
+
+const W = 7.2, D = 6, WALL = 2.5;
+const SEATS = [[2.8, 1.1], [0.5, 1.1], [5.1, 1.1], [0.5, 3], [2.8, 3], [5.1, 3], [0.5, 4.9], [2.8, 4.9], [5.1, 4.9]] as const;
+const CREW: Look[] = [
+  YOU, ...TEAM, NEWCOMER,
+  { shirt: "#3f9c86", hair: "#1b1a1a", skin: "#e3b48c" },
+  { shirt: "#d98fb0", hair: "#5a3a22", skin: "#8a5a3c" },
+  { shirt: "#5a78b8", hair: "#c9803a", skin: "#f0c9a4" },
+  { shirt: "#c9873a", hair: "#3a2a4a", skin: "#b57a52" },
+];
+
+export class Office {
+  readonly live: Live;
+  private view: OfficeView;
+  private remark: Remark | null = null;
+  private saidAt = -99;
+  private nightAt = -99;
+  private joined = { at: -99, first: 99 };
+
+  constructor(g: Game) {
+    this.view = officeFor(g);
+    this.live = new Live(() => this.scene());
+    this.show(g);
+  }
+
+  show(g: Game) {
+    this.view = officeFor(g);
+    this.live.canvas.setAttribute("aria-label", describeOffice(this.view));
+    this.live.paint();
+  }
+
+  /** Makes everyone respond to a change. Call before showing the new state. */
+  react(from: Game, to: Game) {
+    const now = this.live.time;
+    this.remark = remarkFor(from, to);
+    this.saidAt = now;
+    if (to.quarter !== from.quarter) {
+      this.nightAt = now;
+      const staff = from.researchers + from.engineers;
+      if (to.researchers + to.engineers > staff) this.joined = { at: now + 0.7, first: staff + 1 };
+    }
+  }
+
+  reset(g: Game) {
+    this.remark = null;
+    this.nightAt = -99;
+    this.joined = { at: -99, first: 99 };
+    this.show(g);
+  }
+
+  private scene(): Scene {
+    return { length: 0, night: false, sky: "#c4dbe2", centre: [3.9, 3.3, 1.55], size: [690, 262], alt: "", draw: (s, t) => this.draw(s, t) };
+  }
+
+  private draw(s: Iso, t: number) {
+    const v = this.view;
+    const frozen = still();
+    const said = frozen ? 1 : t - this.saidAt;
+    const cheering = !!this.remark?.cheer && said < 2.4;
+
+    const aside = (x: number, y: number, draw: () => void) => {
+      s.ctx.save();
+      s.ctx.translate(x, y);
+      draw();
+      s.ctx.restore();
+    };
+    const LEFT = [-231, 44] as const, RIGHT = [257, 44] as const;
+
+    aside(...LEFT, () => (v.confidence === null ? vacant(s) : boardroom(s, v.confidence)));
+    aside(...RIGHT, () => (v.racks ? serverRoom(s, t, v.racks) : vacant(s)));
+    this.mainRoom(s, t, cheering);
+
+    const since = t - this.nightAt;
+    const night = frozen || since > 1.5 ? 0 : Math.sin((since / 1.5) * Math.PI) * 0.62;
+    const flicker = v.mood === "critical" && !frozen && noise(Math.floor(t * 9)) > 0.93 ? 0.18 : 0;
+    const dark = Math.max(night, { fine: 0, low: 0.26, critical: 0.46 }[v.mood] + flicker);
+    s.dim(dark);
+    if (dark > 0.1) {
+      for (const [x, y] of SEATS.slice(0, v.staff + 1)) s.glow(x + 1, y + 0.2, 1, 30, "#bfe0ff", dark * 0.7);
+      if (v.racks) aside(...RIGHT, () => s.glow(1.9, 1.2, 1.2, 75, LIME, dark * 0.7));
+    }
+
+    if (!this.remark) return;
+    const shown = frozen ? 1 : said > 3.4 ? 1 - ease(said, 3.4, 0.25) : spring(said, 0.15, 0.35);
+    const size = 1.25;
+    if (this.remark.who === "board") return aside(...LEFT, () => s.say(1.9, 0.9, this.remark!.text, shown, 1.8, size));
+    const seat = { you: 0, team: 1, new: Math.min(this.joined.first, SEATS.length - 1) }[this.remark.who];
+    const [x, y] = SEATS[seat]!;
+    s.say(x + 1, y - 0.15, this.remark.text, shown, 1.85, size);
+  }
+
+  private mainRoom(s: Iso, t: number, cheering: boolean) {
+    const v = this.view;
+    if (v.moved) room(s, W, D, WALL, 1, "#f1ecdd", "#d8c29a");
+    else room(s, W, D, WALL, 1, "#c9c8b8", "#b3afa0");
+
+    // Back wall: the whiteboard, then whatever there is to be proud of.
+    s.on("left", 0.4, 0, 2.2, (c) => {
+      rect(c, 0, 0, 60, 32, PAPER);
+      if (v.hasModel) { c.save(); c.scale(0.75, 0.75); network(c, () => 1); c.restore(); }
+    });
+    if (v.leading) s.on("left", 3.05, 0, 2.2, (c) => {
+      rect(c, 0, 0, 25, 24, "#f0d35c");
+      c.fillStyle = INK; c.font = "800 9px Archivo, sans-serif"; c.textAlign = "center";
+      c.fillText("No.", 12.5, 10); c.fillText("1", 12.5, 20);
+    });
+    if (v.revenue) s.on("left", 4.35, 0, 2.2, (c) => {
+      rect(c, 0, 0, 66, 34, "#0c1a15");
+      c.fillStyle = LIME;
+      v.revenue!.forEach((r, i) => c.fillRect(4 + i * 3.7, 30 - r * 25, 2.7, r * 25));
+    });
+    if (v.moved) {
+      for (const y of [5.5, 3]) s.on("right", 0, y, 2.1, (c) => {
+        rect(c, 0, 0, 42, 28, "#a9d3e6");
+        c.beginPath(); c.moveTo(21, 0); c.lineTo(21, 28); c.stroke();
+      });
+    } else {
+      s.box(0.2, 0.1, 0, 0.6, 0.6, 0.5, CARD);
+      bicycle(s, 5.3);
+    }
+
+    const crew = Math.min(v.staff + 1, SEATS.length);
+    const taken = Math.min(crew + v.joining, SEATS.length);
+    SEATS.slice(0, taken).map((seat, i) => ({ seat, i })).sort((a, b) => a.seat[1] - b.seat[1] || a.seat[0] - b.seat[0]).forEach(({ seat: [x, y], i }) => {
+      if (i >= crew) {
+        // Someone starts next quarter, and their desk is waiting.
+        desk(s, x, y, null, {}, 0);
+        s.box(x + 0.7, y + 0.3, 0.85, 0.6, 0.45, 0.4, CARD);
+        return;
+      }
+      const look = CREW[i]!;
+      const pose: Pose = {
+        gaze: (noise(Math.floor(t / 2.4 + i * 0.37) + i * 17) - 0.5) * 1.8,
+        hop: Math.abs(Math.sin(t * 5 + i * 2)) * 0.025,
+      };
+      const walk = i >= this.joined.first && !still() ? ease(t, this.joined.at, 1.6) : 1;
+      if (walk < 1) {
+        s.fade(walk * 6, () => s.person(W - 0.2 + (x + 1 - W + 0.2) * walk, y - 0.15, look, { walk: t * 9, carry: "box", gaze: -0.8 }));
+        return desk(s, x, y, null);
+      }
+      if (cheering) s.person(x + 1, y - 0.15, look, { wave: t + i * 0.7, hop: Math.abs(Math.sin(t * 6 + i)) * 0.4 });
+      desk(s, x, y, cheering ? null : look, pose);
+    });
+    if (v.moved) plant(s, 6.8, 0.5);
+  }
+}
+
+/** An empty lot, waiting for the company to need it. */
+function vacant(s: Iso) {
+  const { ctx } = s;
+  ctx.save();
+  ctx.globalAlpha *= 0.6;
+  ctx.setLineDash([5, 5]);
+  s.poly([[0, 0, 0], [3.8, 0, 0], [3.8, 3.6, 0], [0, 3.6, 0]], "#b9d2d6", "#6f9099");
+  ctx.restore();
+  s.box(1.8, 1.8, 0, 0.08, 0.08, 1.1, "#8c6a43");
+  s.on("left", 1.05, 1.9, 1.5, (c) => {
+    rect(c, 0, 0, 40, 15, PAPER);
+    c.fillStyle = INK; c.font = "700 10px Archivo, sans-serif"; c.textAlign = "center";
+    c.fillText("TO LET", 20, 11);
+  });
+}
+
+function boardroom(s: Iso, confidence: number) {
+  room(s, 3.8, 3.6, 2.2, 1, "#efe3d6", "#a9626a");
+  s.on("left", 0.6, 0, 1.9, (c) => {
+    rect(c, 0, 0, 68, 24, "#a9d3e6");
+    for (let i = 0; i < 7; i++) { const h = 5 + noise(i + 3) * 14; rect(c, i * 10, 24 - h, 8, h, "#7fa3ad", false); }
+  });
+  // Whoever has lost patience turns their back.
+  BOARD.forEach((who, i) => s.person(0.8 + i * 1.1, 0.9, who, i < confidence ? { gaze: 0.3 } : { back: true }));
+  table(s, 0.4, 1.5, 3, 1.1, 0.75, PINE);
+  if (confidence < 3) s.on("top", 1.2, 1.8, 0.86, (c) => {
+    rect(c, 0, 0, 24, 14, PAPER);
+    c.strokeStyle = "#b3261e";
+    c.beginPath(); c.moveTo(3, 4); c.lineTo(10, 6); c.lineTo(21, 12); c.stroke();
+  });
+}
+
+function serverRoom(s: Iso, t: number, racks: number) {
+  room(s, 3.8, 3.6, 2.2, 1, "#8fa7ae", "#6e858d");
+  drawRacks(s, t, racks, 0.25, LIME, () => 1);
+}
+
+function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit: (row: number) => number) {
+  for (let r = 0; r < racks; r++) {
+    const at = x + r * 1.15;
+    s.box(at, 0.3, 0, 1, 1.1, 1.95, "#2b3a35");
+    s.on("left", at, 1.4, 1.95, (c) => rackFront(c, UNIT, 1.95 * UNIT, 6, t + r, (row) => lit(row + r * 6), undefined, led));
+  }
+}
+
+export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind";
+
+/** The machines doing the work, beside the training curve. */
+export function machineRoom(budget: number, mood: () => RunMood): Scene {
+  const racks = racksFor(budget), width = racks * 1.15 + 1.6;
+  return {
+    length: 0, night: true, sky: "transparent", centre: [width / 2, 1.6, 0.8], size: [250, 150], alt: "",
+    draw(s, t) {
+      const now = mood();
+      const alarm = now === "alarm";
+      s.box(-0.2, -0.1, -0.25, width + 0.2, 3.3, 0.25, alarm ? "#5a3030" : "#31473e");
+      const lit = (row: number) =>
+        now === "lost" ? 0 : alarm ? (noise(row * 7 + Math.floor(t * 12)) > 0.45 ? 1 : 0) : now === "waiting" ? 0.6 : 1;
+      drawRacks(s, t, racks, 0.2, alarm ? "#ff7a66" : now === "won" ? WARM : LIME, lit);
+      if (now !== "lost") s.glow(0.2 + racks * 0.55, 1.4, 1, 90, alarm ? "#ff5a45" : LIME, alarm ? 0.35 + 0.25 * Math.sin(t * 11) : now === "running" ? 0.35 : 0.2);
+      const you: Pose = now === "won" ? { wave: t, hop: Math.abs(Math.sin(t * 6)) * 0.4 } : now === "lost" ? { gaze: 0 } : { back: true, hop: alarm ? Math.abs(Math.sin(t * 14)) * 0.06 : 0 };
+      s.person(width - 0.7, 2.2, YOU, you);
+    },
+  };
+}

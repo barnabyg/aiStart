@@ -12,6 +12,8 @@ export interface Scene {
   /** Seconds until the last thing happens. Small movements carry on after that. */
   length: number;
   night: boolean;
+  /** The backdrop, if not the usual one for day or night. */
+  sky?: string;
   /** The point to centre on, and how much to fit in around it, in pixels at UNIT to the metre. */
   centre: [x: number, y: number, z: number];
   size: [width: number, height: number];
@@ -20,22 +22,23 @@ export interface Scene {
   draw(s: Iso, t: number): void;
 }
 
-const YOU: Look = { shirt: "#e0701f", hair: "#2b1d14", skin: "#c98d62" };
-const TEAM: [Look, Look, Look] = [
+export const YOU: Look = { shirt: "#e0701f", hair: "#2b1d14", skin: "#c98d62" };
+export const TEAM: [Look, Look, Look] = [
   { shirt: "#2f74c9", hair: "#1b1a1a", skin: "#8a5a3c" },
   { shirt: "#e3c34a", hair: "#8c4a1f", skin: "#f0c9a4" },
   { shirt: "#8d6bb0", hair: "#d9d2c4", skin: "#d9a27a" },
 ];
-const NEWCOMER: Look = { shirt: "#c8475a", hair: "#3a2a4a", skin: "#a86f4a" };
-const BOARD: Look[] = ["#dcdcd6", "#5a3a22", "#8d8d8d"].map((hair, i) => ({
+export const NEWCOMER: Look = { shirt: "#c8475a", hair: "#3a2a4a", skin: "#a86f4a" };
+export const BOARD: Look[] = ["#dcdcd6", "#5a3a22", "#8d8d8d"].map((hair, i) => ({
   shirt: ["#2b3a44", "#43384a", "#33473e"][i]!, hair, skin: ["#eec3a0", "#7d5236", "#d6a07c"][i]!, tie: true,
 }));
 
-const WOOD = "#c9a36b", CREAM = "#e9efdc", PINE = "#2f5d4b", STEEL = "#5b6c66", CARD = "#c79c63", WARM = "#ffe2a0";
+export const WOOD = "#c9a36b", CARD = "#c79c63", PINE = "#2f5d4b", WARM = "#ffe2a0";
+const CREAM = "#e9efdc", STEEL = "#5b6c66";
 
 // --- Shared furniture -------------------------------------------------------------------
 
-function room(s: Iso, w: number, d: number, h: number, rise = 1, wall = CREAM, floor = "#cbd8b8") {
+export function room(s: Iso, w: number, d: number, h: number, rise = 1, wall = CREAM, floor = "#cbd8b8") {
   s.box(-0.2, -0.2, -0.3, w + 0.2, d + 0.2, 0.3, floor);
   const line = shade(floor, -0.1);
   for (let x = 1; x < w; x++) s.poly([[x, 0, 0], [x, d, 0]], null, line, false);
@@ -44,13 +47,13 @@ function room(s: Iso, w: number, d: number, h: number, rise = 1, wall = CREAM, f
   s.box(-0.2, -0.2, 0, w + 0.2, 0.2, h * rise, wall);
 }
 
-const rect = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, outline = true) => {
+export const rect = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, outline = true) => {
   c.fillStyle = fill;
   c.fillRect(x, y, w, h);
   if (outline) c.strokeRect(x, y, w, h);
 };
 
-function table(s: Iso, x: number, y: number, w: number, d: number, h: number, colour = WOOD) {
+export function table(s: Iso, x: number, y: number, w: number, d: number, h: number, colour = WOOD) {
   for (const [lx, ly] of [[x, y], [x + w - 0.12, y], [x, y + d - 0.12], [x + w - 0.12, y + d - 0.12]] as const) {
     s.box(lx, ly, 0, 0.12, 0.12, h, shade(colour, -0.3));
   }
@@ -58,7 +61,7 @@ function table(s: Iso, x: number, y: number, w: number, d: number, h: number, co
 }
 
 /** A desk with its worker behind it, facing us. */
-function desk(s: Iso, x: number, y: number, who: Look | null, pose: Pose = {}, screen = 1, lift = 0) {
+export function desk(s: Iso, x: number, y: number, who: Look | null, pose: Pose = {}, screen = 1, lift = 0) {
   if (who) s.person(x + 1, y - 0.15, who, { sit: true, ...pose });
   s.ctx.save();
   s.ctx.translate(0, -lift * UNIT);
@@ -70,7 +73,7 @@ function desk(s: Iso, x: number, y: number, who: Look | null, pose: Pose = {}, s
   s.ctx.restore();
 }
 
-function plant(s: Iso, x: number, y: number, size = 1) {
+export function plant(s: Iso, x: number, y: number, size = 1) {
   s.box(x - 0.2 * size, y - 0.2 * size, 0, 0.4 * size, 0.4 * size, 0.4 * size, "#b8643c");
   const { ctx } = s;
   ctx.save();
@@ -88,7 +91,7 @@ function plant(s: Iso, x: number, y: number, size = 1) {
 }
 
 /** The front of a rack, drawn on whichever face it points. `lit` is 0–1 for each tray, bottom first. */
-function rackFront(c: CanvasRenderingContext2D, w: number, h: number, trays: number, t: number, lit: (row: number) => number, present = (_row: number) => true) {
+export function rackFront(c: CanvasRenderingContext2D, w: number, h: number, trays: number, t: number, lit: (row: number) => number, present = (_row: number) => true, led = LIME) {
   rect(c, 2, 2, w - 4, h - 4, "#0c1613");
   const each = (h - 8) / trays;
   for (let r = 0; r < trays; r++) {
@@ -114,10 +117,45 @@ function rackFront(c: CanvasRenderingContext2D, w: number, h: number, trays: num
     }
     for (let i = 0; i < 4; i++) {
       const blink = on * (noise(r * 9 + i + Math.floor(t * 7 + noise(r + i) * 5) * 3) > 0.3 ? 1 : 0.25);
-      c.fillStyle = blink > 0.5 ? LIME : blink > 0.1 ? "#6d8a55" : "#26352f";
+      c.fillStyle = blink > 0.5 ? led : blink > 0.1 ? shade(led, -0.45) : "#26352f";
       c.fillRect(4 + (w - 8) * (0.7 + i * 0.07), y + each / 2 - 1.2, 2.4, 2.4);
     }
   }
+}
+
+/** A little neural network, sketched on an 80 by 42 whiteboard. `shown` is 0–1 for each layer. */
+export function network(c: CanvasRenderingContext2D, shown: (layer: number) => number) {
+  const layers = [[10, 3], [30, 4], [50, 4], [70, 2]] as const;
+  const node = (l: number, n: number) => [layers[l]![0], 21 + (n - (layers[l]![1] - 1) / 2) * 9.5] as const;
+  layers.forEach(([, count], l) => {
+    c.save();
+    c.globalAlpha *= shown(l);
+    c.strokeStyle = c.fillStyle = "#1f6fd6";
+    c.lineWidth *= 0.7;
+    c.beginPath();
+    for (let n = 0; n < count; n++) for (let m = 0; l && m < layers[l - 1]![1]; m++) {
+      c.moveTo(...node(l - 1, m));
+      c.lineTo(...node(l, n));
+    }
+    c.stroke();
+    for (let n = 0; n < count; n++) { c.beginPath(); c.arc(...node(l, n), 2.6, 0, 7); c.fill(); }
+    c.restore();
+  });
+}
+
+/** A bicycle leaning on the left-hand wall. */
+export function bicycle(s: Iso, y: number, lift = 0) {
+  s.on("right", 0.25, y, 0.95 + lift, (c) => {
+    c.save();
+    c.lineWidth *= 1.5;
+    for (const x of [10, 44]) { c.beginPath(); c.arc(x, 14, 10, 0, 7); c.stroke(); }
+    c.strokeStyle = "#b3261e";
+    c.beginPath();
+    c.moveTo(10, 14); c.lineTo(20, 0); c.lineTo(38, 0); c.lineTo(26, 14); c.lineTo(10, 14);
+    c.moveTo(26, 14); c.lineTo(19, -4); c.moveTo(44, 14); c.lineTo(37, -5); c.lineTo(32, -6); c.moveTo(15, -4); c.lineTo(23, -4);
+    c.stroke();
+    c.restore();
+  });
 }
 
 /** Windows on the two faces we can see. `lit` picks each window's colour. */
@@ -166,24 +204,7 @@ const garage: Scene = {
     s.drop(t, 0.8, (z) => {
       s.on("left", 3, 0, 2.75 + z, (c) => {
         rect(c, 0, 0, 80, 42, PAPER);
-        // A little neural network, sketched one layer at a time.
-        const layers = [[10, 3], [30, 4], [50, 4], [70, 2]] as const;
-        const node = (l: number, n: number) => [layers[l]![0], 21 + (n - (layers[l]![1] - 1) / 2) * 9.5] as const;
-        layers.forEach(([, count], l) => {
-          const shown = ease(t, 3.4 + l * 0.35, 0.3);
-          c.save();
-          c.globalAlpha *= shown;
-          c.strokeStyle = c.fillStyle = "#1f6fd6";
-          c.lineWidth *= 0.7;
-          c.beginPath();
-          for (let n = 0; n < count; n++) for (let m = 0; l && m < layers[l - 1]![1]; m++) {
-            c.moveTo(...node(l - 1, m));
-            c.lineTo(...node(l, n));
-          }
-          c.stroke();
-          for (let n = 0; n < count; n++) { c.beginPath(); c.arc(...node(l, n), 2.6, 0, 7); c.fill(); }
-          c.restore();
-        });
+        network(c, (l) => ease(t, 3.4 + l * 0.35, 0.3));
       });
       s.on("right", 0, 5.4, 2.7 + z, (c) => {
         rect(c, 0, 0, 40, 26, "#22384a");
@@ -192,18 +213,7 @@ const garage: Scene = {
         c.beginPath(); c.moveTo(20, 0); c.lineTo(20, 26); c.moveTo(0, 13); c.lineTo(40, 13); c.stroke();
       });
     });
-    s.drop(t, 1, (z) => s.on("right", 0.25, 3.3, 0.95 + z, (c) => {
-      // A bicycle, leaning on the wall.
-      c.save();
-      c.lineWidth *= 1.5;
-      for (const x of [10, 44]) { c.beginPath(); c.arc(x, 14, 10, 0, 7); c.stroke(); }
-      c.strokeStyle = "#b3261e";
-      c.beginPath();
-      c.moveTo(10, 14); c.lineTo(20, 0); c.lineTo(38, 0); c.lineTo(26, 14); c.lineTo(10, 14);
-      c.moveTo(26, 14); c.lineTo(19, -4); c.moveTo(44, 14); c.lineTo(37, -5); c.lineTo(32, -6); c.moveTo(15, -4); c.lineTo(23, -4);
-      c.stroke();
-      c.restore();
-    }));
+    s.drop(t, 1, (z) => bicycle(s, 3.3, z));
     s.drop(t, 1.9, () => s.person(7.1, 0.9, YOU, { gaze: -0.8, ...(t > 4.9 ? { wave: Math.min(t, 6.4) } : {}) }));
     s.drop(t, 2.05, () => s.person(3.4, 2.4, TEAM[0], { sit: true, gaze: t > 3.6 ? 0.8 : 0 }));
     s.drop(t, 2.2, () => s.person(5.4, 2.4, TEAM[1], { sit: true, gaze: t > 3.6 ? 0.8 : 0 }));
@@ -585,7 +595,7 @@ const bankrupt: Scene = {
     const alone = ease(t, 4, 1.1);
     const you = () => s.person(2 + 2.6 * alone, 1.35 + 2.2 * alone, YOU, alone > 0 ? { carry: "plant", ...(alone < 1 ? { walk: t * 9 } : {}) } : { sit: true, gaze: 0.6 });
     if (alone === 0) you();
-      DESKS.slice(0, 4).forEach(([x, y], i) => {
+    DESKS.slice(0, 4).forEach(([x, y], i) => {
       const leave = i ? ease(t, [0, 1.7, 1.1, 2.2][i]!, 1.9) : 0;
       const wx = x + 1 + (10.8 - x) * leave;
       if (i) s.fade((10.6 - wx) * 2, () => s.person(wx, y - 0.15, TEAM[i - 1]!, leave > 0 ? { walk: t * 9 + i, carry: "box", gaze: 0.8 } : { sit: true, gaze: 0.6 }));

@@ -47,23 +47,29 @@ export class Cinema {
   };
 
   private paint() {
-    const { canvas, scene } = this;
-    const sharp = Math.min(2, devicePixelRatio || 1);
-    const [w, h] = [Math.round(canvas.clientWidth * sharp), Math.round(canvas.clientHeight * sharp)];
-    if (!w || !h) return;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    drawScene(canvas, scene, this.time, h - this.caption.offsetHeight * sharp, sharp);
+    const sharp = fit(this.canvas);
+    if (sharp) drawScene(this.canvas, this.scene, this.time, this.canvas.height - this.caption.offsetHeight * sharp, sharp);
   }
+}
+
+/** Matches a canvas's pixels to its size on screen. Returns pixels per CSS pixel, or 0 if it isn't showing. */
+export function fit(canvas: HTMLCanvasElement): number {
+  const sharp = Math.min(2, devicePixelRatio || 1);
+  const [w, h] = [Math.round(canvas.clientWidth * sharp), Math.round(canvas.clientHeight * sharp)];
+  if (!w || !h) return 0;
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  return sharp;
 }
 
 /** Draws one moment of a scene, centred in the top `height` pixels of the canvas. */
 export function drawScene(canvas: HTMLCanvasElement, scene: Scene, time: number, height = canvas.height, sharp = 1) {
   const ctx = canvas.getContext("2d")!;
   ctx.resetTransform();
-  ctx.fillStyle = scene.night ? "#10211b" : "#dbe5cd";
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = scene.sky ?? (scene.night ? "#10211b" : "#dbe5cd");
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const zoom = Math.min(canvas.width / scene.size[0], height / scene.size[1]);
   const s = new Iso(ctx, zoom / sharp);
