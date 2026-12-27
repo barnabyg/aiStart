@@ -98,7 +98,7 @@ Run the playtest in the design's "How we'll judge it". **Go on to B only if most
 
 ## Scripted checks for A
 
-Measured with `npm run balance` at 5,000 games each. It needs new columns for focus used after launch and quarters with no action.
+Measured with `npm run balance` at 5,000 games each.
 
 | Check | Today | Target |
 |---|---|---|

@@ -115,22 +115,25 @@ Every ± is a typical error: about two readings in three land inside it.
 
 `npm run balance` plays scripted strategies against the real rules, 5,000 games each. The two "…" rows are variations on experimenting at two sizes.
 
-| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler |
-|---|---|---|---|---|---|
-| Only consults | 0% | 0% | 3,760 | 3,760 | n/a |
-| Trusts cheap experiments | 0% | 55% | 0 | 4,660 | 0% |
-| All in, no reserve | 25% | 15% | 4,523 | 12,511 | 33% |
-| Always picks Attention | 0% | 27% | 4,976 | 14,838 | 34% |
-| Experiments at two sizes | 0% | 18% | 6,036 | 15,065 | 63% |
-|   … and pushes through spikes | 0% | 24% | 6,107 | 15,476 | 63% |
-|   … and kills poor runs | 0% | 18% | 6,571 | 15,373 | 63% |
-| Knows the answer | 0% | 6% | 11,668 | 18,111 | 100% |
+| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Quarters after launch with no action |
+|---|---|---|---|---|---|---|---|
+| Only consults | 0% | 0% | 3,760 | 3,760 | n/a | n/a | n/a |
+| Trusts cheap experiments | 0% | 55% | 0 | 4,660 | 0% | 1.3 | 7% |
+| All in, no reserve | 25% | 15% | 4,523 | 12,511 | 33% | 0.2 | 88% |
+| Always picks Attention | 0% | 27% | 4,976 | 14,838 | 34% | 0.7 | 53% |
+| Experiments at two sizes | 0% | 18% | 6,036 | 15,065 | 63% | 1.1 | 21% |
+|   … and pushes through spikes | 0% | 24% | 6,107 | 15,476 | 63% | 1.0 | 24% |
+|   … and kills poor runs | 0% | 18% | 6,571 | 15,373 | 63% | 1.0 | 26% |
+| Knows the answer | 0% | 6% | 11,668 | 18,111 | 100% | 0.5 | 65% |
+
+The last two columns count only quarters that begin with a product on sale. "n/a" means the player never launches.
 
 What it shows:
 
 - Careful experimenting beats guessing and hindsight, but doesn't guarantee success.
 - Playing safe survives and achieves little.
 - Killing poor runs early is worth doing.
+- There is too little to do after launch. Careful experimenting uses about 1.1 of 3 focus a quarter, and knowing the answer uses about half that. Part 2 is meant to fix this.
 - Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
 - An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
 

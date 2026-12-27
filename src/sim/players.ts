@@ -117,6 +117,8 @@ export const PLAYERS: Player[] = [
   { name: "Knows the answer", quarter: lab([], (t) => FAMILIES.find((f) => t.g.secret.profiles[f] === "scaler")!) },
 ];
 
+const onSale = (g: Game) => g.product !== null;
+
 export interface Summary {
   name: string;
   bankrupt: number;
@@ -124,6 +126,10 @@ export interface Summary {
   median: number;
   top10: number;
   foundScaler: number | null;
+  /** Average focus used in quarters that begin with a product on sale. Null if there were none. */
+  focusAfterLaunch: number | null;
+  /** The share of those quarters in which the player did nothing. */
+  idleAfterLaunch: number | null;
 }
 
 export function summarise(player: Player, games: number): Summary {
@@ -131,10 +137,18 @@ export function summarise(player: Player, games: number): Summary {
   const count = { bankrupt: 0, ousted: 0, finished: 0 };
   let chose = 0;
   let right = 0;
+  const launched = { quarters: 0, focus: 0, idle: 0 };
   for (let seed = 0; seed < games; seed++) {
     const t = new Table(seed, player.onRun ?? rollBack);
     while (!t.g.outcome) {
+      const start = t.g;
       player.quarter(t);
+      if (onSale(start)) {
+        launched.quarters++;
+        launched.focus += start.focus - t.g.focus;
+        // Every action makes a new state, even one that costs no focus.
+        if (t.g === start) launched.idle++;
+      }
       t.try({ type: "endQuarter" });
     }
     count[t.g.outcome]++;
@@ -152,5 +166,7 @@ export function summarise(player: Player, games: number): Summary {
     median: scores[Math.floor(games / 2)]!,
     top10: scores[Math.floor(games * 0.9)]!,
     foundScaler: chose ? right / chose : null,
+    focusAfterLaunch: launched.quarters ? launched.focus / launched.quarters : null,
+    idleAfterLaunch: launched.quarters ? launched.idle / launched.quarters : null,
   };
 }
