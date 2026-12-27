@@ -59,7 +59,7 @@ test("the office and what people say are the same whatever the hidden truth is",
 });
 
 test("the board's target is drawn even when revenue is nowhere near it", () => {
-  const g: Game = { ...newGame(1), board: { target: 900, due: 5, confidence: 3 }, history: [{ quarter: 1, revenue: 100, cash: 0 }] };
+  const g: Game = { ...newGame(1), board: { target: 900, due: 5, confidence: 3 }, history: [{ quarter: 1, revenue: 100, sales: { api: 100 }, cash: 0 }] };
   const y = Number(/class="frontier"[^>]* y1="([\d.]+)"/.exec(revenueChart(g))![1]);
   assert.ok(y >= 0 && y < 70, `target line at ${y}`);
 });

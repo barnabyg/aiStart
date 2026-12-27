@@ -19,8 +19,16 @@ test("skill beats hindsight, which beats trusting cheap experiments; safety achi
   assert.ok(safe.bankrupt === 0 && safe.median < careful.median, "playing safe should survive and achieve little");
 });
 
+test("selling in both markets and picking one are both worth doing", () => {
+  const median = (name: string) => summarise(PLAYERS.find((p) => p.name.endsWith(name))!, 1500).median;
+  const one = median("Experiments at two sizes");
+  const both = median("sells in both markets");
+  assert.ok(Math.max(one, both) <= 1.25 * Math.min(one, both), `medians within 25%: ${one} and ${both}`);
+});
+
 test("how busy a player is counts only the quarters that begin with a product on sale", () => {
-  // Launches in Q1, then does two gigs in each even quarter and nothing in the odd ones.
+  // Launches in Q1, then does two gigs in each even quarter and nothing in the odd ones,
+  // apart from a retirement in Q15, which costs no focus and so doesn't count.
   const everyOtherQuarter: Player = {
     name: "Every other quarter",
     quarter: (t) => {
@@ -30,14 +38,15 @@ test("how busy a player is counts only the quarters that begin with a product on
       } else if (t.g.quarter % 2 === 0) {
         t.try({ type: "consult" });
         t.try({ type: "consult" });
-      }
+      } else if (t.g.quarter === 15) assert.ok(t.try({ type: "retire", product: "api" }));
     },
   };
   const s = summarise(everyOtherQuarter, 1);
   assert.equal(s.bankrupt, 0, "the game should run its full 16 quarters");
-  // Q2 to Q16: 8 busy quarters of 2 focus and 7 idle ones. Q1's 3 focus came before the launch.
-  assert.equal(s.focusAfterLaunch, 16 / 15);
-  assert.equal(s.idleAfterLaunch, 7 / 15);
+  // Q2 to Q15: 7 busy quarters of 2 focus and 7 idle ones. Q1's 3 focus came before the launch,
+  // and by Q16 nothing is on sale.
+  assert.equal(s.focusAfterLaunch, 14 / 14);
+  assert.equal(s.idleAfterLaunch, 7 / 14);
 });
 
 test("how busy a player is after launch is unknown if they never launch", () => {

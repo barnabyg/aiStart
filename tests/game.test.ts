@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, PRODUCTS } from "../src/sim/config.ts";
 import {
-  apply, bestModel, blocked, burn, consultIncome, finalScore, FOCUS_COST, frontierAt, maxRaise, newGame, pastItsUse, quarterRevenue, runway,
+  apply, bestModel, blocked, burn, consultIncome, finalScore, FOCUS_COST, frontierAt, maxRaise, modelFor, newGame, pastItsUse, quality,
+  quarterRevenue, rivalQuality, runway,
   trueCapability, valuation,
 } from "../src/sim/game.ts";
 import type { ProductId } from "../src/sim/config.ts";
@@ -51,7 +52,7 @@ test("apply never changes the state it is given, whatever the action", () => {
       [{ type: "raise", amount: 1000 }, { type: "consult" }],
       [train, { type: "scout" }],
       [{ type: "launch", product: "chat" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", budget: 30 }],
-      [train],
+      [{ type: "launch", product: "api" }, { type: "retire", product: "chat" }, train],
       [], [], [],
     ];
     for (const actions of quarters) {
@@ -116,18 +117,29 @@ test("hires cost focus now, and arrive and draw pay next quarter", () => {
   assert.deepEqual([g.researchers, burn(g), g.cash], [3, 195, 850]);
 });
 
-test("engineers can't be hired past the revenue cap, counting any still to join; researchers can", () => {
+test("engineers are limited to one per product, one for the next launch and two to spare, counting any still to join", () => {
   const engineer: Action = { type: "hire", role: "engineer" };
-  const researcher: Action = { type: "hire", role: "researcher" };
-  const one = play(newGame(1), engineer);
-  assert.equal(blocked(one, engineer), null);
-  const joining = apply(one, engineer);
-  const joined = apply(joining, end);
-  for (const g of [joining, joined]) {
+  const limit = (g: Game) => {
+    g = { ...g, focus: 99 };
+    while (!blocked(g, engineer)) g = apply(g, engineer);
     assert.equal(blocked(g, engineer), "More engineers won't add revenue.");
-    assert.equal(blocked(g, researcher), null);
-  }
-  assert.equal(joined.engineers, 3);
+    assert.equal(blocked(apply(g, end), engineer), "More engineers won't add revenue.", "once they've started, too");
+    assert.equal(blocked(g, { type: "hire", role: "researcher" }), null);
+    return g.engineers + g.arriving.engineer;
+  };
+  const none = { ...withModel(20), engineers: 2 };
+  const one = apply(none, { type: "launch", product: "api" });
+  const two = apply(one, { type: "launch", product: "chat" });
+  assert.deepEqual([none, one, two].map(limit), [3, 4, 5]);
+});
+
+test("each engineer beyond one per product adds 25% to the revenue of every product, up to 50%", () => {
+  const selling = (engineers: number, ...products: ProductId[]): Game =>
+    ({ ...withModel(frontierAt(1)), engineers, products: products.map((id) => ({ id, since: 1 })) });
+  // Level with the best rival, a product earns a quarter of its $350k market.
+  const each = 87.5;
+  assert.deepEqual([1, 2, 3, 4].map((n) => quarterRevenue(selling(n, "api"))), [each, each * 1.25, each * 1.5, each * 1.5]);
+  assert.deepEqual([2, 3, 4, 5].map((n) => quarterRevenue(selling(n, "api", "chat"))), [each * 2, each * 2.5, each * 3, each * 3]);
 });
 
 test("nothing can be bought without the cash, or below its minimum", () => {
@@ -206,14 +218,59 @@ test("a better-scoring model goes straight into the product on sale", () => {
   assert.ok(quarterRevenue(g) > earned * 2);
 });
 
-test("the API sells to Enterprise and Chat to Consumer, and a launch replaces what was on sale", () => {
+test("the API sells to Enterprise and Chat to Consumer, and a launch adds to what is on sale", () => {
   assert.deepEqual([PRODUCTS.api.market, PRODUCTS.chat.market], ["Enterprise", "Consumer"]);
-  const api = apply(withModel(frontierAt(1)), { type: "launch", product: "api" });
+  const api = apply({ ...withModel(frontierAt(1)), engineers: 2 }, { type: "launch", product: "api" });
   assert.deepEqual([api.cash, api.focus], [940, 2]);
   assert.equal(blocked(api, { type: "launch", product: "api" }), "API is already on sale.");
-  const chat = apply(api, { type: "launch", product: "chat" });
-  assert.deepEqual(chat.products.map((p) => p.id), ["chat"]);
-  assert.equal(blocked(chat, { type: "launch", product: "api" }), null);
+  const both = apply(api, { type: "launch", product: "chat" });
+  assert.deepEqual([both.cash, both.focus], [880, 1]);
+  assert.deepEqual(both.products.map((p) => p.id), ["api", "chat"]);
+});
+
+test("a launch needs an engineer who has started and isn't on another product", () => {
+  const launch: Action = { type: "launch", product: "chat" };
+  const g = apply(withModel(20), { type: "launch", product: "api" });
+  assert.equal(blocked(g, launch), "Every product needs an engineer, and yours are all busy. Hire one or retire a product.");
+  const hired = apply(g, { type: "hire", role: "engineer" });
+  assert.equal(blocked(hired, launch), "Every product needs an engineer, and yours are all busy. Your new one starts next quarter.");
+  assert.equal(blocked(apply(hired, end), launch), null);
+});
+
+test("retiring a product is free, stops its revenue and releases its engineer", () => {
+  const g = play({ ...withModel(frontierAt(1)), engineers: 2 }, { type: "launch", product: "api" }, { type: "launch", product: "chat" });
+  const spent = { ...g, focus: 0, cash: 0 };
+  const after = apply(spent, { type: "retire", product: "api" });
+  assert.deepEqual([after.focus, after.cash], [0, 0]);
+  assert.deepEqual(after.products.map((p) => p.id), ["chat"]);
+  // One product level with its rival, and the freed engineer's 25%.
+  assert.equal(quarterRevenue(after), 87.5 * 1.25);
+  assert.equal(blocked(after, { type: "retire", product: "api" }), "API isn't on sale.");
+  assert.equal(blocked({ ...after, focus: 1, cash: 60 }, { type: "launch", product: "api" }), null, "it can come back");
+  assert.equal(quarterRevenue(apply(after, { type: "retire", product: "chat" })), 0);
+});
+
+test("the revenue behind the valuation and the board's target is the total, with a record of what each product sold", () => {
+  const start = { ...withModel(frontierAt(1)), engineers: 2, board: { target: 170, due: 1, confidence: 2 } };
+  const g = play(start, { type: "launch", product: "api" }, { type: "launch", product: "chat" }, end);
+  assert.equal(g.revenue, 175);
+  assert.deepEqual(g.history.at(-1)!.sales, { api: 87.5, chat: 87.5 });
+  assert.equal(g.board!.confidence, 3, "either product alone would have missed the target");
+  near(valuation(g), 3000 + 12 * 175 + 250 * (8 - C.frontierGrowth));
+});
+
+test("each product runs on the model with the best visible quality for it, whatever the models can really do", () => {
+  const g = withModel(20);
+  g.models.push({ ...g.models[0]!, score: 30 }, { ...g.models[0]!, score: 25 });
+  g.secret.capabilities.push(16, 60);
+  for (const product of ["api", "chat"] as const) {
+    assert.equal(modelFor(g, product), g.models[1]);
+    assert.equal(quality(g, product), 30);
+    assert.equal(rivalQuality(g, product), 16);
+    // Sales follow the truth: that model is only level with the best rival.
+    assert.equal(quarterRevenue(apply(g, { type: "launch", product })), 87.5);
+  }
+  assert.deepEqual([modelFor(newGame(1), "api"), quality(newGame(1), "api")], [null, null]);
 });
 
 test("matching the frontier earns a quarter of the market, and only the hot market takes off", () => {
@@ -226,11 +283,11 @@ test("matching the frontier earns a quarter of the market, and only the hot mark
   near(hot! / cold!, 4);
 });
 
-test("takeoff is announced once you sell in that market, and never if you don't", () => {
-  const start = withModel(60);
+test("takeoff is announced once any product has sold in that market, and never if none does", () => {
+  const start = { ...withModel(60), cash: 1e5, engineers: 2 };
   const { hotMarket, takeoff } = start.secret;
   const [hot, cold] = hotAndCold(start);
-  const sell = (product: ProductId, quarter: number): Game => apply({ ...start, cash: 1e5, quarter }, { type: "launch", product });
+  const sell = (product: ProductId, quarter: number): Game => apply({ ...start, quarter }, { type: "launch", product });
 
   const early = apply(sell(hot, takeoff - 1), end);
   assert.equal(early.tookOff, null);
@@ -242,11 +299,12 @@ test("takeoff is announced once you sell in that market, and never if you don't"
     assert.equal(g.tookOff, null);
   }
 
-  const late = play(sell(cold, takeoff), end, { type: "launch", product: hot });
-  assert.equal(late.tookOff, null, "launching alone shouldn't give it away");
-  const seen = apply(late, end);
+  const both = play(sell(cold, takeoff), end, { type: "launch", product: hot });
+  assert.equal(both.tookOff, null, "launching alone shouldn't give it away");
+  assert.equal(play(both, { type: "retire", product: hot }, end).tookOff, null, "it has to have sold something");
+  const seen = apply(both, end);
   assert.equal(seen.tookOff, hotMarket);
-  assert.equal(play(seen, { type: "launch", product: cold }, end).tookOff, hotMarket, "it isn't forgotten");
+  assert.equal(play(seen, { type: "retire", product: hot }, end).tookOff, hotMarket, "it isn't forgotten");
 });
 
 test("raising dilutes, can only happen once, and is capped at half the valuation", () => {

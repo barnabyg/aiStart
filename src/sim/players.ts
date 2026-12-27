@@ -67,7 +67,7 @@ const bySlope: Pick = (t) =>
   });
 
 /** Tests each family at the given sizes, then raises, trains, ships and keeps retraining. */
-function lab(sizes: number[], pick: Pick) {
+function lab(sizes: number[], pick: Pick, { bothMarkets = false } = {}) {
   return (t: Table) => {
     if (sizes.length && t.g.quarter <= FAMILIES.length) {
       for (const budget of sizes) t.try({ type: "test", family: FAMILIES[t.g.quarter - 1]!, budget });
@@ -90,7 +90,10 @@ function lab(sizes: number[], pick: Pick) {
       if (!t.g.scouting.length) t.try({ type: "scout" });
       t.try(launchIn(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS)));
     }
-    if (t.g.cash > burn(t.g) * 6 && t.g.engineers + t.g.arriving.engineer < 3) t.try({ type: "hire", role: "engineer" });
+    if (bothMarkets && t.g.products.length) for (const market of MARKETS) t.try(launchIn(market));
+    // Two to spare earn the full revenue boost.
+    const engineers = (bothMarkets ? MARKETS.length : 1) + 2;
+    if (t.g.cash > burn(t.g) * 6 && t.g.engineers + t.g.arriving.engineer < engineers) t.try({ type: "hire", role: "engineer" });
     if (t.g.cash < burn(t.g) * 5) t.try({ type: "consult" });
   };
 }
@@ -117,10 +120,11 @@ export const PLAYERS: Player[] = [
   { name: "Experiments at two sizes", quarter: lab(TWO_SIZES, bySlope) },
   { name: "  … and pushes through spikes", quarter: lab(TWO_SIZES, bySlope), onRun: pushOn },
   { name: "  … and kills poor runs", quarter: lab(TWO_SIZES, bySlope), onRun: killBad },
+  { name: "  … and sells in both markets", quarter: lab(TWO_SIZES, bySlope, { bothMarkets: true }) },
   { name: "Knows the answer", quarter: lab([], (t) => FAMILIES.find((f) => t.g.secret.profiles[f] === "scaler")!) },
 ];
 
-const onSale = (g: Game) => g.products.length > 0;
+const selling = (g: Game) => g.products.length > 0;
 
 export interface Summary {
   name: string;
@@ -131,7 +135,7 @@ export interface Summary {
   foundScaler: number | null;
   /** Average focus used in quarters that begin with a product on sale. Null if there were none. */
   focusAfterLaunch: number | null;
-  /** The share of those quarters in which the player did nothing. */
+  /** The share of those quarters in which the player used no focus. */
   idleAfterLaunch: number | null;
 }
 
@@ -146,11 +150,12 @@ export function summarise(player: Player, games: number): Summary {
     while (!t.g.outcome) {
       const start = t.g;
       player.quarter(t);
-      if (onSale(start)) {
+      if (selling(start)) {
         launched.quarters++;
-        launched.focus += start.focus - t.g.focus;
-        // Every action makes a new state, even one that costs no focus.
-        if (t.g === start) launched.idle++;
+        const spent = start.focus - t.g.focus;
+        launched.focus += spent;
+        // Free actions, such as retiring a product, don't count as doing something.
+        if (!spent) launched.idle++;
       }
       t.try({ type: "endQuarter" });
     }

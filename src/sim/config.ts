@@ -34,7 +34,7 @@ export const CONFIG = {
   overhead: 20,
   /** Extra budget effect from each researcher beyond the starting two. */
   researcherBoost: 0.1,
-  /** Extra revenue from each engineer beyond the first, up to `engineerBoostCap`. */
+  /** Extra revenue from each engineer beyond one per product, up to `engineerBoostCap`. */
   engineerBoost: 0.25,
   engineerBoostCap: 0.5,
 

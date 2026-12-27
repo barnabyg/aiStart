@@ -47,7 +47,7 @@ test("killing the first run saves the first words for the run that finishes", ()
 });
 
 test("launching and raising each get their own scene, once", () => {
-  const g = smooth({ focus: 20 });
+  const g = smooth({ focus: 20, engineers: 2 });
   const { earned } = play(g, [
     train, ...finish, { type: "launch", product: "chat" }, { type: "launch", product: "api" }, { type: "raise", amount: 500 },
   ]);
