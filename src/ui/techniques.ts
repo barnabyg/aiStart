@@ -28,7 +28,7 @@ export const dealLine = () => {
 };
 
 /** What the player now pays to serve customers, before anything a product adds of its own. */
-export const servingLine = (g: Game) => `Serving customers costs ${percent(baseServingCost(g))} of revenue${isFinished(g, "serving") ? `, down from ${percent(C.servingCost)}` : ""}.`;
+export const servingLine = (g: Game) => `Serving customers costs ${percent(baseServingCost(g))} of revenue.`;
 
 /** What a reading means, for a technique that does something other than add its points to products. */
 export const readingMeans = (t: TechniqueId, value: number) =>

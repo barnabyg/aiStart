@@ -2,7 +2,7 @@ import "./styles.css";
 import { CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
-  apply, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
+  apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
   FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, offeredTechniques, onSale, pastItsUse, projectLimit,
   projectOf, quality, rivalQuality, runway, spareEngineers, stakeAfterRaise, stepCost, valuation,
 } from "../sim/game.ts";
@@ -170,7 +170,7 @@ function nextStep(t: TechniqueId): string {
 
 function finishedNote(t: TechniqueId) {
   if (TECHNIQUES[t].inModels) return "Every new model you train will have it.";
-  return isFinished(game, t) ? servingLine(game) : "It then works for everything you sell, straight away.";
+  return isFinished(game, t) ? `Serving customers now costs ${percent(baseServingCost(game))} of revenue instead of ${percent(C.servingCost)}.` : "It then works for everything you sell, straight away.";
 }
 
 /** What one more engineer would do, once everyone already hired has started. */

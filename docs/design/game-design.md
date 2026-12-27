@@ -19,7 +19,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | Area | Built | Planned (Part 2) | Later |
 |---|---|---|---|
 | **Time** | 16 quarters, 2017–2020 | 32 quarters, 2017–2024 | |
-| **Research** | Experiments with architectures; two techniques | Three more techniques, and Update | Data, open source |
+| **Research** | Experiments with architectures; three techniques | Two more techniques, and Update | Data, open source |
 | **Products** | The API and Chat, side by side | Command line coding and GUI coding | Pricing |
 | **Modalities** | Text | Image, audio, video | Robotics |
 | **Rivals** | A steadily rising frontier | Rivals that adopt techniques | Named rivals that act on their own |
@@ -68,13 +68,13 @@ Takeoff belongs to a market, so it lifts every product sold there: two products 
 
 There are five techniques. Each game secretly makes one a breakthrough, one a dead end and three solid.
 
-| Strength | Capability points at full effect |
-|---|---|
-| **Breakthrough** | 10 |
-| **Solid** | 5 |
-| **Dead end** | 1 |
+| Strength | Capability points at full effect | Efficient serving cuts serving cost from 25% to |
+|---|---|---|
+| **Breakthrough** | 10 | 10% |
+| **Solid** | 5 | 15% |
+| **Dead end** | 1 | 23% |
 
-The player is told this rule but not which technique is which. Strengths are dealt to all five even though only two can be researched so far, and from their own random stream, so a seed keeps its architectures and takeoff.
+The player is told this rule but not which technique is which. Strengths are dealt to all five even though only three can be researched so far, and from their own random stream, so a seed keeps its architectures and takeoff.
 
 Level with the best rival, 5 points raises a product's revenue by about 39% and 10 points by about 68%.
 
@@ -108,18 +108,21 @@ A **product** is something you sell in a market. You can sell several at once.
 
 ## Research
 
-Research gives you a way to compete besides a bigger training run. A **technique** is know-how that makes your models better at some products.
+Research gives you a way to compete besides a bigger training run. A **technique** is know-how that makes your models better at some products, or cheaper to run.
 
-| Technique | API | Chat |
-|---|---|---|
-| **Learning from feedback** | Half | Full |
-| **Longer context** | Half | – |
+| Technique | API | Chat | Also |
+|---|---|---|---|
+| **Learning from feedback** | Half | Full | |
+| **Longer context** | Half | – | |
+| **Efficient serving** | – | – | Cuts serving cost for everything you sell |
 
 - A project takes three steps, with at most one step per project each quarter.
 - Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two.
 - The first step gives a reading of the technique's strength to about ±4 points, and the second to about ±2. The last gives none.
 - You can stop at any time by not continuing, and come back later. Progress is kept.
 - A finished technique goes into every model you train from then on. A run already under way doesn't gain it.
+- Efficient serving is the exception. It isn't part of a model: it applies to every product, present and future, from the quarter it's finished. It adds nothing to quality, for the player or for rivals.
+- Its readings are in points like any other, and the game says what serving cost each one stands for, reading between the figures for the three strengths. Once it's finished the player is told the true cost, because they pay it.
 - On screen, quality uses the latest reading. A technique without one counts as solid and is marked as unknown. A reading can fall outside the possible strengths, so for quality it's held between 1 and 10.
 
 ## The training run
@@ -142,7 +145,7 @@ Every ± is a typical error: about two readings in three land inside it.
 - The **frontier** is the best rival model. It starts at 16 and rises 2.3 each quarter, reaching about 50 by the end.
 - Revenue depends on how your model compares with the frontier, so a product fades unless you retrain.
 - The base market is $350k a quarter, growing 5% a quarter. A share is capped at 50%, and level with the frontier earns 25%.
-- Serving customers costs 25% of revenue.
+- Serving customers costs 25% of revenue, or less once efficient serving is finished. Cash, runway and the quarter's summary all count what's left.
 - Rivals appear only as headlines when the frontier moves. They don't act on their own yet.
 
 ## Funding and the board
@@ -197,7 +200,7 @@ One page, no scrolling between decisions:
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. The other shows each technique's progress, the products it helps and its readings. Opening an action turns the board to the view that bears on it.
 - **Centre:** available actions and remaining focus. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise once it's done, Research once every technique is finished. Experiment can still be used from there.
-- **Right:** your model against the frontier, the products on sale and headlines. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth) and a way to retire it. There's room for four products, each with a reasoning control, at 1366×768.
+- **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth) and a way to retire it. There's room for four products, each with a reasoning control, at 1366×768.
 - **Overlay:** the training run.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
@@ -235,11 +238,10 @@ Projects, readings and strengths work as in Part 1. Still to come:
 
 - To add finished techniques to a model you already have, use **Update**: 1 focus and $100k adds everything you've finished.
 - Once a rival has a technique it's public knowledge, and the remaining steps cost half as much.
-- Efficient serving cuts serving cost from 25% to 10% if it's the breakthrough, 15% if it's solid, or 23% if it's the dead end.
 
 ### The techniques
 
-Learning from feedback and longer context are built for the API and Chat.
+Learning from feedback and longer context are built for the API and Chat, and efficient serving is built.
 
 | Technique | API | Chat | Command line coding | GUI coding | Also |
 |---|---|---|---|---|---|

@@ -126,5 +126,5 @@ test("the board of techniques says what a reading of efficient serving means, an
   const states = [start, ...play(start, [...work, ...work, ...work])];
   assert.match(techniqueBoard(start), /Serving customers costs 25% of revenue\./);
   assert.match(techniqueBoard(states.at(-3)!), /Efficient serving: [^"]*which would put serving at about \d+% of revenue/);
-  assert.match(techniqueBoard(states.at(-1)!), /Serving customers costs (10|15|23)% of revenue, down from 25%\./);
+  assert.match(techniqueBoard(states.at(-1)!), /Serving customers costs (10|15|23)% of revenue\./);
 });
