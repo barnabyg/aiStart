@@ -53,7 +53,7 @@ Takeoff is announced at the end of the first quarter the player sells in that ma
 | **Raise** | 2 | Up to 50% of valuation | Once per game; dilutes you and sets a board target |
 
 - Each researcher beyond the second makes training budgets go 10% further.
-- Each engineer beyond the first adds 25% to product revenue, up to 50%.
+- Each engineer beyond the first adds 25% to product revenue, up to 50%. Once two extra are hired or due to join, no more can be hired, since they would only cost salary.
 - Fixed overhead is $20k a quarter, so the starting team burns $150k.
 
 ## The training run

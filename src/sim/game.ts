@@ -232,7 +232,12 @@ export function blocked(g: Game, a: Action): string | null {
       if (g.raised) return "You have already raised your round.";
       if (!(a.amount > 0)) return "Choose an amount.";
       return a.amount > maxRaise(g) ? "Investors won't go above half your valuation." : null;
-    case "consult": case "hire":
+    case "hire": {
+      // Past the cap an engineer is only a salary, and nobody can be let go.
+      const extra = g.engineers + g.arriving.engineer - 1;
+      return a.role === "engineer" && C.engineerBoost * extra >= C.engineerBoostCap ? "More engineers won't add revenue." : null;
+    }
+    case "consult":
       return null;
   }
 }
