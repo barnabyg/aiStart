@@ -1,4 +1,4 @@
-import { CONFIG as C, FAMILIES } from "../sim/config.ts";
+import { CONFIG as C, FAMILIES, MODALITIES } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
 import { frontierAt, trueCapability } from "../sim/game.ts";
 import type { Evidence, Game } from "../sim/game.ts";
@@ -20,7 +20,7 @@ export const legend = () =>
   ).join("")}<li><svg width="18" height="14" aria-hidden="true"><circle class="run-ring" cx="9" cy="7" r="6"/></svg>Full run</li></ul>`;
 
 const describe = (e: Evidence) =>
-  `${e.family}, ${e.kind === "run" ? "full run" : "experiment"} at ${money(e.effective)}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
+  `${e.family}, ${e.kind === "run" ? "full run" : "experiment"} at ${money(e.effective)}${MODALITIES[e.modality].trainingCost === 1 ? "" : `, for ${money(e.cost)}`}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
 
 /** Readings only compare within a modality, so evidence is shown for one at a time. */
 const evidenceOn = (g: Game, modality: Modality) => g.evidence.filter((e) => e.modality === modality);
@@ -46,11 +46,13 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const L = 34, R = 14, T = 24, B = 38;
   const top = Math.max(60, ...evidence.map((e) => e.reading + 6), frontierAt(g.quarter, modality) + 6);
   const xMax = Math.max(3200, plan?.effective ?? 0, ...evidence.map((e) => e.effective)) * 1.1;
-  const [x0, x1, y0] = [Math.log2(25), Math.log2(xMax), -8];
+  // A small budget counts as very little in a modality that takes more to get as far.
+  const xMin = Math.min(25, 0.9 * (plan?.effective ?? 25), ...evidence.map((e) => 0.9 * e.effective));
+  const [x0, x1, y0] = [Math.log2(xMin), Math.log2(xMax), -8];
   const x = (b: number) => L + ((Math.log2(b) - x0) / (x1 - x0)) * (W - L - R);
   const y = (c: number) => H - B - ((c - y0) / (top - y0)) * (H - T - B);
 
-  const ticksX = [25, 50, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].filter((b) => b <= xMax);
+  const ticksX = [12.5, 25, 50, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].filter((b) => b >= xMin && b <= xMax);
   const everyX = (W - L - R) / ticksX.length < 40 ? 2 : 1;
   const ticksY = Array.from({ length: Math.floor(top / 10) + 1 }, (_, i) => i * 10);
   const everyY = (H - T - B) / ticksY.length < 18 ? 2 : 1;
@@ -83,7 +85,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   let planned = "";
   if (plan) {
-    const px = x(Math.max(25, plan.effective));
+    const px = x(plan.effective);
     const flip = px > W - 130;
     planned = `<line class="plan" x1="${px}" x2="${px}" y1="${T}" y2="${H - B}"/><text class="note" x="${px + (flip ? -6 : 6)}" y="${T + 10}" text-anchor="${flip ? "end" : "start"}">${plan.label}</text>`;
   }
@@ -92,7 +94,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
     ? `<defs><clipPath id="plot"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs><g clip-path="url(#plot)">${FAMILIES.map((fam) => {
         const p = g.secret.profiles[modality][fam];
         const at = (b: number) => trueCapability(p, b);
-        return `<line class="truth s-${fam}" x1="${x(25)}" y1="${y(at(25))}" x2="${x(xMax)}" y2="${y(at(xMax))}"/>`;
+        return `<line class="truth s-${fam}" x1="${x(xMin)}" y1="${y(at(xMin))}" x2="${x(xMax)}" y2="${y(at(xMax))}"/>`;
       }).join("")}</g>`
     : "";
 
@@ -106,7 +108,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Capability by budget for each architecture">
     ${grid}${frontier}${planned}${truth}${marks}${empty}
-    <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">Budget (each line doubles it)</text>
+    <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${budgetWord(modality)} (each line doubles it)</text>
     <text class="axis" x="4" y="12">Capability</text></svg>`;
 }
 
@@ -114,10 +116,13 @@ export function evidenceTable(g: Game, modality: Modality = "text"): string {
   const evidence = evidenceOn(g, modality);
   if (!evidence.length) return `<p class="quiet">No evidence yet.</p>`;
   const rows = evidence.sort((a, b) => a.family.localeCompare(b.family) || a.effective - b.effective);
-  return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>Budget</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
+  return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>${budgetWord(modality)}</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
     .map((e) => `<tr><td>${e.family}</td><td>${e.kind === "run" ? "Full run" : "Experiment"}</td><td>${money(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
     .join("")}</tbody></table></div>`;
 }
+
+/** What to call the budgets on show, which for a dear modality are less than what was paid. */
+const budgetWord = (m: Modality) => (MODALITIES[m].trainingCost === 1 ? "Budget" : "What the budget counts as");
 
 /** Quarterly revenue bars. */
 export function revenueChart(g: Game, from = g, H = 74): string {

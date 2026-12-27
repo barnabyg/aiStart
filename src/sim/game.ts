@@ -188,7 +188,7 @@ function dateAdoptions(seed: number): Record<TechniqueId, number> {
 }
 
 /** A number for each modality's own dice. Text's profiles come from the main dice, as they always have. */
-const PROFILE_DICE: Record<Exclude<Modality, "text">, number> = { image: 0x5be0cd19 };
+const PROFILE_DICE: Record<Exclude<Modality, "text">, number> = { image: 0x5be0cd19, audio: 0x510e527f, video: 0x9b05688c };
 
 const dealProfiles = (rng: Rng) => {
   const roles = rng.shuffle(Object.keys(PROFILES) as Profile[]);
@@ -201,6 +201,7 @@ const dateSecondTakeoff = (seed: number) => new Rng(seed ^ 0x1f83d9ab).int(C.sec
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const text = dealProfiles(rng);
+  const dealt = (m: keyof typeof PROFILE_DICE) => dealProfiles(new Rng(seed ^ PROFILE_DICE[m]));
   const hotMarket = rng.pick(MARKETS);
   const takeoff = rng.int(C.takeoffEarliest, C.takeoffLatest);
   return {
@@ -230,7 +231,7 @@ export function newGame(seed: number): Game {
     history: [],
     outcome: null,
     secret: {
-      profiles: { text, image: dealProfiles(new Rng(seed ^ PROFILE_DICE.image)) }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
+      profiles: { text, image: dealt("image"), audio: dealt("audio"), video: dealt("video") }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
       strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null,
     },
   };
@@ -407,6 +408,12 @@ const lift = (g: Game, id: ProductId, rate: (model: Model) => number) =>
     return points && matchesRival(g, m, rate) ? sum + points : sum;
   }, 0);
 
+/** The modalities you have something on sale in. */
+export const soldModalities = (g: Game) => MODALITY_IDS.filter((m) => g.products.some((p) => modalityOf(p.id) === m));
+
+/** The quality that everything you sell loses because the company is spread over too many modalities. */
+export const spreadThin = (g: Game) => C.spreadCost * Math.max(0, soldModalities(g).length - C.easyModalities);
+
 /** The model a product runs on: of those that meet its needs, the one with the best visible quality for it. */
 export const modelFor = (g: Game, id: ProductId) =>
   topModel(g.models.filter((m) => canRun(m, id)), (m) => visibleQuality(g, m, id));
@@ -434,13 +441,13 @@ export function missingFor(g: Game, id: ProductId): string | null {
 /** A product's quality as far as anyone can see, or null if you have no model for it. */
 export function quality(g: Game, id: ProductId): number | null {
   const model = modelFor(g, id);
-  return model && visibleQuality(g, model, id) + lift(g, id, (m) => m.score);
+  return model && visibleQuality(g, model, id) + lift(g, id, (m) => m.score) - spreadThin(g);
 }
 
 /** What a product's quality really is, which decides what it sells. Hidden like true capability. */
 function trueQuality(g: Game, id: ProductId): number {
   const model = modelFor(g, id);
-  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) + lift(g, id, (m) => trueCapabilityOf(g, m)) : 0;
+  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) + lift(g, id, (m) => trueCapabilityOf(g, m)) - spreadThin(g) : 0;
 }
 
 /**

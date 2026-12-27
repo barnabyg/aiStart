@@ -69,6 +69,8 @@ export const adoptionHeadline = (technique: TechniqueId) => ADOPTIONS[technique]
 /** What the news says when a modality opens. Text was there from the start. It says nothing of which architecture suits it. */
 const OPENINGS: Record<Exclude<Modality, "text">, string> = {
   image: "Models can now make pictures, and rival labs have all begun. Nobody's can draw a hand.",
+  audio: "Models can now talk, and rival labs have all begun. Theirs pause for breath, which they don't need.",
+  video: "Models can now make films, and rival labs have all begun. In every one of them, somebody walks through a door that isn't there.",
 };
 
 export const openingHeadline = (modality: Exclude<Modality, "text">) => OPENINGS[modality];

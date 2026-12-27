@@ -108,8 +108,22 @@ test("going into images and staying with text are both worth doing, and images l
   assert.ok(images.noWorkAfterLaunch! < text.noWorkAfterLaunch! - 0.05, `only gigs in ${images.noWorkAfterLaunch} of quarters against ${text.noWorkAfterLaunch}`);
 });
 
+test("trying everything keeps a company busy to the end, but scores less than the best focused one", () => {
+  const everything = run("tries everything");
+  const focused = ["Experiments at two sizes", "adds images", "adds audio", "adds video"].map(run);
+  const best = Math.max(...focused.map((s) => s.median));
+  assert.ok(everything.median < best * 0.95, `median ${everything.median} against ${focused.map((s) => s.median)}`);
+  assert.ok(everything.median > run("Experiments at two sizes").median, "it should still be a way to win");
+  assert.ok(everything.noWorkAfterLaunch! < 0.1, `only gigs in ${everything.noWorkAfterLaunch} of quarters`);
+});
+
+test("a third modality is a matter of taste: it scores about the same as the best company with two", () => {
+  const [two, three] = [median("adds video"), median("adds images and video")];
+  assert.ok(Math.abs(three / two - 1) < 0.1, `${three} against ${two}`);
+});
+
 test("the players that play the whole game use research, products, updates and reasoning effort", () => {
-  for (const [name, products] of [["Experiments at two sizes", MODALITIES.text.products], ["Knows the answer", MODALITIES.text.products], ["adds images", PRODUCT_IDS]] as const) {
+  for (const [name, products] of [["Experiments at two sizes", MODALITIES.text.products], ["Knows the answer", MODALITIES.text.products], ["adds images", [...MODALITIES.text.products, ...MODALITIES.image.products]], ["tries everything", PRODUCT_IDS]] as const) {
     const used = new Set<string>();
     const sold = new Set<string>();
     let updates = 0;

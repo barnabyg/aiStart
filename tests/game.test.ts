@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
-  moreToLaunch, newGame, nextProject, pastItsUse, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, unsold, valuation,
+  apply, bestModel, blocked, burn, consultIncome, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
+  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, spareEngineers, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, openingHeadline, RIVALS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
-import type { Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
+import type { Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
 const play = (g: Game, ...actions: Action[]) => actions.reduce(apply, g);
@@ -1280,7 +1280,7 @@ test("image profiles are dealt afresh: each family gets one, and the best at tex
 
 test("image work goes by the image profiles, and image rivals start at 10 and gain 3 a quarter", () => {
   const g: Game = { ...newGame(1), cash: 1e5, quarter: OPENS, focus: 9 };
-  g.secret = { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "steady", Attention: "scaler" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" } } };
+  g.secret = { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "steady", Attention: "scaler" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, video: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" } } };
   const big = { ...imageTest, budget: 6400 } as Action;
   const readings = Array.from({ length: 200 }, (_, i) => apply({ ...g, rng: i * 7919 }, big).evidence[0]!.reading);
   assert.ok(Math.abs(readings.reduce((a, b) => a + b, 0) / readings.length - 68) < 0.6, "a scaler reaches 5 + 9 x 7 at $6.4M");
@@ -1344,4 +1344,121 @@ test("until the end, how architectures scale at images changes nothing a player 
     return { ...shown, evidence: evidence.map((e) => ({ ...e, reading: 0 })) };
   };
   assert.deepEqual(seen({ Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }), seen({ Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }));
+});
+
+// --- Audio and video ------------------------------------------------------------------------
+
+const [AUDIO, VIDEO] = [MODALITIES.audio.opens, MODALITIES.video.opens];
+const testOf = (modality: Modality, family: Family = "Recurrent", budget = 600): Action => ({ type: "test", modality, family, budget });
+const trainOf = (modality: Modality): Action => ({ type: "train", modality, family: "Recurrent", budget: 1200 });
+
+/** A company in some quarter with a text model that can run every text product, and models of other modalities with the scores given. */
+function withKinds(quarter: number, scores: Partial<Record<Modality, number>>): Game {
+  const g: Game = { ...withModels([60, "tools"]), quarter, engineers: 12, focus: 20, cash: 1e5 };
+  for (const [modality, score] of Object.entries(scores) as [Modality, number][]) {
+    g.models = [...g.models, { modality, family: "Recurrent", score, margin: 2, quarter, techniques: [] }];
+    g.secret = { ...g.secret, capabilities: [...g.secret.capabilities, score] };
+  }
+  return g;
+}
+
+test("audio opens in Q1 2022 and video in Q1 2023, each with a headline that names no architecture or market", () => {
+  assert.deepEqual([AUDIO, VIDEO].map(quarterName), ["Q1 2022", "Q1 2023"]);
+  let g: Game = { ...newGame(3), cash: 1e6 };
+  while (!g.outcome) g = apply(g, end);
+  for (const [modality, opens, product] of [["audio", AUDIO, "voice"], ["video", VIDEO, "studio"]] as const) {
+    for (const a of [testOf(modality), trainOf(modality), launch(product)]) {
+      assert.equal(blocked(withKinds(opens - 1, {}), a), `Nobody can make ${modality} models yet.`);
+      assert.equal(blocked(withKinds(opens, {}), a), a.type === "launch" ? `Train ${modality === "audio" ? "an" : "a"} ${modality} model first.` : null);
+    }
+    const said = g.headlines.filter((h) => h.text === openingHeadline(modality));
+    assert.deepEqual(said.map((h) => h.quarter), [opens]);
+    assert.doesNotMatch(said[0]!.text, new RegExp([...FAMILIES, "Enterprise", "Consumer"].join("|"), "i"));
+    assert.deepEqual([opens, opens + 1].map((q) => frontierAt(q, modality)), [10, 13]);
+  }
+});
+
+test("audio and video each deal the profiles again, apart from each other and from text and images", () => {
+  const kinds = ["text", "image", "audio", "video"] as const;
+  const games = 3000;
+  const same = new Map<string, number>();
+  for (let seed = 0; seed < games; seed++) {
+    const { profiles } = newGame(seed).secret;
+    const best = kinds.map((m) => {
+      assert.equal(new Set(Object.values(profiles[m])).size, FAMILIES.length);
+      return FAMILIES.find((f) => profiles[m][f] === "scaler")!;
+    });
+    kinds.forEach((a, i) => kinds.slice(i + 1).forEach((b, j) => {
+      if (best[i] === best[i + 1 + j]) same.set(`${a} and ${b}`, (same.get(`${a} and ${b}`) ?? 0) + 1);
+    }));
+  }
+  assert.equal(same.size, 6);
+  for (const [pair, n] of same) assert.ok(Math.abs(n / games - 1 / 3) < 0.04, `${pair} agree in ${n} of ${games}`);
+});
+
+test("old seeds keep the image architectures and second takeoff they had before audio and video", () => {
+  // Recorded before audio and video were added.
+  const before = [
+    [1, ["scaler", "plateau", "steady"], 24],
+    [2, ["scaler", "plateau", "steady"], 23],
+    [7, ["scaler", "plateau", "steady"], 28],
+    [42, ["plateau", "scaler", "steady"], 23],
+    [123456, ["steady", "plateau", "scaler"], 23],
+  ] as const;
+  for (const [seed, image, second] of before) {
+    const { secret } = newGame(seed);
+    assert.deepEqual([FAMILIES.map((f) => secret.profiles.image[f]), secret.secondTakeoff], [[...image], second]);
+  }
+});
+
+test("video needs three times text's budget to get as far, in experiments and in training, and audio needs no more", () => {
+  const capability = (modality: Modality, budget: number) => {
+    const g = withKinds(VIDEO, {});
+    const profile = { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" } as const;
+    g.secret = { ...g.secret, profiles: { text: profile, image: profile, audio: profile, video: profile } };
+    const tested = apply(g, testOf(modality, "Recurrent", budget));
+    const trained = apply(g, { type: "train", modality, family: "Recurrent", budget });
+    assert.equal(tested.cash, g.cash - budget, "it costs what it says");
+    return [tested.evidence[0]!.effective, tested.evidence[0]!.reading, trained.secret.run!.final];
+  };
+  assert.deepEqual(capability("video", 1200), capability("text", 400));
+  assert.deepEqual(capability("audio", 400), capability("text", 400));
+});
+
+test("the voice assistant and the video studio need a model of their own and an engineer, and have 0.5 and 1.5 of the API's demand", () => {
+  for (const [modality, product, market, demand] of [["audio", "voice", "Consumer", 0.5], ["video", "studio", "Enterprise", 1.5]] as const) {
+    const { opens } = MODALITIES[modality];
+    const ready = withKinds(opens, { [modality]: frontierAt(opens, modality) });
+    assert.match(blocked({ ...ready, engineers: 0 }, launch(product))!, /^Every product needs an engineer/);
+    assert.equal(PRODUCTS[product].market, market);
+    const g = apply({ ...ready, engineers: 1 }, launch(product));
+    g.secret = { ...g.secret, hotMarket: market, takeoff: opens + 1 };
+    near(quarterRevenue(g), 350 * 1.05 ** (opens - 1) * demand * 0.25);
+  }
+});
+
+test("an audio model that keeps up with its rivals adds 3 points to Chat on top of what images add, and video adds nothing", () => {
+  const gain = (scores: Partial<Record<Modality, number>>) =>
+    MODALITIES.text.products.map((id) => quality(withKinds(VIDEO, scores), id)! - quality(withKinds(VIDEO, {}), id)!);
+  const level = (m: Modality) => frontierAt(VIDEO, m);
+  assert.deepEqual(gain({ audio: level("audio") }), [0, 3, 0, 0]);
+  assert.deepEqual(gain({ audio: level("audio") - 0.1 }), [0, 0, 0, 0]);
+  assert.deepEqual(gain({ audio: level("audio"), image: level("image") }), [0, 6, 0, 3]);
+  assert.deepEqual(gain({ video: 90 }), [0, 0, 0, 0]);
+});
+
+test("selling in two modalities is easy, and each one past that takes 6 points off everything, on screen and in what sells", () => {
+  const ready = withKinds(C.quarters, { image: 40, audio: 40, video: 40 });
+  const selling = (...products: ProductId[]) => play(ready, ...products.map(launch));
+  const cost = (g: Game) => quality(ready, "api")! - quality(g, "api")!;
+  assert.deepEqual([
+    selling("api"), selling("api", "chat", "cli", "gui"), selling("api", "image"), selling("api", "image", "voice"), selling("api", "image", "voice", "studio"),
+  ].map(cost), [0, 0, 0, 6, 12]);
+  const three = selling("api", "image", "voice");
+  assert.equal(cost(apply(three, { type: "retire", product: "voice" })), 0, "it goes by what's on sale, so retiring one undoes it");
+  assert.equal(spreadThin(three), 6);
+  const [two, spread] = [selling("api", "image"), three].map((g) => productRevenue(g, g.products[0]!) / (1 + engineerBoost(spareEngineers(g))));
+  assert.ok(spread! < two! * 0.95, `the API sells ${spread} against ${two}`);
+  assert.equal(rivalQuality(three, "api"), rivalQuality(ready, "api"), "it's nothing to rivals");
+  assert.equal(valuation({ ...three, revenue: 0 }), valuation({ ...ready, revenue: 0 }), "and investors go by the benchmark");
 });

@@ -7,6 +7,7 @@ import type { Scene } from "./props.ts";
 import { board, coding, hire, launch, managers, profit, takeoff } from "./scenes-company.ts";
 import { bankrupt, finished, ousted } from "./scenes-endings.ts";
 import { ahead, garage, lost, picture, rack, technique, training, words } from "./scenes-lab.ts";
+import { film, voice } from "./scenes-media.ts";
 
 export function sceneFor(cue: Cue): Scene {
   switch (cue.id) {
@@ -15,6 +16,8 @@ export function sceneFor(cue: Cue): Scene {
     case "training": return training(cue.family, cue.budget);
     case "words": return words(cue.score);
     case "picture": return picture(cue.score);
+    case "voice": return voice(cue.score);
+    case "film": return film(cue.score);
     case "ahead": return ahead(cue.score, cue.rival);
     case "lost": return lost(cue.budget);
     case "technique": return technique(cue.technique);

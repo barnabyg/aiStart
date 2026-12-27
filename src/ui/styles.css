@@ -195,11 +195,23 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .crowded .product { padding: 2px 0; }
 .products .product > b { font-stretch: 85%; }
 .product b small { font-weight: 400; color: var(--ink-2); }
+.product b button { background: none; border: 0; padding: 0; font: inherit; }
+.product b button:hover { text-decoration: underline; }
 .product .link { font-size: 13px; padding: 0; }
 .products .detail { grid-template-columns: 1fr auto; align-items: center; padding: 2px 8px 8px; }
 .products .primary { padding: 6px 12px; font-size: 14px; }
 .earned { font-weight: 700; }
 .earned small { font-weight: 400; color: var(--ink-2); }
+.crowded .detail { padding-block: 0 5px; }
+.crowded .detail p { font-size: 13px; line-height: 1.35; }
+/* With many products, one line each, which is also the button that opens it. */
+.market { font-size: 13px; font-weight: 600; font-stretch: 85%; color: var(--ink-2); margin-top: 4px; }
+.market + .products { margin-bottom: 2px; }
+.product.line { width: 100%; grid-template-columns: 1fr auto 58px; background: none; border: 0; padding: 1px 0; text-align: left; font-size: 14px; }
+.product.line:hover { background: var(--wash); }
+.product.line b { font-stretch: 85%; }
+.product.line .bad { color: var(--bad); }
+.product.line .earned { text-align: right; }
 .quality { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-size: 13px; color: var(--ink-2); }
 .quality b { font-weight: 600; color: var(--ink); }
 .quality .bad { color: var(--bad); }
@@ -223,6 +235,11 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
 .cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: 32px; align-items: center; }
 .truths > div { padding: 7px 0; border-top: 1px solid var(--rule); }
 .truths dt { font-weight: 600; }
+.profiles { margin-bottom: 10px; }
+.profiles th, .profiles td { padding: 5px 8px 5px 0; font-size: 13px; }
+.profiles th span { display: flex; align-items: center; gap: 5px; }
+.profiles td { color: var(--ink-2); }
+.profiles .scaler { color: var(--ink); font-weight: 600; }
 .brief > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 14px; }
 .truths dd { font-size: 14px; color: var(--ink-2); }
 

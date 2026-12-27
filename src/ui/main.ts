@@ -14,7 +14,7 @@ import { Cinema } from "./cinema.ts";
 import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
-import { boardViews, choices, liftLine, modelWord, onWhat, openingNews, profileTruths } from "./modalities.ts";
+import { boardViews, choices, dearLine, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { sceneFor } from "./scenes.ts";
@@ -69,6 +69,8 @@ let ui: {
   retiring: ProductId | null;
   /** The product whose reasoning effort is open. Only one of these two is open at a time. */
   tuning: ProductId | null;
+  /** The product shown in full, once there are so many that each gets a single line. */
+  managing: ProductId | null;
   role: Role;
   raise: number;
   /** What the evidence board shows. */
@@ -89,7 +91,7 @@ function start(seed: number) {
   seen = new Set();
   queue = [];
   waiting = [];
-  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, technique: "feedback", product: "api", retiring: null, tuning: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "" };
+  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, technique: "feedback", product: "api", retiring: null, tuning: null, managing: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "" };
   render();
 }
 
@@ -144,11 +146,11 @@ function budgetSlider(kind: "test" | "train") {
 function consequence(id: Pick): string {
   const after = (cost: number) => `Leaves ${money(game.cash - cost)}: ${quarters(runway(game, game.cash - cost)).toLowerCase()}${runway(game) === Infinity ? "" : " of runway"}.`;
   switch (id) {
-    case "test": return `Reads capability to about ±${C.testMargin}. ${bestModel(game, ui.modality) ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
+    case "test": return `Reads capability to about ±${C.testMargin}. ${dearLine(game, ui.modality, chosenBudget("test"))} ${bestModel(game, ui.modality) ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
     case "train": {
       const included = modelTechniques(game, ui.modality);
       const lifts = matchesRival(game, ui.modality) ? "" : liftLine(game, ui.modality);
-      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${lifts && `${lifts} `}${after(chosenBudget("train"))}`;
+      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${dearLine(game, ui.modality, chosenBudget("train"))} ${lifts && `${lifts} `}${after(chosenBudget("train"))}`;
     }
     case "research": return isFinished(game, ui.technique) ? `Finished. ${finishedNote(ui.technique)}` : `${nextStep(ui.technique)} ${after(stepCost(game, ui.technique))}`;
     case "update": {
@@ -164,7 +166,7 @@ function consequence(id: Pick): string {
       const [now, then] = [engineerBoost(spare), engineerBoost(spare - 1)];
       const less = game.products.length && spare > 0 && then < now ? ` Using a spare engineer cuts the boost to all your revenue from ${percent(now)} to ${percent(then)}.` : "";
       const needs = NEEDS[chosenProduct()];
-      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} Better ${modelWord(game, modalityOf(chosenProduct()))}s you train later go live automatically${needs ? `, as long as they have ${TECHNIQUES[needs.technique].name.toLowerCase()} too` : ""}.`;
+      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} ${spreadWarning(game, chosenProduct())} Better ${modelWord(game, modalityOf(chosenProduct()))}s you train later go live automatically${needs ? `, as long as they have ${TECHNIQUES[needs.technique].name.toLowerCase()} too` : ""}.`;
     }
     case "scout": return nothingToScout(game) ?? `Costs ${money(C.scoutCost)}. Says which market takes off first, and is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
@@ -299,6 +301,7 @@ function act(a: Action) {
   ui.retiring = ui.tuning = null;
   place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products" }[a.type as string] ?? `act-${a.type}`;
   if (a.type === "endQuarter" || !game.focus) ui.open = null;
+  if (a.type === "endQuarter") ui.managing = null;
   if (a.type === "research" && isFinished(game, a.technique)) ui.technique = TECHNIQUE_IDS.find((t) => !isFinished(game, t)) ?? a.technique;
   if (a.type in FOCUS_COST && a.type !== "test" && pastItsUse(game, a.type as Pick) && !ui.past) {
     // It has just been folded away, so the keyboard goes to the group it's now in.
@@ -351,7 +354,7 @@ function describe(a: Action, before: Game): string {
         ${h.revenue ? `<span class="up">${signed(net)} net sales</span>` : ""}
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
-        ${game.outcome ? "" : `<span>Best rival +${MODALITIES.text.frontierGrowth}${choices(game).filter((m) => m !== "text" && bestModel(game, m)).map((m) => `, or +${MODALITIES[m].frontierGrowth}${onWhat(m)}`).join("")}</span>`}</span>${takeoff}${opened}${managers}${board}`;
+        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span>${takeoff}${opened}${managers}${board}`;
     }
     default: return "";
   }
@@ -387,9 +390,12 @@ function plan() {
 function evidence() {
   const body = ui.board === "techniques" ? techniqueBoard(game)
     : ui.table ? evidenceTable(game, ui.modality) : `${legend()}<div class="board" data-board="desk"></div>`;
-  return `<section class="sheet evidence"><div class="head"><h2>Evidence board</h2>
+  // The heading and its button give way as modalities add views to switch between.
+  const many = choices(game).length > 2;
+  const other = ui.table ? "chart" : "table";
+  return `<section class="sheet evidence"><div class="head"><h2>Evidence${many ? "" : " board"}</h2>
     ${boardViews(game, ui.board === "techniques" ? "techniques" : ui.modality, "view")}
-    ${ui.board === "techniques" ? "" : `<button class="link" id="table" data-toggle="table">${ui.table ? "Show as chart" : "Show as table"}</button>`}</div>
+    ${ui.board === "techniques" ? "" : `<button class="link" id="table" data-toggle="table" aria-label="Show as ${other}">${many ? `As ${other}` : `Show as ${other}`}</button>`}</div>
     ${body}</section>`;
 }
 
@@ -442,6 +448,32 @@ function effortDetail(id: ProductId, effort: Effort): string {
       <button class="primary" id="confirm-effort" data-do="effort" data-product="${id}" data-effort="${switched.effort}" ${why ? "disabled" : ""}>Switch to ${switched.effort}</button></div>`;
 }
 
+const earned = (id: ProductId, since: number) =>
+  `<span class="earned">${since === game.quarter ? "<small>New</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>`;
+
+/** Marks a comparison that rests on a rival's technique you have no reading of. */
+const guessMark = (id: ProductId) => (rivalIsGuess(game, id) ? `<span aria-hidden="true">?</span><span class="sr">, a guess</span>` : "");
+
+/** The most products that get two lines each. With more, each gets one until it's picked. */
+const ROOMY = 4;
+
+/** One product on a line of its own, which opens to show the rest. */
+function productLine({ id, since, effort }: Product) {
+  const { name } = PRODUCTS[id];
+  const gap = (quality(game, id) ?? 0) - rivalQuality(game, id);
+  return `<li><button class="product line" id="manage-${id}" data-manage="${id}" aria-expanded="false"><b>${name}${effort === "high" ? " <small>high effort</small>" : ""}</b>
+      <span class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}${guessMark(id)}</span>${earned(id, since)}</button></li>`;
+}
+
+/** Everything on sale: in full while there's room, and otherwise by market with only the one picked in full. */
+function productList() {
+  if (game.products.length <= ROOMY) return `<ul class="products">${game.products.map(productRow).join("")}</ul>`;
+  return MARKETS.map((market) => {
+    const here = game.products.filter((p) => PRODUCTS[p.id].market === market);
+    return !here.length ? "" : `<h3 class="market">${market}</h3><ul class="products">${here.map((p) => (p.id === ui.managing ? productRow(p) : productLine(p))).join("")}</ul>`;
+  }).join("");
+}
+
 /** One product on sale. Quality uses benchmark scores, as the player can't see true capability. */
 function productRow({ id, since, effort }: Product) {
   const { name, market } = PRODUCTS[id];
@@ -451,10 +483,10 @@ function productRow({ id, since, effort }: Product) {
   const tuning = ui.tuning === id;
   // The setting appears once there's something to set.
   const dial = !isFinished(game, "reasoning") || !fullShare("reasoning", id) ? "" : ` <button class="link" id="effort-${id}" data-tune="${id}" aria-expanded="${tuning}" aria-label="${effortName(effort)} for ${name}">${effortName(effort)}</button>`;
-  return `<li class="${open || tuning ? "open" : ""}"><div class="product"><b>${name} <small>for ${market}</small></b>
-      <span class="earned">${since === game.quarter ? "<small>New</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>
+  return `<li class="${open || tuning ? "open" : ""}"><div class="product"><b>${game.products.length > ROOMY ? `<button id="manage-${id}" data-manage="${id}" aria-expanded="true">${name}</button>` : name} <small>for ${market}</small></b>
+      ${earned(id, since)}
       <button class="link" id="retire-${id}" data-retire="${id}" aria-expanded="${open}" aria-label="Retire ${name}">Retire</button>
-      <span class="quality"><span>Quality ${score(ours)}, best rival ${score(theirs)}${rivalIsGuess(game, id) ? `<span aria-hidden="true">?</span><span class="sr">, a guess</span>` : ""}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
+      <span class="quality"><span>Quality ${score(ours)}, best rival ${score(theirs)}${guessMark(id)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
     ${tuning ? effortDetail(id, effort) : ""}
     ${open ? `<div class="detail"><p>Frees its engineer. Relaunching costs ${money(C.launchCost)}.</p>
       <button class="primary" id="confirm-retire" data-do="retire" data-product="${id}">Retire<span class="sr"> ${name}</span></button></div>` : ""}</li>`;
@@ -471,8 +503,8 @@ function products() {
   const spare = spareEngineers(game);
   // With a product's effort open, its own serving cost is on show and the room is needed.
   const serving = ui.tuning ? "" : servingNote();
-  return `<ul class="products">${game.products.map(productRow).join("")}</ul>
-    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${serving}</p>`;
+  return `${productList()}
+    <p class="quiet">${spreadLine(game)} ${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${serving}</p>`;
 }
 
 function side(from: Game) {
@@ -484,7 +516,8 @@ function side(from: Game) {
   // Every product on sale takes room from the rest of the column. The takeoff note goes first, as it's there
   // to help choose what to sell and is also beside Launch; then the chart, while a product's controls are open.
   const selling = game.products.length;
-  const choosing = !!(ui.retiring || ui.tuning);
+  const choosing = !!(ui.retiring || ui.tuning || (selling > ROOMY && ui.managing && onSale(game, ui.managing)));
+  const crowded = selling > ROOMY - 1, full = selling > ROOMY;
   const max = Math.max(60, rival, model?.score ?? 0);
   const wide = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
   const bar = (cls: string, v: number, was: number, label: string) =>
@@ -494,10 +527,10 @@ function side(from: Game) {
       ${bar("theirs", rival, frontierAt(from.quarter, modality), "Rival")}
       ${model ? bar("yours", model.score, bestModel(from, modality)?.score ?? 0, "You") : ""}
       <p class="quiet">${model ? `${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : `You have no ${modelWord(game, modality)} yet.`}${lifts && ` ${lifts}`}</p></section>
-    <section class="sheet selling ${selling > 3 ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
+    <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
-      ${everSold(game) && !(choosing && selling > 4) ? revenueChart(game, from, selling > 3 ? 50 : undefined) : ""}
-      ${choosing || selling > 4 ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
+      ${everSold(game) && !(choosing && full) ? revenueChart(game, from, crowded ? 50 : undefined) : ""}
+      ${choosing || full ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
 
@@ -676,8 +709,7 @@ function openEnding() {
   }[game.outcome!];
   show("letter ending", `<div class="cols"><div><h2>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
-    <dl class="truths">${profileTruths(game, familyLabel)}
-    </dl><dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}</dl>
+    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
     <div>${boardViews(game, ui.modality, "reveal")}<p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);
@@ -687,7 +719,7 @@ function openEnding() {
 // --- Events ---------------------------------------------------------------------------
 
 document.addEventListener("click", (e) => {
-  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-tune],[data-do],[data-toggle],[data-run],[data-close],[data-scene]");
+  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-tune],[data-manage],[data-do],[data-toggle],[data-run],[data-close],[data-scene]");
   if (!el) return;
   const d = el.dataset;
   if (d.open) {
@@ -706,6 +738,10 @@ document.addEventListener("click", (e) => {
     render();
     // The ending is drawn afresh, which would otherwise lose the keyboard's place.
     if (game.outcome) modal.querySelector<HTMLElement>(`#${el.id}`)?.focus();
+  } else if (d.manage) {
+    ui.managing = ui.managing === d.manage ? null : (d.manage as ProductId);
+    ui.retiring = ui.tuning = null;
+    render();
   } else if (d.retire) {
     ui.retiring = ui.retiring === d.retire ? null : (d.retire as ProductId);
     ui.tuning = null;

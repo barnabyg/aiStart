@@ -6,7 +6,7 @@
 import { CODING, FAMILIES, PRODUCT_IDS, TECHNIQUES } from "../sim/config.ts";
 import { bestModel, finalScore, frontierAt, isFinished, quarterFocus } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
-import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
+import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import { money, quarterName } from "./format.ts";
 
 export type Cue =
@@ -15,6 +15,8 @@ export type Cue =
   | { id: "training"; family: Family; budget: number }
   | { id: "words"; score: number }
   | { id: "picture"; score: number }
+  | { id: "voice"; score: number }
+  | { id: "film"; score: number }
   | { id: "ahead"; score: number; rival: number }
   | { id: "lost"; budget: number }
   | { id: "technique"; technique: TechniqueId }
@@ -38,6 +40,9 @@ const toldOf = (g: Game): Market | null => g.tookOff[0] ?? null;
  */
 const paidItsWay = (before: Game, after: Game) => after.history.at(-1)!.cash >= before.cash;
 
+/** The scene for the first finished model of each modality but text, whose first words come with others of their own. */
+const FIRST_OF_ITS_KIND = [["image", "picture"], ["audio", "voice"], ["video", "film"]] as const satisfies [Modality, Cue["id"]][];
+
 /** The scenes an action has just earned, in order, leaving out any already shown this game. */
 export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<Cue["id"]>): Cue[] {
   const cues: Cue[] = [];
@@ -46,8 +51,10 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
   if (a.type === "train" && (a.modality ?? "text") === "text") cues.push({ id: "training", family: a.family, budget: a.budget });
   const speaks = bestModel(after);
   if (!bestModel(before) && speaks) cues.push({ id: "words", score: speaks.score });
-  const draws = bestModel(after, "image");
-  if (!bestModel(before, "image") && draws) cues.push({ id: "picture", score: draws.score });
+  for (const [modality, id] of FIRST_OF_ITS_KIND) {
+    const made = bestModel(after, modality);
+    if (!bestModel(before, modality) && made) cues.push({ id, score: made.score });
+  }
   const ended = after.lastRun !== before.lastRun ? after.lastRun : null;
   if (ended?.kind === "finished" && ended.run.modality === "text") {
     const rival = frontierAt(after.quarter);
@@ -105,12 +112,32 @@ const PICTURE_CAPTIONS = {
   likeness: "It's the cat to the whisker. The cat is asking about royalties.",
 };
 
+/** What the first voice sounds like. It depends only on the benchmark score, as do the rest of these. */
+export const firstVoice = (score: number): "cat" | "muddle" | "you" => (score < 20 ? "cat" : score < 35 ? "muddle" : "you");
+
+const VOICE_CAPTIONS = {
+  cat: "It learned from recordings of the office. Only one member of staff had been speaking up.",
+  muddle: "It sounds just like a person, on a train, going into a tunnel.",
+  you: "It does a perfect impression of you calling the cat to dinner. The cat would now like dinner.",
+};
+
+/** What happens to the cat in the first film. */
+export const firstFilm = (score: number): "rug" | "glide" | "ride" => (score < 20 ? "rug" : score < 35 ? "glide" : "ride");
+
+const FILM_CAPTIONS = {
+  rug: "You asked for the cat crossing a room. It arrives, has a think and leaves as two.",
+  glide: "The cat is perfect. Its legs were told about the walking and declined.",
+  ride: "None of it happened. It would explain the bicycle, though.",
+};
+
 const FIRST_CUSTOMERS: Record<ProductId, string> = {
   api: "Somewhere across town, a procurement department opens a ticket about you.",
   chat: "Total strangers are using it. Several are trying to make it swear.",
   cli: "Somewhere across town, a security team asks who installed you.",
   gui: "Total strangers are using it. Most of them are making to-do lists.",
   image: "Total strangers are using it. Nearly all of them have asked for their dog, as a king.",
+  voice: "Total strangers are talking to it. Most of them want an egg timer.",
+  studio: "Somewhere across town, a marketing team loves it and asks if the logo could be bigger.",
 };
 
 export function captionFor(cue: Cue): { title: string; text: string } {
@@ -124,6 +151,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "words": return {
       title: "Your first model says hello", text: cue.score < 15 ? "It isn't much of a conversation. Nobody in the room cares." : "Nobody in the room typed that." };
     case "picture": return { title: "Your first picture", text: PICTURE_CAPTIONS[firstPicture(cue.score)] };
+    case "voice": return { title: "Your first voice", text: VOICE_CAPTIONS[firstVoice(cue.score)] };
+    case "film": return { title: "Your first film", text: FILM_CAPTIONS[firstFilm(cue.score)] };
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
@@ -163,7 +192,9 @@ export const GALLERY: Cue[] = [
   { id: "garage" }, { id: "rack" },
   ...FAMILIES.map((family, i): Cue => ({ id: "training", family, budget: 200 * 4 ** i })),
   { id: "words", score: 10 }, { id: "words", score: 20 }, { id: "words", score: 40 },
-  { id: "picture", score: 12 }, { id: "picture", score: 28 }, { id: "picture", score: 45 }, { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", budget: 400 },
+  { id: "picture", score: 12 }, { id: "picture", score: 28 }, { id: "picture", score: 45 },
+  ...[12, 28, 45].map((score): Cue => ({ id: "voice", score })), ...[12, 28, 45].map((score): Cue => ({ id: "film", score })),
+  { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", budget: 400 },
   { id: "technique", technique: "feedback" },
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },

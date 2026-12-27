@@ -4,7 +4,7 @@ import { CONFIG as C, MODALITIES, PRODUCT_IDS } from "../src/sim/config.ts";
 import type { ProductId } from "../src/sim/config.ts";
 import { apply, burn, frontierAt, newGame } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
-import { captionFor, cuesFor, firstPicture, GALLERY, MOST_AT_ONCE, schedule } from "../src/ui/milestones.ts";
+import { captionFor, cuesFor, firstFilm, firstPicture, firstVoice, GALLERY, MOST_AT_ONCE, schedule } from "../src/ui/milestones.ts";
 import type { Cue } from "../src/ui/milestones.ts";
 import { sceneFor } from "../src/ui/scenes.ts";
 import type { TechniqueId } from "../src/sim/config.ts";
@@ -104,7 +104,7 @@ test("each way the game can end has its scene, and nothing else plays alongside 
 /** The same game with every hidden truth changed, but nothing the player has seen. */
 const twist = (g: Game): Game => ({
   ...g,
-  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
 });
 
 test("until the game ends, scenes are the same whatever the hidden truth is", () => {
@@ -266,6 +266,33 @@ test("the first picture depends only on the benchmark score, and is described as
   assert.equal(new Set([10, 28, 45].map((score) => captionFor({ id: "picture", score }).text)).size, 3);
 });
 
+test("the first audio model and the first video model each get a scene, once, whatever else has been trained", () => {
+  for (const [modality, id] of [["audio", "voice"], ["video", "film"]] as const) {
+    const make: Action = { ...train, modality } as Action;
+    const start = smooth({ focus: 20, quarter: MODALITIES[modality].opens, models: [coder, { ...coder, modality: "image" }] });
+    assert.deepEqual(play(start, [make, ...finish, make]).earned.flat(), ["rack", id]);
+  }
+});
+
+test("the first voice and the first film depend only on the benchmark score, and hint at nothing hidden", () => {
+  assert.deepEqual([19.9, 20, 34.9, 35].map(firstVoice), ["cat", "muddle", "muddle", "you"]);
+  assert.deepEqual([19.9, 20, 34.9, 35].map(firstFilm), ["rug", "glide", "glide", "ride"]);
+  assert.match(sceneFor({ id: "voice", score: 40 }).alt, /Dinner time, puss!/);
+  assert.match(sceneFor({ id: "film", score: 40 }).alt, /rides a red bicycle/);
+  for (const id of ["voice", "film"] as const) {
+    assert.equal(new Set([10, 28, 45].map((score) => captionFor({ id, score }).text)).size, 3);
+    for (const score of [10, 28, 45]) assert.doesNotMatch(`${sceneFor({ id, score }).alt} ${captionFor({ id, score }).text}`, /Recurrent|Convolutional|Attention|scale/);
+  }
+  for (const modality of ["audio", "video"] as const) {
+    const making: Action[] = [{ ...train, modality } as Action, ...finish.slice(1)];
+    const finishing = making.reduce(apply, smooth({ focus: 20, quarter: MODALITIES[modality].opens }));
+    const after = apply(finishing, { type: "continue" });
+    const show = (b: Game, g: Game) => cuesFor(b, { type: "continue" }, g, new Set()).map((c) => [c, captionFor(c), sceneFor(c).alt]);
+    assert.equal(show(finishing, after).length, 1);
+    assert.deepEqual(show(finishing, after), show(twist(finishing), twist(after)));
+  }
+});
+
 test("no action is followed by more than two scenes, and the rest play when later quarters end", () => {
   const { earned, shown } = play({ ...busy(), focus: 20 }, [next, step("feedback"), next, next]);
   assert.deepEqual(earned, [["takeoff", "profit", "managers", "hire"], [], [], []]);
@@ -285,7 +312,7 @@ test("scenes left waiting come after newer ones, and an ending plays without the
 test("the gallery has every kind of scene, and each is described and about the right length", () => {
   // Listed as a record so that adding a scene without showing it here won't compile.
   const every: Record<Cue["id"], true> = {
-    garage: true, rack: true, training: true, words: true, picture: true, ahead: true, lost: true, technique: true, launch: true, coding: true,
+    garage: true, rack: true, training: true, words: true, picture: true, voice: true, film: true, ahead: true, lost: true, technique: true, launch: true, coding: true,
     takeoff: true, profit: true, board: true, managers: true, hire: true, finished: true, bankrupt: true, ousted: true,
   };
   assert.deepEqual(new Set(GALLERY.map((c) => c.id)), new Set(Object.keys(every)));
