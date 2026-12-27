@@ -1,6 +1,6 @@
 # Plan: research, products and modalities
 
-How to build Part 2 of the [game design](game-design.md). The rules live there. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
+How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 4 are built. The playtest is next.** The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
 
 ## The order, and why
 
@@ -43,7 +43,7 @@ A change to the code only, so later slices don't mix restructuring with new rule
 - Turn the revenue panel into a list of products.
 - Add a scripted player that sells in both markets.
 
-**Done when:** a player can run both products, can't launch without a free engineer, and is told why. Selling in both markets is a real alternative to picking one: neither median score is more than 25% above the other.
+**Done when:** a player can run both products, can't launch without a free engineer, and is told why. Selling in both markets is a real alternative to picking one: neither median score is more than 25% above the other. (True in ordinary play, but not for the careful player: see the checks below.)
 
 ### 3. Research
 
@@ -72,6 +72,13 @@ The largest slice in A. If it gets too big, split it after the second bullet.
 
 Run the playtest in the design's "How we'll judge it". **Go on to B only if most players hesitate over a choice made after their first launch.** If they don't, fix that first, because modalities would add more of the same.
 
+Scripted players leave four things to watch for:
+
+- **A flat late game.** The careful player finds real work for about 1.9 focus a quarter after launch, just short of the target of 2, and only 1.1 to 1.6 from Q3 2019 to Q3 2020. It fills the rest with consulting gigs. Do people run out of things to do by then, or consult only because nothing else is left?
+- **Selling in both markets.** Ordinary play does about as well with one market as with both, but the careful player does about 1.5 times as well with both. Does anyone who plays well see picking a market as a real choice?
+- **Tool use first.** Starting with another technique costs only a few percent, but the careful player and the one that knows the answer start with tool use in every game. Do people all do the same, and does it feel like a decision?
+- **The known shortcut.** The family that does worst in a cheap experiment is nearly always the scaler. Does anyone notice, and does it spoil their second game?
+
 ### 5. The longer game
 
 - Extend to 32 quarters, with up to three funding rounds, the second takeoff and the fourth focus.
@@ -98,25 +105,26 @@ Run the playtest in the design's "How we'll judge it". **Go on to B only if most
 
 ## Scripted checks for A
 
-Measured with `npm run balance` at 5,000 games each. It needs new columns for focus used after launch and quarters with no action.
+Two of these are missed, and two are met only just. The figures and how they were measured are in the design's [balance check](game-design.md#balance-check).
 
-| Check | Today | Target |
-|---|---|---|
-| Focus used per quarter after launch, careful player | 1.1 of 3 | At least 2 |
-| Quarters after launch with no action, careful player | 21% | 5% or less |
-| Quarters after launch with no action, player who knows the best architecture | 65% | 10% or less |
-| Researching beats only retraining | n/a | Higher median score |
-| No technique is always the right first choice | n/a | Best and worst within 25% on median score |
-| Following the readings beats any fixed order | n/a | Higher median score |
-| Launching everything as soon as possible isn't best | n/a | Lower median score than the careful player |
-| Part 1's claims about experimenting still hold | Pass | `tests/balance.test.ts` passes |
+| Check | Before Stage A | Target | Now |
+|---|---|---|---|
+| Focus used per quarter after launch, careful player | 1.1 of 3 | At least 2 | **Missed**, narrowly: 1.9 without gigs, and less late in the game. 3.0 with them |
+| Quarters after launch with no action, careful player | 21% | 5% or less | 0%, or 0–1% counting those with nothing but gigs |
+| Quarters after launch with no action, player who knows the best architecture | 65% | 10% or less | 0%, with or without those |
+| Selling in both markets and in one are both worth doing | n/a | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: both are worth about 1.5 times as much |
+| Researching beats only retraining | n/a | Higher median score | 44–45% higher |
+| Starting with the wrong technique isn't ruinous | n/a | Best and worst within 25% on median score | Within 5%, but tool use is the first choice of the careful player and the one that knows the answer in every game |
+| Following the readings beats any fixed order | n/a | Higher median score | 0.7–1.4% higher |
+| Launching everything as soon as possible isn't best | n/a | Lower median score than the careful player | 0.4–1.4% lower |
+| Part 1's claims about experimenting still hold | Pass | `tests/balance.test.ts` passes | Pass |
 
-Today's figures come from 2,000 games each. A scripted player only does what it's told, so these show that the game offers choices, not that they're fun.
+A scripted player only does what it's told, so these can show that the game offers choices, not that they're fun.
 
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
 - **Research is too slow to matter.** The careful player launches around Q6, leaving about ten quarters. If techniques arrive too late to pay off, cut their cost or length.
-- **Snowballing.** Several products in a market that quadruples could make winners unbeatable. The demand figures in the design are the first thing to lower.
+- **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.
 - **The training bet gets lost.** If techniques outweigh training, the heart of the game goes. A breakthrough is worth about as much as doubling a run's budget with the best architecture, and should never be worth much more.

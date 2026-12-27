@@ -53,6 +53,7 @@ export interface Pose {
   back?: boolean;
   /** Which way the eyes look, -1 to 1. */
   gaze?: number;
+  asleep?: boolean;
   /** Walking phase: any increasing number. */
   walk?: number;
   /** Seconds spent waving. */
@@ -154,7 +155,7 @@ export class Iso {
 
   person(x: number, y: number, look: Look, pose: Pose = {}) {
     const { ctx } = this;
-    const { sit, back, gaze = 0, walk, wave, carry, hop = 0, size = 1 } = pose;
+    const { sit, back, asleep, gaze = 0, walk, wave, carry, hop = 0, size = 1 } = pose;
     ctx.save();
     ctx.translate(...this.at(x, y));
     ctx.scale(size, size);
@@ -211,6 +212,11 @@ export class Iso {
       ctx.fillStyle = INK;
       for (const e of [-2.4, 2.4]) {
         ctx.beginPath();
+        if (asleep) {
+          ctx.arc(e, -38, 1.5, 0.3, Math.PI - 0.3);
+          ctx.stroke();
+          continue;
+        }
         ctx.arc(e + gaze * 1.8, -37.3, 0.95, 0, 7);
         ctx.fill();
       }

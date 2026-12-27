@@ -2,7 +2,8 @@
  * The cut-scenes. Each is a drawing that depends only on the time since it began, so it can
  * be skipped to its end, frozen for people who prefer less motion, or drawn at any moment.
  */
-import type { Family } from "../sim/config.ts";
+import { PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import type { Family, ProductId, TechniqueId } from "../sim/config.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { firstWords } from "./milestones.ts";
@@ -449,6 +450,95 @@ function words(score: number): Scene {
   };
 }
 
+const STEPS = ["Try it", "Try it again", "Write it down"];
+
+/** The same for every technique but for its name, so it can't say how strong one is. */
+function technique(id: TechniqueId): Scene {
+  const { name } = TECHNIQUES[id];
+  const BINDER = "#c8475a", SHELF = { x: 7.3, z: 2.2 };
+  return {
+    length: 6.8, night: false, centre: [4.9, 2.6, 1.5], size: [440, 380],
+    alt: `Your team ticks off the last of three steps on a whiteboard headed "${name}". Pages drop into a binder on the table. You carry it to an empty shelf, and everyone waves.`,
+    draw(s, t) {
+      room(s, 10, 5.4, 4, 1, "#eef3e2", "#c3d2b0");
+      s.on("left", 0.5, 0, 3.7, (c) => {
+        rect(c, 0, 0, 152, 76, PAPER);
+        c.fillStyle = INK;
+        c.font = "700 12px Archivo, sans-serif";
+        c.fillText(name, 8, 16);
+        c.fillRect(8, 20, c.measureText(name).width, 1.2);
+        c.save();
+        c.translate(88, 28);
+        c.scale(0.75, 0.95);
+        network(c, () => 1);
+        c.restore();
+        c.font = "600 10px Archivo, sans-serif";
+        STEPS.forEach((step, i) => {
+          const y = 28 + i * 15;
+          rect(c, 9, y, 9, 9, "#ffffff");
+          c.fillStyle = INK;
+          c.fillText(step, 24, y + 8);
+          // Two are done before we arrive. The last is ticked as we watch.
+          const p = i < 2 ? 1 : ease(t, 3, 0.35);
+          if (p <= 0) return;
+          c.save();
+          c.strokeStyle = "#2f8f5c";
+          c.lineWidth *= 2;
+          c.beginPath();
+          c.moveTo(10, y + 4);
+          c.lineTo(10 + 3 * clamp(p * 2), y + 4 + 4 * clamp(p * 2));
+          if (p > 0.5) c.lineTo(13 + 8 * (p * 2 - 1), y + 8 - 11 * (p * 2 - 1));
+          c.stroke();
+          c.restore();
+        });
+      });
+      // Room on the shelf for every technique there is.
+      const slot = 0.44, width = TECHNIQUE_IDS.length * slot + 0.1;
+      s.box(SHELF.x, 0, SHELF.z - 0.1, width, 0.55, 0.1, WOOD);
+      const binder = (x: number, y: number, z: number) => {
+        s.box(x, y, z, 0.32, 0.45, 0.72, BINDER);
+        s.on("left", x, y + 0.45, z + 0.72, (c) => rect(c, 2, 3, 4.3, 8, PAPER, false));
+      };
+      const picked = t > 3.9, walked = ease(t, 4, 1.2), put = ease(t, 5.2, 0.5);
+      if (put >= 1) binder(SHELF.x + 0.1, 0.06, SHELF.z);
+
+      const cheer = t > 5.8;
+      const joy = (i: number): Pose => (cheer ? { wave: Math.min(t, 7.8) + i, hop: t < 7.8 ? Math.abs(Math.sin((t - 5.8) * 6 + i)) * 0.3 : 0 } : {});
+      s.person(1.5, 1.2, TEAM[0], { back: !cheer, ...(t > 2.7 && t < 3.5 ? { wave: 0.14 } : {}), ...joy(0) });
+      const at = { x: 4.4 + 3.1 * walked, y: 2.1 - 0.8 * walked };
+      const walking = walked > 0 && walked < 1;
+      const you = () => s.person(at.x, at.y, YOU, { back: walked >= 1 && !cheer, gaze: picked ? 0.8 : 0, ...(walking ? { walk: t * 9 } : {}), ...joy(1) });
+      const held = () => {
+        if (!picked || put >= 1) return;
+        const from = { x: at.x + 0.1, y: at.y + 0.2, z: 0.75 };
+        s.fade(ease(t, 3.9, 0.2) * 3, () => binder(from.x + (SHELF.x + 0.1 - from.x) * put, from.y + (0.06 - from.y) * put, from.z + (SHELF.z - from.z) * put));
+      };
+      // Facing the shelf, you're between us and the binder.
+      for (const draw of walked < 1 ? [you, held] : [held, you]) draw();
+
+      s.person(2.7, 2.9, TEAM[1], { sit: true, gaze: cheer ? 0.6 : 0.8, ...joy(2), hop: 0 });
+      s.person(6.4, 2.9, TEAM[2], { sit: true, gaze: cheer ? 0.6 : -0.8, ...joy(3), hop: 0 });
+      table(s, 2.2, 3, 4.7, 1.3, 0.8, PINE);
+      if (!picked) {
+        s.box(4.1, 3.3, 0.9, 0.72, 0.6, 0.08, BINDER);
+        const lands = (page: number) => 0.5 + page * 0.3;
+        const page = (z: number) => s.on("top", 4.16, 3.35, z, (c) => {
+          rect(c, 0, 0, 0.6 * UNIT, 0.5 * UNIT, PAPER);
+          c.fillStyle = "#8fa396";
+          for (let l = 0; l < 4; l++) c.fillRect(2.5, 2.5 + l * 2.6, l === 3 ? 6 : 10, 1);
+        });
+        // The pile is one block, or the outlines of its pages would turn it black.
+        const pile = Array.from({ length: 7 }, (_, i) => i).filter((i) => t >= lands(i) + 0.55).length;
+        s.box(4.16, 3.35, 0.98, 0.6, 0.5, pile * 0.04, PAPER);
+        if (pile) page(0.98 + pile * 0.04);
+        for (let i = pile; i < 7; i++) s.drop(t, lands(i), (z) => page(1.02 + i * 0.04 + z));
+        s.drop(t, 3.3, (z) => s.box(4.1, 3.3, 1.26 + z, 0.72, 0.6, 0.06, BINDER));
+      }
+      plant(s, 9.3, 4.6);
+    },
+  };
+}
+
 function launch(market: "Enterprise" | "Consumer"): Scene {
   const N = 7, GAP = 2.1, mid = 3 * GAP + 0.7;
   return {
@@ -490,6 +580,113 @@ function launch(market: "Enterprise" | "Consumer"): Scene {
           house(s, x, y, seed, seed < reached * 0.75 ? LIME : seed > 0.9 ? "#b8a878" : "#22352e");
         }
       }
+    },
+  };
+}
+
+/** The first customer to hand their work over. */
+const CUSTOMER: Look = { shirt: "#4f9a8a", hair: "#8c4a1f", skin: "#f0c9a4" };
+
+/** What the customer sees: a terminal that fixes its own bug. Drawn 224 by 104. */
+function terminal(c: CanvasRenderingContext2D, t: number) {
+  rect(c, 0, 0, 224, 104, "#0c1a15");
+  c.font = "600 13px ui-monospace, monospace";
+  const typed = "> fix the login bug".slice(0, 2 + Math.floor(clamp((t - 0.5) / 0.9) * 17));
+  c.fillStyle = "#8fb39c";
+  c.fillText(typed, 10, 20);
+  if (t < 1.9) c.fillRect(12 + c.measureText(typed).width, 9, 7, 13);
+  c.fillStyle = LIME;
+  const lines: [from: number, text: string][] = [[1.9, "reading 41 files"], [2.6, "found it: line 212"], [3.3, "testing"], [5.2, "fixed. so sorry."]];
+  lines.forEach(([from, text], i) => c.fillText(text.slice(0, Math.floor(clamp((t - from) / 0.4) * text.length)), 10, 40 + i * 18));
+  for (let i = 0; i < 9 && t > 3.6; i++) rect(c, 76 + i * 15, 66, 10, 10, t > 3.9 + i * 0.13 ? LIME : "#e0604c", false);
+}
+
+/** What the customer sees: an app that builds itself, then gets tried out. Drawn 224 by 104. */
+function builder(c: CanvasRenderingContext2D, t: number) {
+  rect(c, 0, 0, 224, 104, PAPER);
+  rect(c, 0, 0, 224, 11, "#8fa396");
+  ["#e0604c", "#f0d35c", LIME].forEach((dot, i) => { c.fillStyle = dot; c.beginPath(); c.arc(8 + i * 9, 5.5, 2.6, 0, 7); c.fill(); });
+  c.fillStyle = INK;
+  c.font = "600 13px Archivo, sans-serif";
+  wrap("An app that feeds my cat".slice(0, Math.floor(clamp((t - 0.5) / 0.9) * 24)), 12).forEach((line, i) => c.fillText(line, 9, 32 + i * 16));
+  // The app, one piece at a time.
+  const piece = (from: number, x: number, y: number, draw: () => void) => {
+    const grown = spring(t, from, 0.35);
+    if (grown <= 0) return;
+    c.save();
+    c.translate(x, y);
+    c.scale(grown, grown);
+    draw();
+    c.restore();
+  };
+  piece(1.9, 164, 57, () => rect(c, -50, -40, 100, 80, "#dfe9f5"));
+  piece(2.5, 164, 41, () => {
+    c.fillStyle = "#e0701f";
+    c.beginPath();
+    c.moveTo(-14, -4); c.lineTo(-13, -18); c.lineTo(-5, -12); c.lineTo(5, -12); c.lineTo(13, -18); c.lineTo(14, -4);
+    c.arc(0, -1, 14, 0, Math.PI);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = INK;
+    for (const x of [-5, 5]) { c.beginPath(); c.arc(x, -3, 1.8, 0, 7); c.fill(); }
+    c.beginPath(); c.moveTo(-3, 4); c.lineTo(0, 6); c.lineTo(3, 4); c.stroke();
+  });
+  const clicks = [4.4, 4.9, 5.4], fed = clicks.filter((at) => t > at).length;
+  const down = clicks.some((at) => t > at && t < at + 0.15);
+  c.textAlign = "center";
+  piece(3.1, 164, 70, () => {
+    rect(c, -30, -9, 60, 18, down ? "#2c6e49" : "#3f9c6b");
+    c.fillStyle = PAPER; c.font = "700 11px Archivo, sans-serif"; c.fillText("FEED", 0, 4);
+  });
+  piece(3.6, 164, 91, () => { c.fillStyle = INK; c.font = "600 10px Archivo, sans-serif"; c.fillText(`Dinners today: ${fed}`, 0, 0); });
+  c.textAlign = "start";
+  const p = ease(t, 3.6, 0.7);
+  pointer(c, 40 + 148 * p, 92 - 25 * p, ease(t, 1.7, 0.3));
+}
+
+/** A mouse pointer that nobody is holding. */
+function pointer(c: CanvasRenderingContext2D, x: number, y: number, shown: number) {
+  c.save();
+  c.globalAlpha *= shown;
+  c.translate(x, y);
+  c.beginPath();
+  c.moveTo(0, 0); c.lineTo(0, 15); c.lineTo(4, 11.5); c.lineTo(7, 17); c.lineTo(9.5, 15.8); c.lineTo(6.8, 10.5); c.lineTo(11, 10); c.closePath();
+  c.fillStyle = PAPER; c.fill(); c.stroke();
+  c.restore();
+}
+
+function coding(product: ProductId): Scene {
+  const typed = product === "cli";
+  return {
+    length: 6.4, night: true, centre: [5, 2.8, 2.2], size: [430, 410],
+    alt: `Someone at home types a request and walks off to an armchair. Behind them, a big screen carries on alone: ${typed
+      ? "it finds a bug, turns a row of red tests green and apologises" : "an app for feeding a cat builds itself, and the pointer tries it out"}. They're asleep before it's done.`,
+    draw(s, t) {
+      room(s, 10, 5.6, 5.2, 1, "#93a3ae", "#8a7f70");
+      s.dim(0.45);
+      s.on("left", 0.7, 0, 4.85, (c) => { c.strokeStyle = INK; (typed ? terminal : builder)(c, t); });
+      s.glow(5, 0.4, 3, 190, typed ? LIME : "#cfe0ff", 0.2 + 0.14 * ease(t, 5.2, 0.5));
+
+      plant(s, 0.7, 1.1, 1.3);
+      // The chair's back and seat, then whoever is in it, then the arm nearest us.
+      const walked = ease(t, 1.7, 1.5), seated = walked >= 1;
+      s.box(7, 2.4, 0, 1.9, 0.4, 1.5, "#a9626a");
+      s.box(7, 2.8, 0, 1.9, 1.1, 0.5, "#a9626a");
+      s.box(7, 2.8, 0.5, 0.35, 1.1, 0.35, "#a9626a");
+      const asleep = t > 4.2;
+      if (seated) {
+        s.ctx.save();
+        // A sitting figure stops at the waist, so bring that down to the cushion and give them a lap.
+        s.ctx.translate(0, 15 - 0.5 * UNIT);
+        s.person(7.95, 3.2, CUSTOMER, { sit: true, size: 1.15, gaze: -0.8, asleep, hop: asleep ? 0.02 + Math.sin(t * 2.2) * 0.02 : 0 });
+        s.ctx.restore();
+        s.box(7.67, 3.2, 0.5, 0.56, 0.75, 0.22, "#33443c");
+      }
+      s.box(8.55, 2.8, 0.5, 0.35, 1.1, 0.35, "#a9626a");
+
+      desk(s, 2.6, 3.2, t < 1.7 ? CUSTOMER : null, { size: 1.15, hop: Math.abs(Math.sin(t * 14)) * (t > 0.5 && t < 1.4 ? 0.04 : 0) });
+      s.glow(4, 3.6, 1.2, 55, typed ? LIME : "#cfe0ff", 0.35);
+      if (t >= 1.7 && !seated) s.person(3.6 + 4.3 * walked, 3.05 + 0.85 * walked, CUSTOMER, { size: 1.15, walk: t * 9, gaze: 0.8 });
+      s.say(7.95, 3.2, "Zzz", spring(t, 4.4, 0.35), 2.15);
     },
   };
 }
@@ -722,7 +919,9 @@ export function sceneFor(cue: Cue): Scene {
     case "rack": return rack;
     case "training": return training(cue.family, cue.budget);
     case "words": return words(cue.score);
-    case "launch": return launch(cue.market);
+    case "technique": return technique(cue.technique);
+    case "launch": return launch(PRODUCTS[cue.product].market);
+    case "coding": return coding(cue.product);
     case "board": return board(cue.amount);
     case "hire": return hire(cue.role);
     case "finished": return finished(cue.worth);

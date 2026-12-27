@@ -3,7 +3,7 @@
  * already been given: it never draws on hidden state, so it can't leak the outcome.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { frontierAt, FORECAST_STAGES } from "../sim/game.ts";
+import { bestModel, frontierAt, FORECAST_STAGES } from "../sim/game.ts";
 import type { Game, RunResult, TrainingRun } from "../sim/game.ts";
 import { money, score } from "./format.ts";
 import { still } from "./motion.ts";
@@ -40,7 +40,7 @@ export class Theatre {
     this.run = g.run!;
     this.repaint = repaint;
     this.rival = frontierAt(g.quarter);
-    this.own = before.model?.score ?? null;
+    this.own = bestModel(before)?.score ?? null;
     this.addPart(g.run!, null);
   }
 
@@ -211,7 +211,7 @@ export class Theatre {
       const gap = s - this.rival;
       return `<p class="reveal" aria-hidden="true"><b id="reveal">${score(s)}</b> ±${C.finalMargin}</p>
         <h3><span class="sr">Your model scores ${score(s)} ±${C.finalMargin}. </span>${gap >= 0 ? `You beat the best rival by ${score(gap)}` : `${score(-gap)} behind the best rival`}</h3>
-        <p>${gap >= 0 && result.adopted ? "Nobody has a better model, for now." : !result.adopted ? "" : this.own === null ? "It works, but nobody will be impressed yet." : "It's the best you've built, but not the best there is."}
+        <p>${result.adopted && this.own !== null && s <= this.own ? "Your best model scores higher, but this one's techniques make it better for some products." : gap >= 0 && result.adopted ? "Nobody has a better model, for now." : !result.adopted ? "" : this.own === null ? "It works, but nobody will be impressed yet." : "It's the best you've built, but not the best there is."}
         ${result.adopted ? "" : "It doesn't beat the model you already have, so you'll keep using that one."}</p>
         <button class="primary" data-run="close">Back to the company</button>`;
     }

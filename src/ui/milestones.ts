@@ -3,9 +3,10 @@
  * tested, and fed only things the player already knows: a scene must never hint at a hidden
  * truth. (`finalScore` is safe because it is zero until the game is over.)
  */
-import { finalScore } from "../sim/game.ts";
+import { CODING, TECHNIQUES } from "../sim/config.ts";
+import { bestModel, finalScore, isFinished } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
-import type { Family, Market } from "../sim/config.ts";
+import type { Family, ProductId, TechniqueId } from "../sim/config.ts";
 import { money, quarterName } from "./format.ts";
 
 export type Cue =
@@ -13,7 +14,9 @@ export type Cue =
   | { id: "rack" }
   | { id: "training"; family: Family; budget: number }
   | { id: "words"; score: number }
-  | { id: "launch"; market: Market }
+  | { id: "technique"; technique: TechniqueId }
+  | { id: "launch"; product: ProductId }
+  | { id: "coding"; product: ProductId }
   | { id: "board"; amount: number }
   | { id: "hire"; role: Role }
   | { id: "finished"; worth: number }
@@ -25,8 +28,10 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
   const cues: Cue[] = [];
   if (a.type === "test" || a.type === "train") cues.push({ id: "rack" });
   if (a.type === "train") cues.push({ id: "training", family: a.family, budget: a.budget });
-  if (!before.model && after.model) cues.push({ id: "words", score: after.model.score });
-  if (a.type === "launch") cues.push({ id: "launch", market: a.market });
+  if (!before.models.length && after.models.length) cues.push({ id: "words", score: bestModel(after)!.score });
+  if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
+  if (a.type === "launch") cues.push({ id: "launch", product: a.product });
+  if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
   if (a.type === "raise") cues.push({ id: "board", amount: a.amount });
   if (after.outcome === "finished") cues.push({ id: "finished", worth: finalScore(after) });
   else if (after.outcome) cues.push({ id: after.outcome, quarter: after.quarter });
@@ -44,6 +49,13 @@ export function firstWords(score: number): string {
   return "Hello. What shall we build?";
 }
 
+const FIRST_CUSTOMERS: Record<ProductId, string> = {
+  api: "Somewhere across town, a procurement department opens a ticket about you.",
+  chat: "Total strangers are using it. Several are trying to make it swear.",
+  cli: "Somewhere across town, a security team asks who installed you.",
+  gui: "Total strangers are using it. Most of them are making to-do lists.",
+};
+
 export function captionFor(cue: Cue): { title: string; text: string } {
   switch (cue.id) {
     case "garage": return {
@@ -54,10 +66,13 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first model starts training", text: "It reads everything you could find and guesses the next word. The early guesses are terrible." };
     case "words": return {
       title: "Your first model says hello", text: cue.score < 15 ? "It isn't much of a conversation. Nobody in the room cares." : "Nobody in the room typed that." };
-    case "launch": return {
-      title: "Your first launch", text: cue.market === "Enterprise"
-        ? "Somewhere across town, a procurement department opens a ticket about you."
-        : "Total strangers are using it. Several are trying to make it swear." };
+    case "technique": return {
+      title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
+    case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };
+    case "coding": return {
+      title: "Your first coding product", text: cue.product === "cli"
+        ? "It fixed the bug, then wrote a longer apology than you would have."
+        : "Someone who has never written a line of code has shipped an app. It's for their cat." };
     case "board": return {
       title: `${money(cue.amount)} in the bank`, text: "The money comes with three new colleagues. You can't fire them." };
     case "hire": return {

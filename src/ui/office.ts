@@ -3,7 +3,7 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { frontierAt, runway } from "../sim/game.ts";
+import { bestModel, everSold, frontierAt, isFinished, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
@@ -20,7 +20,7 @@ export interface OfficeView {
   racks: number;
   hasModel: boolean;
   leading: boolean;
-  /** Revenue each quarter, as a share of the best one. Null until something is on sale. */
+  /** Revenue each quarter, as a share of the best one. Null until something has gone on sale. */
   revenue: number[] | null;
   confidence: number | null;
   mood: "fine" | "low" | "critical";
@@ -33,14 +33,16 @@ export function officeFor(g: Game): OfficeView {
   const spends = [...g.evidence.map((e) => e.cost), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.budget] : []))];
   const best = Math.max(1, ...g.history.map((h) => h.revenue));
   const left = runway(g);
+  const model = bestModel(g);
+  const trading = g.products.length > 0 || everSold(g);
   return {
-    moved: !!(g.product || g.raised),
+    moved: trading || !!g.raised,
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: spends.length ? racksFor(Math.max(...spends)) : 0,
-    hasModel: !!g.model,
-    leading: !!g.model && g.model.score > frontierAt(g.quarter),
-    revenue: g.product ? g.history.map((h) => h.revenue / best) : null,
+    hasModel: !!model,
+    leading: !!model && model.score > frontierAt(g.quarter),
+    revenue: trading ? g.history.map((h) => h.revenue / best) : null,
     confidence: g.board?.confidence ?? null,
     mood: left < 1 ? "critical" : left < 2.5 ? "low" : "fine",
   };
@@ -64,7 +66,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (from.board && to.board && to.board.confidence < from.board.confidence) return { who: "board", text: "We expected more." };
     if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
-    if (from.revenue === 0 && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
+    if (!everSold(from) && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
     return null;
   }
   if (to.lastRun && to.lastRun !== from.lastRun) {
@@ -74,7 +76,15 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     return s! > frontierAt(to.quarter) ? { who: "team", text: "We beat everyone!", cheer: true } : { who: "team", text: "We'll get them next time." };
   }
   if (to.evidence.length > from.evidence.length) return { who: "team", text: `It reads ${score(to.evidence.at(-1)!.reading)}.` };
-  if (to.product !== from.product) return { who: "you", text: "We're live!", cheer: true };
+  if (to.projects !== from.projects) {
+    const step = to.projects.find((p) => !from.projects.includes(p));
+    const latest = step?.readings.at(-1);
+    if (step && isFinished(to, step.technique)) return { who: "team", text: "We wrote it all down." };
+    if (latest) return { who: "team", text: `It reads ${score(latest.value)}.` };
+  }
+  if (to.models.some((m) => !from.models.includes(m))) return { who: "team", text: "It's picked up a thing or two." };
+  if (to.products.some((p) => !from.products.some((q) => q.id === p.id))) return { who: "you", text: "We're live!", cheer: true };
+  if (to.products.length < from.products.length) return { who: "you", text: "Take the page down." };
   if (to.raised !== from.raised) return { who: "board", text: "Love it." };
   if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };

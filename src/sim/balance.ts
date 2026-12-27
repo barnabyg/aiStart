@@ -1,13 +1,44 @@
-/** Plays every scripted player many times and prints how they did: npm run balance [games] */
+/** Plays every scripted player many times and prints how they did: npm run balance [games] [first seed] */
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { PLAYERS, summarise } from "./players.ts";
+import type { Summary } from "./players.ts";
 
 const games = Number(process.argv[2] ?? 5000);
-const pct = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
-const num = (x: number) => Math.round(x).toLocaleString("en-US");
+/** Another first seed gives a separate set of games, to tell a real difference from luck. */
+const from = Number(process.argv[3] ?? 0);
+/** Set only in the processes this script starts: the one player to play. */
+const only = process.argv[4];
+const PROCESSES = 4;
 
-console.log("| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler |");
-console.log("|---|---|---|---|---|---|");
-for (const player of PLAYERS) {
-  const s = summarise(player, games);
-  console.log(`| ${s.name} | ${pct(s.bankrupt)} | ${pct(s.ousted)} | ${num(s.median)} | ${num(s.top10)} | ${pct(s.foundScaler)} |`);
+/** Plays one scripted player in its own process. Games depend only on their seed, so the order doesn't matter. */
+const playApart = (player: number) =>
+  new Promise<Summary>((resolve, reject) => {
+    fork(fileURLToPath(import.meta.url), [String(games), String(from), String(player)])
+      .once("message", (s) => resolve(s as Summary))
+      .once("error", reject)
+      .once("disconnect", () => reject(new Error(`No result for "${PLAYERS[player]!.name}".`)));
+  });
+
+if (only) {
+  process.send!(summarise(PLAYERS[Number(only)]!, games, from));
+} else {
+  const rows: Summary[] = [];
+  const queue = PLAYERS.keys();
+  await Promise.all(Array.from({ length: PROCESSES }, async () => {
+    for (const player of queue) rows[player] = await playApart(player);
+  }));
+  print(rows);
+}
+
+function print(rows: Summary[]) {
+  const pct = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
+  const num = (x: number) => Math.round(x).toLocaleString("en-US");
+  const focus = (x: number | null) => (x === null ? "n/a" : x.toFixed(1));
+
+  console.log("| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|");
+  for (const s of rows) {
+    console.log(`| ${s.name} | ${pct(s.bankrupt)} | ${pct(s.ousted)} | ${num(s.median)} | ${num(s.top10)} | ${pct(s.foundScaler)} | ${focus(s.focusAfterLaunch)} | ${focus(s.workAfterLaunch)} | ${pct(s.idleAfterLaunch)} | ${pct(s.noWorkAfterLaunch)} |`);
+  }
 }

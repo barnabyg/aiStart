@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG as C, FAMILIES } from "../src/sim/config.ts";
+import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  apply, blocked, burn, consultIncome, finalScore, FOCUS_COST, frontierAt, maxRaise, newGame, pastItsUse, quarterRevenue, runway,
-  trueCapability, valuation,
+  apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
+  newGame, nextProject, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
+import type { ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
 const play = (g: Game, ...actions: Action[]) => actions.reduce(apply, g);
@@ -23,10 +24,29 @@ function runWith(spike: boolean): Game {
 /** A company holding a model of known capability. */
 function withModel(capability: number, seed = 1): Game {
   const g = newGame(seed);
-  g.model = { family: "Attention", score: capability, margin: 2, quarter: 1 };
-  g.secret.capability = capability;
+  g.models = [{ family: "Attention", score: capability, margin: 2, quarter: 1, techniques: [] }];
+  g.secret.capabilities = [capability];
   return g;
 }
+
+const research = (technique: TechniqueId): Action => ({ type: "research", technique });
+
+/** Works on a technique until it's finished, one step a quarter. */
+const finish = (g: Game, technique: TechniqueId) => play(g, research(technique), end, research(technique), end, research(technique));
+
+/** The same game with the techniques' hidden strengths swapped for chosen ones. */
+const withStrengths = (g: Game, strengths: Partial<Record<TechniqueId, Strength>>): Game =>
+  ({ ...g, secret: { ...g.secret, strengths: { ...g.secret.strengths, ...strengths } } });
+
+/** Trains to the end, rolling back any spike. */
+function trainOut(g: Game, budget = 400): Game {
+  g = apply(g, { ...train, budget } as Action);
+  while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
+  return g;
+}
+
+/** The product that sells to the market about to take off, and the one that doesn't. */
+const hotAndCold = (g: Game): [ProductId, ProductId] => (g.secret.hotMarket === "Enterprise" ? ["api", "chat"] : ["chat", "api"]);
 
 test("the same seed and actions replay to the same game", () => {
   const script: Action[] = [{ type: "test", family: "Recurrent", budget: 60 }, { type: "consult" }, { type: "scout" }, end];
@@ -46,9 +66,9 @@ test("apply never changes the state it is given, whatever the action", () => {
     const quarters: Action[][] = [
       [{ type: "raise", amount: 1000 }, { type: "consult" }],
       [train, { type: "scout" }],
-      [{ type: "launch", market: "Consumer" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", budget: 30 }],
-      [train],
-      [], [], [],
+      [{ type: "launch", product: "chat" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", budget: 30 }],
+      [{ type: "launch", product: "api" }, { type: "retire", product: "chat" }, train],
+      [research("feedback"), research("context")], [research("feedback")], [research("feedback"), update],
     ];
     for (const actions of quarters) {
       for (const a of [...actions, end]) {
@@ -77,7 +97,7 @@ test("hidden truths vary: each family gets a distinct profile, and every family 
 test("capability matches the design table, with the cheap-test ranking reversed at scale", () => {
   const row = (p: "scaler" | "steady" | "plateau") => [50, 200, 400, 800, 1600].map((b) => trueCapability(p, b));
   assert.deepEqual(row("scaler"), [5, 23, 32, 41, 50]);
-  assert.deepEqual(row("steady"), [14, 26, 32, 38, 44]);
+  assert.deepEqual(row("steady"), [15, 25, 30, 35, 40]);
   assert.deepEqual(row("plateau"), [22, 28, 31, 34, 37]);
 });
 
@@ -112,18 +132,32 @@ test("hires cost focus now, and arrive and draw pay next quarter", () => {
   assert.deepEqual([g.researchers, burn(g), g.cash], [3, 195, 850]);
 });
 
-test("engineers can't be hired past the revenue cap, counting any still to join; researchers can", () => {
+test("engineers are limited to one per product, one for the next launch if there is one, and two to spare, counting any still to join", () => {
   const engineer: Action = { type: "hire", role: "engineer" };
-  const researcher: Action = { type: "hire", role: "researcher" };
-  const one = play(newGame(1), engineer);
-  assert.equal(blocked(one, engineer), null);
-  const joining = apply(one, engineer);
-  const joined = apply(joining, end);
-  for (const g of [joining, joined]) {
+  const limit = (g: Game) => {
+    g = { ...g, focus: 99 };
+    while (!blocked(g, engineer)) g = apply(g, engineer);
     assert.equal(blocked(g, engineer), "More engineers won't add revenue.");
-    assert.equal(blocked(g, researcher), null);
-  }
-  assert.equal(joined.engineers, 3);
+    assert.equal(blocked(apply(g, end), engineer), "More engineers won't add revenue.", "once they've started, too");
+    assert.equal(blocked(g, { type: "hire", role: "researcher" }), null);
+    return g.engineers + g.arriving.engineer;
+  };
+  const none = { ...withModel(20), engineers: 2 };
+  const one = apply(none, { type: "launch", product: "api" });
+  const two = apply(one, { type: "launch", product: "chat" });
+  // The coding products are still to come, even while they're locked.
+  assert.deepEqual([none, one, two].map(limit), [3, 4, 5]);
+  const everything = play(withModels([40, "tools"]), launch("api"), launch("chat"), launch("cli"), launch("gui"));
+  assert.equal(limit({ ...everything, engineers: 4 }), 6);
+});
+
+test("each engineer beyond one per product adds 25% to the revenue of every product, up to 50%", () => {
+  const selling = (engineers: number, ...products: ProductId[]): Game =>
+    ({ ...withModel(frontierAt(1)), engineers, products: products.map((id) => ({ id, since: 1, effort: "normal" })) });
+  // Level with the best rival, a product earns a quarter of its $350k market.
+  const each = 87.5;
+  assert.deepEqual([1, 2, 3, 4].map((n) => quarterRevenue(selling(n, "api"))), [each, each * 1.25, each * 1.5, each * 1.5]);
+  assert.deepEqual([2, 3, 4, 5].map((n) => quarterRevenue(selling(n, "api", "chat"))), [each * 2, each * 2.5, each * 3, each * 3]);
 });
 
 test("nothing can be bought without the cash, or below its minimum", () => {
@@ -132,7 +166,7 @@ test("nothing can be bought without the cash, or below its minimum", () => {
   assert.ok(blocked(g, { type: "test", family: "Attention", budget: 29 }));
   assert.ok(blocked(g, { type: "test", family: "Attention", budget: NaN }));
   assert.ok(blocked(g, { type: "train", family: "Attention", budget: 199 }));
-  assert.ok(blocked(g, { type: "launch", market: "Consumer" }));
+  assert.ok(blocked(g, { type: "launch", product: "chat" }));
 });
 
 test("a clean run pauses three times, then yields a model close to its true capability", () => {
@@ -146,13 +180,13 @@ test("a clean run pauses three times, then yields a model close to its true capa
   }
   assert.equal(g.run, null);
   assert.equal(g.lastRun!.kind, "finished");
-  assert.ok(Math.abs(g.model!.score - g.secret.capability) < 10);
+  assert.ok(Math.abs(bestModel(g)!.score - g.secret.capabilities[0]!) < 10);
   assert.equal(g.focus, 1);
 });
 
 test("killing a run refunds the unspent budget but not the focus", () => {
   const first = apply(runWith(false), { type: "kill" });
-  assert.deepEqual([first.cash, first.focus, first.model], [600 + 300, 1, null]);
+  assert.deepEqual([first.cash, first.focus, bestModel(first)], [600 + 300, 1, null]);
   const third = play(runWith(false), { type: "continue" }, { type: "continue" }, { type: "kill" });
   assert.equal(third.cash, 600 + 100);
 });
@@ -161,7 +195,7 @@ test("a spike must be answered, and rolling back costs 40% of the budget's effec
   const g = runWith(true);
   assert.ok(blocked(g, { type: "continue" }));
   const back = apply(g, { type: "rollBack" });
-  const { slope } = { scaler: { slope: 9 }, steady: { slope: 6 }, plateau: { slope: 3 } }[g.secret.profiles.Attention];
+  const { slope } = { scaler: { slope: 9 }, steady: { slope: 5 }, plateau: { slope: 3 } }[g.secret.profiles.Attention];
   near(back.secret.run!.final - g.secret.run!.final, slope * Math.log2(0.6));
   assert.equal(blocked(back, { type: "continue" }), null);
 });
@@ -177,41 +211,105 @@ test("pushing on either costs nothing or loses the run", () => {
       assert.equal(next.secret.run!.final, g.secret.run!.final);
     } else {
       seen.lost++;
-      assert.deepEqual([next.lastRun!.kind, next.cash, next.model], ["lost", 600, null]);
+      assert.deepEqual([next.lastRun!.kind, next.cash, bestModel(next)], ["lost", 600, null]);
     }
   }
   assert.ok(seen.lost > 5 && seen.fine > 5, JSON.stringify(seen));
 });
 
 test("a worse-scoring model doesn't replace a better one", () => {
-  let g = withModel(90);
+  let g = apply({ ...withModel(90), focus: 4 }, { type: "launch", product: "api" });
+  const earned = quarterRevenue(g);
   g = apply(g, train);
   while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
   assert.equal(g.lastRun!.adopted, false);
-  assert.deepEqual([g.model!.score, g.secret.capability], [90, 90]);
+  assert.deepEqual([bestModel(g)!.score, quarterRevenue(g)], [90, earned]);
+});
+
+test("a better-scoring model goes straight into the product on sale", () => {
+  let g = apply({ ...withModel(1), cash: 1e4, focus: 3 }, { type: "launch", product: "api" });
+  const earned = quarterRevenue(g);
+  g = apply(g, { ...train, budget: 1600 });
+  while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
+  assert.equal(g.lastRun!.adopted, true);
+  assert.equal(bestModel(g)!.score, g.lastRun!.score);
+  assert.ok(quarterRevenue(g) > earned * 2);
+});
+
+test("the API sells to Enterprise and Chat to Consumer, and a launch adds to what is on sale", () => {
+  assert.deepEqual([PRODUCTS.api.market, PRODUCTS.chat.market], ["Enterprise", "Consumer"]);
+  const api = apply({ ...withModel(frontierAt(1)), engineers: 2 }, { type: "launch", product: "api" });
+  assert.deepEqual([api.cash, api.focus], [940, 2]);
+  assert.equal(blocked(api, { type: "launch", product: "api" }), "API is already on sale.");
+  const both = apply(api, { type: "launch", product: "chat" });
+  assert.deepEqual([both.cash, both.focus], [880, 1]);
+  assert.deepEqual(both.products.map((p) => p.id), ["api", "chat"]);
+});
+
+test("a launch needs an engineer who has started and isn't on another product", () => {
+  const launch: Action = { type: "launch", product: "chat" };
+  const g = apply(withModel(20), { type: "launch", product: "api" });
+  assert.equal(blocked(g, launch), "Every product needs an engineer, and yours are all busy. Hire one or retire a product.");
+  const hired = apply(g, { type: "hire", role: "engineer" });
+  assert.equal(blocked(hired, launch), "Every product needs an engineer, and yours are all busy. Your new one starts next quarter.");
+  assert.equal(blocked(apply(hired, end), launch), null);
+});
+
+test("retiring a product is free, stops its revenue and releases its engineer", () => {
+  const g = play({ ...withModel(frontierAt(1)), engineers: 2 }, { type: "launch", product: "api" }, { type: "launch", product: "chat" });
+  const spent = { ...g, focus: 0, cash: 0 };
+  const after = apply(spent, { type: "retire", product: "api" });
+  assert.deepEqual([after.focus, after.cash], [0, 0]);
+  assert.deepEqual(after.products.map((p) => p.id), ["chat"]);
+  // One product level with its rival, and the freed engineer's 25%.
+  assert.equal(quarterRevenue(after), 87.5 * 1.25);
+  assert.equal(blocked(after, { type: "retire", product: "api" }), "API isn't on sale.");
+  assert.equal(blocked({ ...after, focus: 1, cash: 60 }, { type: "launch", product: "api" }), null, "it can come back");
+  assert.equal(quarterRevenue(apply(after, { type: "retire", product: "chat" })), 0);
+});
+
+test("the revenue behind the valuation and the board's target is the total, with a record of what each product sold", () => {
+  const start = { ...withModel(frontierAt(1)), engineers: 2, board: { target: 170, due: 1, confidence: 2 } };
+  const g = play(start, { type: "launch", product: "api" }, { type: "launch", product: "chat" }, end);
+  assert.equal(g.revenue, 175);
+  assert.deepEqual(g.history.at(-1)!.sales, { api: 87.5, chat: 87.5 });
+  assert.equal(g.board!.confidence, 3, "either product alone would have missed the target");
+  near(valuation(g), 3000 + 12 * 175 + 250 * (8 - C.frontierGrowth));
+});
+
+test("each product runs on the model with the best visible quality for it, whatever the models can really do", () => {
+  const g = withModel(20);
+  g.models.push({ ...g.models[0]!, score: 30 }, { ...g.models[0]!, score: 25 });
+  g.secret.capabilities.push(16, 60);
+  for (const product of ["api", "chat"] as const) {
+    assert.equal(modelFor(g, product), g.models[1]);
+    assert.equal(quality(g, product), 30);
+    assert.equal(rivalQuality(g, product), 16);
+    // Sales follow the truth: that model is only level with the best rival.
+    assert.equal(quarterRevenue(apply(g, { type: "launch", product })), 87.5);
+  }
+  assert.deepEqual([modelFor(newGame(1), "api"), quality(newGame(1), "api")], [null, null]);
 });
 
 test("matching the frontier earns a quarter of the market, and only the hot market takes off", () => {
-  const g = withModel(frontierAt(1));
-  g.product = { market: g.secret.hotMarket, since: 1 };
-  near(quarterRevenue(g), 350 * 0.25);
-
-  g.quarter = g.secret.takeoff;
-  g.secret.capability = frontierAt(g.quarter);
-  const hot = quarterRevenue(g);
-  g.product.market = g.secret.hotMarket === "Consumer" ? "Enterprise" : "Consumer";
-  near(hot / quarterRevenue(g), 4);
+  for (const id of ["api", "chat"] as const) {
+    near(quarterRevenue(apply(withModel(frontierAt(1)), { type: "launch", product: id })), 350 * 0.25);
+  }
+  const { takeoff } = newGame(1).secret;
+  const g = { ...withModel(frontierAt(takeoff)), quarter: takeoff };
+  const [hot, cold] = hotAndCold(g).map((product) => quarterRevenue(apply(g, { type: "launch", product })));
+  near(hot! / cold!, 3);
 });
 
-test("takeoff is announced once you sell in that market, and never if you don't", () => {
-  const start = withModel(60);
-  const { hotMarket: hot, takeoff } = start.secret;
-  const cold = hot === "Consumer" ? "Enterprise" : "Consumer";
-  const sell = (market: typeof hot, quarter: number): Game => ({ ...start, cash: 1e5, quarter, product: { market, since: 1 } });
+test("takeoff is announced once any product has sold in that market, and never if none does", () => {
+  const start = { ...withModel(60), cash: 1e5, engineers: 2 };
+  const { hotMarket, takeoff } = start.secret;
+  const [hot, cold] = hotAndCold(start);
+  const sell = (product: ProductId, quarter: number): Game => apply({ ...start, quarter }, { type: "launch", product });
 
   const early = apply(sell(hot, takeoff - 1), end);
   assert.equal(early.tookOff, null);
-  assert.equal(apply(early, end).tookOff, hot);
+  assert.equal(apply(early, end).tookOff, hotMarket);
 
   let g = sell(cold, takeoff);
   while (!g.outcome) {
@@ -219,11 +317,12 @@ test("takeoff is announced once you sell in that market, and never if you don't"
     assert.equal(g.tookOff, null);
   }
 
-  const late = play(sell(cold, takeoff), end, { type: "launch", market: hot });
-  assert.equal(late.tookOff, null, "launching alone shouldn't give it away");
-  const seen = apply(late, end);
-  assert.equal(seen.tookOff, hot);
-  assert.equal(play(seen, { type: "launch", market: cold }, end).tookOff, hot, "it isn't forgotten");
+  const both = play(sell(cold, takeoff), end, { type: "launch", product: hot });
+  assert.equal(both.tookOff, null, "launching alone shouldn't give it away");
+  assert.equal(play(both, { type: "retire", product: hot }, end).tookOff, null, "it has to have sold something");
+  const seen = apply(both, end);
+  assert.equal(seen.tookOff, hotMarket);
+  assert.equal(play(seen, { type: "retire", product: hot }, end).tookOff, hotMarket, "it isn't forgotten");
 });
 
 test("raising dilutes, can only happen once, and is capped at half the valuation", () => {
@@ -242,7 +341,7 @@ test("experiments are past their use after a launch but stay allowed; raising is
   const past = (g: Game) => (Object.keys(FOCUS_COST) as (keyof typeof FOCUS_COST)[]).filter((a) => pastItsUse(g, a));
   const g = withModel(30);
   assert.deepEqual(past(g), [], "holding a model isn't enough");
-  const launched = apply(g, { type: "launch", market: "Consumer" });
+  const launched = apply(g, { type: "launch", product: "chat" });
   assert.deepEqual(past(launched), ["test"]);
   assert.equal(blocked(launched, { type: "test", family: "Recurrent", budget: 30 }), null);
   assert.deepEqual(past(apply(g, { type: "raise", amount: 1000 })), ["raise"]);
@@ -269,8 +368,647 @@ test("doing nothing goes bankrupt in quarter 7", () => {
 test("the game ends after quarter 16 and scores true capability, not the benchmark", () => {
   const g = withModel(60);
   g.quarter = C.quarters;
-  g.model!.score = 90;
+  g.models[0]!.score = 90;
   const over = apply(g, end);
   assert.deepEqual([over.outcome, over.quarter], ["finished", 16]);
-  near(finalScore(over), 3000 + 250 * (60 - 50.5 + 8) + 850);
+  near(finalScore(over), 3000 + 250 * (60 - 46 + 8) + 850);
+});
+
+test("strengths are one breakthrough, one dead end and three solid, and any technique can be either extreme", () => {
+  const extremes = { breakthrough: new Set<string>(), deadEnd: new Set<string>() };
+  for (let seed = 0; seed < 200; seed++) {
+    const { strengths } = newGame(seed).secret;
+    assert.deepEqual(TECHNIQUE_IDS.map((t) => strengths[t]).sort(), ["breakthrough", "deadEnd", "solid", "solid", "solid"]);
+    for (const kind of ["breakthrough", "deadEnd"] as const) extremes[kind].add(TECHNIQUE_IDS.find((t) => strengths[t] === kind)!);
+  }
+  assert.deepEqual([extremes.breakthrough.size, extremes.deadEnd.size], [5, 5]);
+});
+
+test("old seeds keep the architectures, hot market, takeoff and dice they had before techniques", () => {
+  // Recorded before techniques were added.
+  const before = [
+    [1, -1263671339, ["plateau", "scaler", "steady"], "Consumer", 14],
+    [2, -1263671338, ["steady", "scaler", "plateau"], "Enterprise", 11],
+    [7, -1263671333, ["steady", "plateau", "scaler"], "Consumer", 12],
+    [42, -1263671298, ["plateau", "scaler", "steady"], "Consumer", 12],
+    [123456, -1263547884, ["scaler", "plateau", "steady"], "Consumer", 9],
+  ] as const;
+  for (const [seed, dice, profiles, market, takeoff] of before) {
+    const { rng, secret } = newGame(seed);
+    assert.deepEqual([rng, FAMILIES.map((f) => secret.profiles[f]), secret.hotMarket, secret.takeoff], [dice, [...profiles], market, takeoff]);
+  }
+});
+
+test("a project takes three steps at 1 focus and $50k each, with readings after the first two", () => {
+  let g = apply(newGame(3), research("feedback"));
+  assert.deepEqual([g.focus, g.cash], [2, 950]);
+  assert.deepEqual(projectOf(g, "feedback")!.readings.map((r) => r.margin), [1.5]);
+  g = play(g, end, research("feedback"));
+  assert.deepEqual(projectOf(g, "feedback")!.readings.map((r) => r.margin), [1.5, 1]);
+  assert.deepEqual(finishedTechniques(g), []);
+  g = play(g, end, research("feedback"));
+  assert.equal(projectOf(g, "feedback")!.readings.length, 2);
+  assert.deepEqual(finishedTechniques(g), ["feedback"]);
+  assert.equal(blocked(apply(g, end), research("feedback")), "You've already finished learning from feedback.");
+  assert.equal(blocked({ ...newGame(3), cash: 49 }, research("feedback")), "Not enough cash.");
+});
+
+test("readings centre on the true strength, with typical errors of 1.5 and then 1", () => {
+  for (const [strength, points] of [["breakthrough", 10], ["solid", 5], ["deadEnd", 1]] as const) {
+    const errors: [number[], number[]] = [[], []];
+    for (let seed = 0; seed < 1500; seed++) {
+      const g = play(withStrengths(newGame(seed), { context: strength }), research("context"), end, research("context"));
+      projectOf(g, "context")!.readings.forEach((r, i) => errors[i]!.push(r.value - points));
+    }
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    for (const [i, margin] of [1.5, 1].entries()) {
+      assert.ok(Math.abs(mean(errors[i]!)) < margin * 0.1, `${strength} is off by ${mean(errors[i]!)}`);
+      const spread = Math.sqrt(mean(errors[i]!.map((e) => e * e)));
+      assert.ok(Math.abs(spread - margin) < margin * 0.1, `spread ${spread}`);
+    }
+  }
+});
+
+test("a project moves one step a quarter, and every two researchers allow one more project", () => {
+  const busy = "Each project keeps two researchers busy for the quarter, and nobody is free.";
+  const two = apply(newGame(1), research("feedback"));
+  assert.equal(blocked(two, research("feedback")), "One step a quarter. Learning from feedback has had this quarter's.");
+  assert.equal(blocked(two, research("context")), busy);
+  assert.equal(blocked(apply(two, end), research("context")), null);
+  const with_ = (researchers: number) => apply({ ...newGame(1), researchers }, research("feedback"));
+  assert.equal(blocked(with_(3), research("context")), busy);
+  assert.equal(blocked(with_(4), research("context")), null);
+});
+
+test("the next research project is a known number of researchers away, counting any still to join, until there's nothing for it to do", () => {
+  const start = newGame(1);
+  assert.deepEqual(nextProject(start), { hires: 2, projects: 2 });
+  const joining = apply(start, { type: "hire", role: "researcher" });
+  assert.deepEqual(nextProject(joining), { hires: 1, projects: 2 });
+  assert.deepEqual(nextProject(apply(joining, end)), { hires: 1, projects: 2 });
+  assert.deepEqual(nextProject({ ...start, researchers: 4 }), { hires: 2, projects: 3 });
+  assert.deepEqual(nextProject(knowing(start, "feedback", "context", "tools")), { hires: 2, projects: 2 }, "two are left to research");
+  assert.equal(nextProject(knowing(start, "feedback", "context", "tools", "serving")), null, "one is left, and there are people for it");
+});
+
+test("a paused project keeps its progress", () => {
+  const g = play(newGame(1), research("feedback"), end, research("context"), end, end, research("feedback"));
+  assert.deepEqual([projectOf(g, "feedback")!.steps, projectOf(g, "context")!.steps], [2, 1]);
+});
+
+test("models trained after a technique is finished include it, but not a run already under way", () => {
+  const rich = { ...newGame(1), cash: 1e5 };
+  assert.deepEqual(bestModel(trainOut(play(rich, research("feedback"))))!.techniques, [], "an unfinished one adds nothing");
+  const done = apply(finish(rich, "feedback"), end);
+  assert.deepEqual(bestModel(trainOut(done))!.techniques, ["feedback"]);
+
+  // A run plays out within a quarter, so this can only be staged.
+  let g = apply(rich, train);
+  g.projects = done.projects;
+  while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
+  assert.deepEqual(bestModel(g)!.techniques, []);
+});
+
+test("a product gains its share of a technique's true points in sales, and of the latest reading on screen", () => {
+  const sells = (id: ProductId, capability: number) => quarterRevenue(apply(withModel(capability), { type: "launch", product: id }));
+  const shares = { feedback: { api: 0.5, chat: 1 }, context: { api: 0.5, chat: 0 } } as const;
+  for (const technique of ["feedback", "context"] as const) {
+    for (const id of ["api", "chat"] as const) {
+      for (const [strength, points] of [["breakthrough", 10], ["solid", 5], ["deadEnd", 1]] as const) {
+        const g = withStrengths(withModel(20), { [technique]: strength });
+        g.models = [{ ...g.models[0]!, techniques: [technique] }];
+        near(quarterRevenue(apply(g, { type: "launch", product: id })), sells(id, 20 + points * shares[technique][id]));
+        assert.equal(quality(g, id), 20 + 5 * shares[technique][id], "without a reading it counts as solid");
+        g.projects = [{ technique, steps: 3, worked: 1, readings: [{ value: 2, margin: 4, quarter: 1 }, { value: 7, margin: 2, quarter: 2 }] }];
+        assert.equal(quality(g, id), 20 + 7 * shares[technique][id]);
+      }
+    }
+  }
+});
+
+test("what the player is shown for a technique says when it's a guess, and stays between a dead end and a breakthrough", () => {
+  const g = newGame(1);
+  assert.deepEqual(estimate(g, "context"), { points: 5, margin: null });
+  const read = (value: number) => estimate({ ...g, projects: [{ technique: "context", steps: 1, worked: 1, readings: [{ value, margin: 4, quarter: 1 }] }] }, "context");
+  assert.deepEqual(read(6.5), { points: 6.5, margin: 4 });
+  assert.deepEqual([read(-3).points, read(15).points], [1, 10]);
+});
+
+test("a product can run on an older or lower-scoring model if its techniques make it better there", () => {
+  const g = withModel(30);
+  g.models.push({ ...g.models[0]!, score: 27, techniques: ["feedback"] });
+  g.secret.capabilities.push(27);
+  assert.equal(modelFor(g, "chat"), g.models[1], "27 + 5 beats 30");
+  assert.equal(modelFor(g, "api"), g.models[0], "27 + 2.5 doesn't");
+});
+
+test("a finished model that some product will run on counts as adopted, even if it scores lower", () => {
+  let ready = apply(finish({ ...newGame(1), cash: 1e5 }, "feedback"), end);
+  const score = bestModel(trainOut(ready))!.score;
+  const rival = (above: number): Game => {
+    const g = withModel(score + above);
+    return { ...ready, models: g.models, secret: { ...ready.secret, capabilities: g.secret.capabilities } };
+  };
+  const worth = estimate(ready, "feedback").points;
+  assert.equal(trainOut(rival(worth * 0.9)).lastRun!.adopted, true);
+  assert.equal(trainOut(rival(worth * 1.1)).lastRun!.adopted, false);
+});
+
+test("until the end, a hidden strength changes nothing a player can see except readings, sales and cash", () => {
+  const play_ = (strengths: Partial<Record<TechniqueId, Strength>>) => {
+    let g: Game = withStrengths({ ...newGame(5), cash: 1e5, researchers: 4 }, strengths);
+    for (let q = 0; q < 3; q++) g = play(g, research("feedback"), research("context"), end);
+    g = play(trainOut(g), { type: "launch", product: "chat" }, end);
+    const { secret: _, cash: __, revenue: ___, history: ____, projects, ...seen } = g;
+    return { ...seen, projects: projects.map((p) => ({ ...p, readings: p.readings.map((r) => ({ ...r, value: 0 })) })) };
+  };
+  assert.deepEqual(play_({ feedback: "breakthrough", context: "deadEnd" }), play_({ feedback: "deadEnd", context: "solid" }));
+});
+
+test("research is past its use once every technique is finished", () => {
+  let g: Game = { ...newGame(1), cash: 1e5 };
+  for (const technique of TECHNIQUE_IDS) {
+    assert.equal(pastItsUse(g, "research"), false);
+    g = apply(finish(g, technique), end);
+  }
+  assert.equal(pastItsUse(g, "research"), true);
+});
+
+/** A company with an engineer to spare for every product, holding one model with each of these scores and techniques. */
+function withModels(...models: [score: number, ...techniques: TechniqueId[]][]): Game {
+  const g = { ...newGame(1), cash: 1e4, engineers: 6, focus: 9 };
+  g.models = models.map(([score, ...techniques]) => ({ family: "Attention", score, margin: 2, quarter: 1, techniques }));
+  g.secret.capabilities = models.map(([score]) => score);
+  return g;
+}
+
+test("tool use is researched and built into models like any other technique", () => {
+  const g = apply(finish({ ...newGame(1), cash: 1e5 }, "tools"), end);
+  assert.deepEqual(finishedTechniques(g), ["tools"]);
+  assert.deepEqual(bestModel(trainOut(g))!.techniques, ["tools"]);
+});
+
+const launch = (product: ProductId): Action => ({ type: "launch", product });
+
+test("the coding products need one model with tool use and a benchmark score of 25 or 30, whatever it can really do", () => {
+  const open = (g: Game) => (["cli", "gui"] as const).filter((id) => !blocked(g, launch(id)));
+  assert.deepEqual(open(withModels([24.9, "tools"])), []);
+  assert.deepEqual(open(withModels([25, "tools"])), ["cli"]);
+  assert.deepEqual(open(withModels([29.9, "tools"])), ["cli"]);
+  assert.deepEqual(open(withModels([30, "tools"])), ["cli", "gui"]);
+  assert.deepEqual(open(withModels([60, "feedback"])), []);
+  assert.deepEqual(open(withModels([60], [20, "tools"])), [], "two models can't share the work");
+  const flattered = withModels([30, "tools"]);
+  flattered.secret.capabilities = [3];
+  assert.deepEqual(open(flattered), ["cli", "gui"]);
+  const unlucky = withModels([24, "tools"]);
+  unlucky.secret.capabilities = [60];
+  assert.deepEqual(open(unlucky), [], "a reason here would give the truth away");
+});
+
+test("a locked product says what it's missing", () => {
+  const why = (id: ProductId, ...models: Parameters<typeof withModels>) => blocked(withModels(...models), launch(id));
+  assert.equal(why("cli"), "Needs a model that has tool use and scores at least 25.");
+  assert.equal(why("gui", [12]), "Needs a model that has tool use and scores at least 30.");
+  assert.equal(why("cli", [40]), "Needs a model that has tool use. Your score is high enough.");
+  assert.equal(why("gui", [27, "tools"]), "Needs a score of at least 30 from a model that has tool use.");
+  assert.equal(why("cli", [40], [20, "tools"]), "Needs one model that has tool use and scores at least 25. Yours do one each.");
+  assert.equal(why("api"), "Train a model first.");
+});
+
+test("each coding product runs only on a model that meets its needs, even when another is better", () => {
+  const g = withModels([60], [26, "tools"], [31, "tools"]);
+  assert.deepEqual([modelFor(g, "api"), modelFor(g, "cli"), modelFor(g, "gui")], [g.models[0], g.models[2], g.models[2]]);
+  assert.equal(modelFor(withModels([60], [26, "tools"]), "gui"), null);
+});
+
+test("an update that adds tool use opens the coding products", () => {
+  const g = { ...withModels([40]), projects: [{ technique: "tools" as const, steps: 3, readings: [], worked: 0 }] };
+  assert.ok(blocked(g, launch("cli")));
+  assert.equal(blocked(apply(g, { type: "update" }), launch("cli")), null);
+});
+
+test("a coding product costs the same to launch as any other and needs its own engineer", () => {
+  const g = { ...withModels([40, "tools"]), engineers: 1 };
+  const one = apply(g, launch("cli"));
+  assert.deepEqual([one.cash - g.cash, one.focus - g.focus], [-60, -1]);
+  assert.equal(blocked(one, launch("gui")), "Every product needs an engineer, and yours are all busy. Hire one or retire a product.");
+});
+
+test("a product on sale always has a model to run on, whatever is trained later", () => {
+  let g = play(withModels([31, "tools", "reasoning"]), launch("cli"), launch("gui"), { type: "setEffort", product: "gui", effort: "high" }, end);
+  const first = g.models[0];
+  // Each new model lacks tool use, and they come out both better and worse than the first.
+  for (const budget of [200, 3000, 400]) {
+    g = trainOut({ ...g, cash: 1e4 }, budget);
+    for (const { id } of g.products) assert.equal(modelFor(g, id), first);
+    g = apply(g, end);
+    assert.ok(g.history.at(-1)!.sales.cli! > 0 && g.history.at(-1)!.sales.gui! > 0);
+  }
+  assert.ok(g.models.some((m) => m.score > 31), "one of them should have been better");
+
+  // An update that brings tool use to the better model moves both products onto it.
+  g.projects = [{ technique: "tools", steps: 3, readings: [], worked: 1 }];
+  g = apply(g, { type: "update" });
+  for (const { id } of g.products) assert.equal(modelFor(g, id), bestModel(g));
+});
+
+test("a new model that opens a coding product counts as adopted, even if it scores lower than the best", () => {
+  const ready = apply(finish({ ...newGame(1), cash: 1e5 }, "tools"), end);
+  const with_ = (score: number): Game => {
+    const g = withModels([score]);
+    return { ...ready, models: g.models, secret: { ...ready.secret, capabilities: g.secret.capabilities } };
+  };
+  const g = trainOut(with_(90), 3000);
+  assert.ok(bestModel(g)!.score === 90 && modelFor(g, "cli"));
+  assert.equal(g.lastRun!.adopted, true);
+});
+
+test("the coding products sell to Enterprise and Consumer, with 0.4 of the API's demand", () => {
+  assert.deepEqual([PRODUCTS.cli.market, PRODUCTS.gui.market], ["Enterprise", "Consumer"]);
+  const sells = (id: ProductId, points: number) => {
+    const g = withStrengths({ ...withModels([30 - points, "tools"]), engineers: 1 }, { tools: "breakthrough" });
+    g.quarter = 1;
+    g.models[0]!.score = 30;
+    return quarterRevenue(apply(g, launch(id)));
+  };
+  // Tool use brings half its 10 points to one and all of them to the other, so both end up equally good.
+  const api = quarterRevenue(apply({ ...withModels([30]), engineers: 1 }, launch("api")));
+  near(sells("cli", 5), api * 0.4);
+  near(sells("gui", 10), api * 0.4);
+});
+
+test("each coding product gets its share of every technique in the game", () => {
+  const shares = { feedback: [0, 0.5], context: [1, 0.5], reasoning: [1, 0.5], tools: [0.5, 1], serving: [0, 0] } as const;
+  const sells = (id: ProductId, points: number, ...techniques: TechniqueId[]) => {
+    const g = withStrengths(withModels([30, "tools", ...techniques]), { tools: "deadEnd", ...Object.fromEntries(techniques.map((t) => [t, "breakthrough"])) });
+    g.secret.capabilities = [20 + points];
+    const selling = apply(g, launch(id));
+    return quarterRevenue(techniques.includes("reasoning") ? apply(selling, { type: "setEffort", product: id, effort: "high" }) : selling);
+  };
+  for (const technique of TECHNIQUE_IDS) {
+    (["cli", "gui"] as const).forEach((id, i) => {
+      if (technique === "tools") assert.equal(quality(withModels([30, "tools"]), id), 30 + 5 * shares.tools[i]!);
+      else if (TECHNIQUES[technique].inModels) near(sells(id, 0, technique), sells(id, 10 * shares[technique][i]!));
+    });
+  }
+});
+
+test("both products in a market rise when it takes off, and neither in the other does", () => {
+  const { hotMarket, takeoff } = newGame(1).secret;
+  const all = play({ ...withModels([60, "tools"]), quarter: takeoff - 1 }, launch("api"), launch("chat"), launch("cli"), launch("gui"));
+  const sales = (g: Game) => apply(g, end).history.at(-1)!.sales;
+  const [before, after] = [sales(all), sales(apply(all, end))];
+  for (const id of ["api", "chat", "cli", "gui"] as const) {
+    const rose = after[id]! / before[id]!;
+    if (PRODUCTS[id].market === hotMarket) assert.ok(rose > 2.7, `${id} rose ${rose}`);
+    else assert.ok(rose < 1.1, `${id} rose ${rose}`);
+  }
+});
+
+test("rivals adopt every technique at its own random quarter from Q2 2018 to Q4 2020", () => {
+  const seen = Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, new Set<number>()])) as Record<TechniqueId, Set<number>>;
+  for (let seed = 0; seed < 300; seed++) {
+    const { adoptions } = newGame(seed).secret;
+    for (const t of TECHNIQUE_IDS) seen[t].add(adoptions[t]);
+  }
+  for (const t of TECHNIQUE_IDS) assert.deepEqual([...seen[t]].sort((a, b) => a - b), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], t);
+});
+
+/** The same game with rivals adopting only the given techniques, at the given quarters. */
+const withAdoptions = (g: Game, adoptions: Partial<Record<TechniqueId, number>>): Game => {
+  const never = Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, 99])) as Record<TechniqueId, number>;
+  return { ...g, secret: { ...g.secret, adoptions: { ...never, ...adoptions } } };
+};
+
+test("a headline names each technique the quarter rivals adopt it", () => {
+  const dates = { feedback: 6, context: 8, reasoning: 7, tools: 9, serving: 8 };
+  let g: Game = withAdoptions({ ...newGame(1), cash: 1e5 }, dates);
+  while (g.quarter < 16) g = apply(g, end);
+  for (const t of TECHNIQUE_IDS) {
+    const naming = g.headlines.filter((h) => h.text.toLowerCase().includes(TECHNIQUES[t].name.toLowerCase()));
+    assert.deepEqual(naming.map((h) => h.quarter), [dates[t]], t);
+  }
+});
+
+test("adoption leaves the game's own dice and its other headlines as they were", () => {
+  // Recorded before rivals adopted anything.
+  for (const [seed, dice, last] of [
+    [1, 2143695499, "Mirrorlake beats last quarter's best and rents a larger office."],
+    [7, 2143695505, "Tessellate moves the frontier again. The founder posts a single rocket emoji."],
+    [42, 2143695540, "Tessellate publishes a better model, with a cartoon mascot."],
+  ] as const) {
+    let g: Game = { ...newGame(seed), cash: 1e5 };
+    while (g.quarter < 16) g = apply(g, end);
+    assert.equal(g.rng, dice);
+    assert.ok(g.headlines.some((h) => h.quarter === 16 && h.text === last));
+  }
+});
+
+test("once rivals have a technique, each product's best rival gains half of what that product would get from it", () => {
+  // The points each product's rivals gain from a solid technique, a breakthrough and a dead end.
+  const gains = {
+    feedback: { api: [1.25, 2.5, 0.25], chat: [2.5, 5, 0.5] },
+    context: { api: [1.25, 2.5, 0.25], chat: [0, 0, 0] },
+  } as const;
+  const strengths = ["solid", "breakthrough", "deadEnd"] as const;
+  for (const technique of ["feedback", "context"] as const) {
+    for (const id of ["api", "chat"] as const) {
+      for (const [i, strength] of strengths.entries()) {
+        const sells = (capability: number, adoptions: Partial<Record<TechniqueId, number>>) => {
+          const g = withStrengths(withAdoptions({ ...withModel(capability), quarter: 5 }, adoptions), { [technique]: strength });
+          return quarterRevenue(play(g, end, { type: "launch", product: id }));
+        };
+        // Falling behind by the gain is the same as the rival getting ahead by it.
+        near(sells(30, { [technique]: 6 }), sells(30 - gains[technique][id][i]!, {}));
+      }
+    }
+  }
+});
+
+test("what the player has finished makes no difference to what rivals gain", () => {
+  const adopted = apply(withAdoptions({ ...withModel(30), quarter: 5 }, { feedback: 6 }), end);
+  const both = { ...adopted, models: [{ ...adopted.models[0]!, techniques: ["feedback" as const] }], projects: [{ technique: "feedback" as const, steps: 3, readings: [], worked: 3 }] };
+  assert.equal(rivalQuality(both, "chat"), rivalQuality(adopted, "chat"));
+  // Worth 5 points to you and 2.5 to them, so you end up 2.5 better off than if nobody had it.
+  const neither = apply(withAdoptions({ ...withModel(32.5), quarter: 5 }, {}), end);
+  const solid = (g: Game) => quarterRevenue(apply(withStrengths(g, { feedback: "solid" }), { type: "launch", product: "chat" }));
+  near(solid(both), solid(neither));
+});
+
+test("steps left on a technique cost half once rivals have it", () => {
+  let g = withAdoptions({ ...newGame(1), cash: 1000, quarter: 4 }, { feedback: 6 });
+  const costs: number[] = [];
+  for (let step = 0; step < 3; step++) {
+    const next = apply(g, research("feedback"));
+    costs.push(g.cash - next.cash);
+    g = apply(next, end);
+  }
+  assert.deepEqual(costs, [50, 50, 25]);
+  const poor = { ...g, cash: 25 };
+  assert.equal(blocked({ ...poor, projects: [] }, research("feedback")), null);
+  assert.equal(blocked(poor, research("context")), "Not enough cash.");
+});
+
+test("on screen, a rival's technique counts at the player's latest reading, or as solid without one, whatever its strength", () => {
+  for (const strength of ["breakthrough", "deadEnd"] as const) {
+    const start = withStrengths(withAdoptions({ ...withModel(20), quarter: 5 }, { feedback: 6 }), { feedback: strength });
+    const g = apply(start, end);
+    const gain = (h: Game, id: ProductId) => rivalQuality(h, id) - frontierAt(6);
+    near(gain(g, "chat"), 2.5);
+    near(gain(g, "api"), 1.25);
+    const read: Game = { ...g, projects: [{ technique: "feedback", steps: 2, worked: 2, readings: [{ value: 2, margin: 4, quarter: 1 }, { value: 7, margin: 2, quarter: 2 }] }] };
+    near(gain(read, "chat"), 3.5);
+    near(gain(read, "api"), 1.75);
+  }
+});
+
+test("nothing a player can see gives away which techniques rivals will adopt next, or when", () => {
+  const seen = (adoptions: Partial<Record<TechniqueId, number>>) => {
+    const g = play(withAdoptions({ ...withModel(30), quarter: 5, cash: 1e5 }, adoptions), { type: "launch", product: "chat" }, end, end);
+    const { secret: _, ...shown } = g;
+    return { ...shown, rivals: rivalQuality(g, "chat"), next: blocked(g, research("context")) };
+  };
+  assert.deepEqual(seen({ feedback: 6, context: 8 }), seen({ feedback: 6, context: 16 }));
+});
+
+const update: Action = { type: "update" };
+
+/** The same game with some techniques already finished, without any readings. */
+const knowing = (g: Game, ...techniques: TechniqueId[]): Game =>
+  ({ ...g, projects: techniques.map((technique) => ({ technique, steps: 3, readings: [], worked: 0 })) });
+
+test("an update costs 1 focus and $100k and gives the best-scoring model every finished technique, leaving its score and true capability alone", () => {
+  const g = knowing(withModel(30), "feedback", "context");
+  g.models = [{ ...g.models[0]!, score: 24, quarter: 0 }, { ...g.models[0]!, techniques: ["context"] }, { ...g.models[0]!, score: 28 }];
+  g.secret.capabilities = [40, 27, 26];
+  const after = apply(g, update);
+  assert.deepEqual([after.focus, after.cash], [2, 900]);
+  assert.deepEqual(after.models, [g.models[0], { ...g.models[1]!, techniques: ["feedback", "context"] }, g.models[2]]);
+  assert.deepEqual(after.secret, g.secret);
+  assert.deepEqual([after.evidence, after.rng], [g.evidence, g.rng]);
+});
+
+test("an update is refused, with a reason, when there's no model, nothing to add or no money", () => {
+  assert.equal(blocked(knowing(newGame(1), "feedback"), update), "Train a model first.");
+  assert.equal(blocked(withModel(30), update), "You haven't finished a technique to add.");
+  const ready = knowing(withModel(30), "feedback");
+  assert.equal(blocked(ready, update), null);
+  assert.equal(blocked({ ...ready, cash: 99 }, update), "Not enough cash.");
+  assert.equal(blocked({ ...ready, focus: 0 }, update), "Needs 1 focus.");
+  assert.equal(blocked(apply(ready, update), update), "Your best model already has everything you can add.");
+});
+
+test("live products gain from an update in the same quarter", () => {
+  const selling = apply(withStrengths(knowing(withModel(20), "feedback"), { feedback: "breakthrough" }), { type: "launch", product: "chat" });
+  const updated = apply(selling, update);
+  assert.equal(quality(updated, "chat"), 25, "an unread technique counts as solid on screen");
+  const level = apply(withModel(30), { type: "launch", product: "chat" });
+  near(apply(updated, end).revenue, apply(level, end).revenue);
+  assert.ok(apply(updated, end).revenue > apply(selling, end).revenue);
+});
+
+test("updating is past its use once there is nothing left to learn or add", () => {
+  const all = knowing(withModel(30), ...TECHNIQUE_IDS);
+  assert.equal(pastItsUse(all, "update"), false);
+  const updated = apply(all, update);
+  assert.equal(pastItsUse(updated, "update"), true);
+  assert.equal(pastItsUse(apply(knowing(withModel(30), "feedback"), update), "update"), false, "there's more to research");
+});
+
+test("finishing efficient serving cuts what every product pays to serve customers, from that quarter", () => {
+  for (const [strength, cost] of [["breakthrough", 0.1], ["solid", 0.15], ["deadEnd", 0.23]] as const) {
+    let g: Game = withStrengths({ ...withModel(frontierAt(1)), cash: 1e4, engineers: 2 }, { serving: strength });
+    g = play(g, { type: "launch", product: "api" });
+    const closing = (before: Game) => {
+      const after = apply(before, end);
+      return { after, keeps: (after.cash - before.cash + burn(before)) / after.revenue };
+    };
+    for (let step = 1; step <= 3; step++) {
+      g = apply(g, research("serving"));
+      if (step === 3) break;
+      const { after, keeps } = closing(g);
+      near(keeps, 0.75);
+      g = after;
+    }
+    const { after, keeps } = closing(g);
+    near(keeps, 1 - cost);
+    // A product launched later pays the same.
+    near(closing(apply(after, { type: "launch", product: "chat" })).keeps, 1 - cost);
+  }
+});
+
+test("runway uses the new serving cost as soon as efficient serving is finished", () => {
+  const start = withStrengths({ ...withModel(frontierAt(1)), cash: 1e4 }, { serving: "breakthrough" });
+  const g = play(start, { type: "launch", product: "api" }, research("serving"), end, research("serving"), end);
+  // The starting team burns $150k.
+  near(runway(g), g.cash / (150 - g.revenue * 0.75));
+  const done = apply(g, research("serving"));
+  near(runway(done), done.cash / (150 - g.revenue * 0.9));
+});
+
+test("runway stops counting what a retired product sold last quarter", () => {
+  const selling = play({ ...withModel(30), engineers: 2 }, { type: "launch", product: "api" }, { type: "launch", product: "chat" }, end);
+  const { api } = selling.history.at(-1)!.sales;
+  const one = apply(selling, { type: "retire", product: "chat" });
+  near(runway(one), one.cash / (190 - api! * 0.75));
+  const none = apply(one, { type: "retire", product: "api" });
+  near(runway(none), none.cash / 190);
+});
+
+test("efficient serving adds nothing to quality or to revenue, for you or your rivals", () => {
+  const g = withStrengths({ ...withModel(20), cash: 1e4, engineers: 2 }, { serving: "breakthrough" });
+  const plain = play(g, end, end);
+  const done = finish(g, "serving");
+  for (const id of ["api", "chat"] as const) {
+    assert.deepEqual([quality(done, id), rivalQuality(done, id)], [quality(plain, id), rivalQuality(plain, id)]);
+    const sells = (from: Game) => quarterRevenue(apply({ ...from, focus: 3 }, { type: "launch", product: id }));
+    assert.equal(sells(done), sells(plain));
+  }
+  assert.deepEqual(bestModel(trainOut({ ...done, focus: 3 }))!.techniques, [], "it isn't part of a model");
+});
+
+test("a reading of efficient serving stands for a serving cost, matching the design at each possible strength", () => {
+  assert.deepEqual([1, 5, 10].map(servingCostAt), [0.23, 0.15, 0.1]);
+  near(servingCostAt(3), 0.19);
+  near(servingCostAt(7.5), 0.125);
+  assert.deepEqual([servingCostAt(-4), servingCostAt(16)], [0.23, 0.1], "never outside what is possible");
+});
+
+test("what serving will cost stays hidden until efficient serving is finished", () => {
+  const seen = (strength: Strength) => {
+    const g = withStrengths({ ...withModel(20), cash: 1e4 }, { serving: strength });
+    const { secret: _, projects: __, ...rest } = play(g, { type: "launch", product: "api" }, research("serving"), end, research("serving"), end);
+    return { ...rest, runway: runway({ ...g, ...rest }) };
+  };
+  assert.deepEqual(seen("breakthrough"), seen("deadEnd"));
+});
+
+const effort = (product: ProductId, to: "normal" | "high"): Action => ({ type: "setEffort", product, effort: to });
+
+/** A company level with its rivals, selling the API and Chat on a model that has reasoning effort. */
+function reasoningCompany(strength: Strength = "solid"): Game {
+  const g = withStrengths({ ...withModel(frontierAt(1)), engineers: 2 }, { reasoning: strength });
+  g.models = [{ ...g.models[0]!, techniques: ["reasoning"] }];
+  return play(g, { type: "launch", product: "api" }, { type: "launch", product: "chat" });
+}
+
+test("reasoning effort can be researched and goes into new models like any other technique", () => {
+  const done = apply(finish({ ...newGame(1), cash: 1e5 }, "reasoning"), end);
+  assert.deepEqual(bestModel(trainOut(done))!.techniques, ["reasoning"]);
+});
+
+test("a product with reasoning effort switches between normal and high for free, as often as you like", () => {
+  const broke = { ...reasoningCompany(), focus: 0, cash: 0 };
+  const settings = (g: Game) => g.products.map((p) => p.effort);
+  assert.deepEqual(settings(broke), ["normal", "normal"], "products launch at normal effort");
+  const up = apply(broke, effort("chat", "high"));
+  assert.deepEqual([up.focus, up.cash, settings(up)], [0, 0, ["normal", "high"]]);
+  assert.equal(blocked(up, effort("chat", "high")), "Chat is already at high effort.");
+  assert.deepEqual(apply(up, effort("chat", "normal")), broke, "switching back leaves no trace");
+  assert.equal(blocked(play(up, { type: "retire", product: "chat" }), effort("chat", "normal")), "Chat isn't on sale.");
+});
+
+test("high effort needs reasoning effort in the model the product would run on", () => {
+  const without = apply(withModel(20), { type: "launch", product: "api" });
+  assert.equal(blocked(without, effort("api", "high")), "API's model doesn't have reasoning effort yet.");
+
+  // Newer models can score lower. At normal effort the API stays on the old one; at high effort the new one is better.
+  const g = apply(withModel(30), { type: "launch", product: "api" });
+  g.models.push({ ...g.models[0]!, score: 29, techniques: ["reasoning"] });
+  g.secret.capabilities.push(29);
+  assert.equal(modelFor(g, "api"), g.models[0]);
+  assert.equal(modelFor(apply(g, effort("api", "high")), "api"), g.models[1]);
+  g.models[1] = { ...g.models[1]!, score: 27 };
+  assert.equal(blocked(g, effort("api", "high")), "API's model doesn't have reasoning effort yet.", "27 + 2.5 doesn't beat 30");
+});
+
+test("high effort gives a product half of a reasoning technique's points, and normal effort none", () => {
+  const level = 87.5;
+  for (const [strength, points] of [["breakthrough", 10], ["solid", 5], ["deadEnd", 1]] as const) {
+    const g = reasoningCompany(strength);
+    assert.deepEqual([quality(g, "api"), quarterRevenue(g)], [16, level * 2], "having it in the model isn't enough");
+    const up = apply(g, effort("api", "high"));
+    near(quarterRevenue(up), level + quarterRevenue(apply(withModel(16 + points / 2), { type: "launch", product: "api" })));
+    assert.equal(rivalQuality(up, "api"), rivalQuality(g, "api"), "rivals don't follow your setting");
+    assert.deepEqual([quality(up, "api"), quality(up, "chat")], [18.5, 16], "without a reading it counts as solid");
+    up.projects = [{ technique: "reasoning", steps: 3, worked: 1, readings: [{ value: 2, margin: 4, quarter: 1 }, { value: 8, margin: 2, quarter: 2 }] }];
+    assert.equal(quality(up, "api"), 20);
+  }
+});
+
+test("high effort adds 10 points to one product's serving cost, which cash and runway both use", () => {
+  const base = servingCost(newGame(1), "api");
+  const g = reasoningCompany();
+  const up = apply(g, effort("chat", "high"));
+  near(servingCost(up, "chat"), base + 0.1);
+  assert.equal(servingCost(up, "api"), base);
+  assert.deepEqual([servingCost(g, "api"), servingCost(g, "chat")], [base, base]);
+
+  const closed = apply(up, end);
+  const { api, chat } = closed.history.at(-1)!.sales;
+  const income = api! * (1 - base) + chat! * (1 - base - 0.1);
+  near(closed.cash - up.cash, income - burn(up));
+  near(runway(closed), closed.cash / (burn(closed) - income));
+  near(runway(apply(closed, effort("chat", "normal"))), closed.cash / (burn(closed) - income - chat! * 0.1));
+  near(runway(apply(closed, { type: "retire", product: "chat" })), closed.cash / (burn(closed) - api! * (1 - base)));
+});
+
+test("whether high effort pays depends on how strong the technique turned out", () => {
+  const gains = (strength: Strength) => {
+    const g = reasoningCompany(strength);
+    return apply(apply(g, effort("api", "high")), end).cash - apply(g, end).cash;
+  };
+  assert.ok(gains("breakthrough") > 0, "worth it at half effect only if it's strong");
+  assert.ok(gains("solid") < 0);
+  assert.ok(gains("deadEnd") < 0);
+});
+
+test("switching effort replays, leaves the state it was given alone, and shows nothing of the hidden strength", () => {
+  const g = reasoningCompany();
+  const saved = structuredClone(g);
+  const script = [effort("api", "high"), end, effort("api", "normal"), effort("chat", "high"), end];
+  assert.deepEqual(play(g, ...script), play(g, ...script));
+  assert.deepEqual(g, saved);
+
+  const shown = (strength: Strength) => {
+    const up = apply(reasoningCompany(strength), effort("api", "high"));
+    return [quality(up, "api"), rivalQuality(up, "api"), servingCost(up, "api"), modelFor(up, "api"), runway(up)];
+  };
+  assert.deepEqual(shown("breakthrough"), shown("deadEnd"));
+});
+
+test("high effort adds the same 10 points once serving is cheaper", () => {
+  const g = withStrengths(reasoningCompany(), { serving: "breakthrough" });
+  g.projects = [{ technique: "serving", steps: 3, readings: [], worked: 1 }];
+  const up = apply(g, effort("api", "high"));
+  near(servingCost(up, "api"), 0.2);
+  near(servingCost(up, "chat"), 0.1);
+});
+
+test("rivals gain from reasoning effort whatever effort the player's own product runs at", () => {
+  const start = withAdoptions({ ...withModel(30), quarter: 5 }, { reasoning: 6 });
+  start.models = [{ ...start.models[0]!, techniques: ["reasoning"] }];
+  const g = withStrengths(play(start, { type: "launch", product: "chat" }, end), { reasoning: "solid" });
+  const high = apply(g, { type: "setEffort", product: "chat", effort: "high" });
+  near(rivalQuality(g, "chat"), frontierAt(6) + 1.25);
+  assert.equal(rivalQuality(high, "chat"), rivalQuality(g, "chat"));
+  // They gain 1.25 either way, against your 2.5 at high effort and nothing at normal.
+  const sells = (capability: number) => quarterRevenue(play(withAdoptions({ ...withModel(capability), quarter: 5 }, {}), { type: "launch", product: "chat" }, end));
+  near(quarterRevenue(g), sells(30 - 1.25));
+  near(quarterRevenue(high), sells(30 + 1.25));
+});
+
+test("an update with reasoning effort lets a live product be turned up, and adds nothing until it is", () => {
+  const selling = apply({ ...withModel(30), projects: [{ technique: "reasoning", steps: 3, readings: [], worked: 0 }] }, { type: "launch", product: "chat" });
+  const high: Action = { type: "setEffort", product: "chat", effort: "high" };
+  assert.ok(blocked(selling, high));
+  const updated = apply(selling, update);
+  assert.equal(quality(updated, "chat"), 30);
+  assert.equal(quality(apply(updated, high), "chat"), 32.5);
+});
+
+test("rivals with tool use have better coding products, by half of what you could get", () => {
+  const g: Game = { ...withModels([40, "tools"]), rivalTechniques: ["tools"] };
+  assert.deepEqual((["api", "chat", "cli", "gui"] as const).map((id) => rivalQuality(g, id)), [16, 16, 16 + 1.25, 16 + 2.5]);
 });

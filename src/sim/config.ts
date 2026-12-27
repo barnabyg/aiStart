@@ -9,10 +9,92 @@ export type Market = (typeof MARKETS)[number];
 /** `base` is capability at a $50k run; `slope` is the gain per doubling of budget. */
 export const PROFILES = {
   scaler: { base: 5, slope: 9 },
-  steady: { base: 14, slope: 6 },
+  steady: { base: 15, slope: 5 },
   plateau: { base: 22, slope: 3 },
 } as const;
 export type Profile = keyof typeof PROFILES;
+
+/** What you can sell. `demand` is relative to the API. */
+export const PRODUCTS = {
+  api: { name: "API", market: "Enterprise", demand: 1 },
+  chat: { name: "Chat", market: "Consumer", demand: 1 },
+  cli: { name: "Command line coding", market: "Enterprise", demand: 0.4 },
+  gui: { name: "GUI coding", market: "Consumer", demand: 0.4 },
+} as const satisfies Record<string, { name: string; market: Market; demand: number }>;
+export type ProductId = keyof typeof PRODUCTS;
+export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
+
+/** How strong a technique can be, in capability points at full effect, and how many of the techniques are dealt it. */
+export const STRENGTHS = {
+  breakthrough: { points: 10, count: 1 },
+  solid: { points: 5, count: 3 },
+  deadEnd: { points: 1, count: 1 },
+} as const;
+export type Strength = keyof typeof STRENGTHS;
+
+export interface TechniqueSettings {
+  name: string;
+  /** The share of its points each product gets. A product left out gets none. */
+  helps: Partial<Record<ProductId, number>>;
+  blurb: string;
+  /** Whether your products get its points only while they run at high reasoning effort. */
+  highEffortOnly: boolean;
+  /** Whether it has to be trained into a model, or works for the whole company once it's finished. */
+  inModels: boolean;
+}
+
+/**
+ * What you can research. The order decides how strengths are dealt, so moving or adding a
+ * technique changes what a seed produces.
+ */
+export const TECHNIQUES = {
+  feedback: {
+    name: "Learning from feedback",
+    helps: { api: 0.5, chat: 1, gui: 0.5 },
+    blurb: "People mark its answers. It learns to want the marks.",
+    highEffortOnly: false,
+    inModels: true,
+  },
+  context: {
+    name: "Longer context",
+    helps: { api: 0.5, cli: 1, gui: 0.5 },
+    blurb: "It remembers the start of the document by the time it reaches the end.",
+    highEffortOnly: false,
+    inModels: true,
+  },
+  reasoning: {
+    name: "Reasoning effort",
+    helps: { api: 0.5, chat: 0.5, cli: 1, gui: 0.5 },
+    blurb: "It thinks before it speaks. Few of us can say the same.",
+    highEffortOnly: true,
+    inModels: true,
+  },
+  tools: {
+    name: "Tool use",
+    helps: { cli: 0.5, gui: 1 },
+    blurb: "It can press the buttons itself.",
+    highEffortOnly: false,
+    inModels: true,
+  },
+  serving: {
+    name: "Efficient serving",
+    helps: {},
+    blurb: "The same answers from fewer machines.",
+    highEffortOnly: false,
+    inModels: false,
+  },
+} as const satisfies Record<string, TechniqueSettings>;
+export type TechniqueId = keyof typeof TECHNIQUES;
+export const TECHNIQUE_IDS = Object.keys(TECHNIQUES) as TechniqueId[];
+
+/** The products that write software. */
+export const CODING: ProductId[] = ["cli", "gui"];
+
+/** What one model must have before a product can run on it. A product left out runs on any model. */
+export const NEEDS: Partial<Record<ProductId, { technique: TechniqueId; score: number }>> = {
+  cli: { technique: "tools", score: 25 },
+  gui: { technique: "tools", score: 30 },
+};
 
 export const CONFIG = {
   quarters: 16,
@@ -26,7 +108,7 @@ export const CONFIG = {
   overhead: 20,
   /** Extra budget effect from each researcher beyond the starting two. */
   researcherBoost: 0.1,
-  /** Extra revenue from each engineer beyond the first, up to `engineerBoostCap`. */
+  /** Extra revenue from each engineer beyond one per product, up to `engineerBoostCap`. */
   engineerBoost: 0.25,
   engineerBoostCap: 0.5,
 
@@ -42,19 +124,39 @@ export const CONFIG = {
   rollbackKeeps: 0.6,
   pushOnSurvival: 0.5,
 
+  /** One step of a project. */
+  researchCost: 50,
+  researchSteps: 3,
+  /** The reading after each step. The last step gives none. */
+  researchMargins: [1.5, 1],
+  researchersPerProject: 2,
+  updateCost: 100,
+
+  /** The quarters in which rivals can adopt a technique: Q2 2018 to Q4 2020. */
+  adoptionEarliest: 6,
+  adoptionLatest: 16,
+  /** How much of a product's share of a technique rivals get, next to what yours could. */
+  rivalShare: 0.5,
+  /** How much of the usual price a step costs once rivals have the technique. */
+  adoptedStepCost: 0.5,
+
   launchCost: 60,
   scoutCost: 20,
   scoutAccuracy: 0.75,
   consultFee: 90,
 
   frontierStart: 16,
-  frontierGrowth: 2.3,
+  frontierGrowth: 2,
   marketStart: 350,
   marketGrowth: 1.05,
   maxShare: 0.5,
-  shareWidth: 6,
+  shareWidth: 10,
   servingCost: 0.25,
-  takeoffMultiplier: 4,
+  /** What efficient serving cuts it to, by how strong the technique is. */
+  servingCostWith: { breakthrough: 0.1, solid: 0.15, deadEnd: 0.23 } satisfies Record<Strength, number>,
+  /** Added to a product's serving cost while it runs at high reasoning effort. */
+  highEffortCost: 0.1,
+  takeoffMultiplier: 3,
   takeoffEarliest: 8,
   takeoffLatest: 14,
 
@@ -67,4 +169,17 @@ export const CONFIG = {
   boardGrace: 4,
   boardMinTarget: 150,
   boardConfidence: 3,
+};
+
+/**
+ * Median scores that the end screen measures the player against, from `npm run balance`.
+ * Refresh them after any tuning; the balance tests fail if they drift.
+ */
+export const SCORES_TO_BEAT = {
+  /** "Only consults" */
+  safe: 3760,
+  /** "Experiments at two sizes" */
+  careful: 28881,
+  /** "Knows the answer" */
+  knowing: 44048,
 };
