@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG as C, FAMILIES, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
-  newGame, nextProject, pastItsUse, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
+  moreToLaunch, newGame, nextProject, pastItsUse, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
-import { adoptionHeadline, RIVALS } from "../src/sim/headlines.ts";
+import { adoptionHeadline, openingHeadline, RIVALS } from "../src/sim/headlines.ts";
+import { quarterName } from "../src/sim/words.ts";
 import type { Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
@@ -724,14 +725,14 @@ test("the coding products need one model with tool use and a benchmark score of 
 });
 
 test("a model of another modality can't run a text product or count as the best text model", () => {
-  // Text is the only modality so far, so this stands in for one to come.
-  const other = "other" as string as Modality;
-  const g = withModels([20, "tools"], [90, "tools"]);
+  const other: Modality = "image";
+  // Ahead of its rivals an image model would lift some of these products, so this one is behind.
+  const g = { ...withModels([20, "tools"], [90, "tools"]), quarter: 60 };
   g.models[1] = { ...g.models[1]!, modality: other };
-  const textOnly = withModels([20, "tools"]);
+  const textOnly = { ...withModels([20, "tools"]), quarter: 60 };
   assert.equal(bestModel(g), g.models[0]);
   assert.equal(bestModel(g, other), g.models[1]);
-  for (const id of PRODUCT_IDS) {
+  for (const id of MODALITIES.text.products) {
     assert.equal(modelFor(g, id), modelFor(textOnly, id) && g.models[0]);
     assert.equal(blocked(g, launch(id)), blocked(textOnly, launch(id)));
   }
@@ -742,7 +743,10 @@ test("a model of another modality can't run a text product or count as the best 
   const updated = apply({ ...g, projects: [{ technique: "feedback", steps: 3, readings: [], worked: 0 }] }, update);
   assert.deepEqual(updated.models.map((m) => m.techniques), [["feedback"], ["tools"]]);
   const without = { ...g, models: [g.models[1]!] };
-  for (const a of [launch("api"), update]) assert.equal(blocked(without, a), "Train a model first.");
+  for (const a of [launch("api"), update]) {
+    assert.equal(blocked(without, a), "Train a text model first.", "it has a model, but not one that will do");
+    assert.equal(blocked({ ...without, models: [] }, a), "Train a model first.");
+  }
 });
 
 test("a locked product says what it's missing", () => {
@@ -892,7 +896,8 @@ test("no headline is told twice in a game, whichever lab it's about", () => {
     let g: Game = { ...newGame(seed), cash: 1e5 };
     while (!g.outcome) g = apply(g, end);
     const told = g.headlines.map((h) => RIVALS.reduce((text, r) => text.replace(r, "A lab"), h.text));
-    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length);
+    const openings = Object.values(MODALITIES).filter((m) => m.opens > 1).length;
+    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length + openings);
     assert.equal(new Set(told).size, told.length, `seed ${seed}`);
   }
 });
@@ -1203,4 +1208,140 @@ test("an update with reasoning effort lets a live product be turned up, and adds
 test("rivals with tool use have better coding products, by half of what you could get", () => {
   const g: Game = { ...withModels([40, "tools"]), rivalTechniques: ["tools"] };
   assert.deepEqual((["api", "chat", "cli", "gui"] as const).map((id) => rivalQuality(g, id)), [16, 16, 16 + 1.25, 16 + 2.5]);
+});
+
+// --- Images ---------------------------------------------------------------------------
+
+const OPENS = MODALITIES.image.opens;
+const imageTest: Action = { type: "test", modality: "image", family: "Recurrent", budget: 60 };
+const imageTrain: Action = { type: "train", modality: "image", family: "Recurrent", budget: 400 };
+
+/** A company in some quarter with a text model that can run every text product, and an image model if it's given a score. */
+function withImages(score: number | null, quarter: number = OPENS, capability = score ?? 0): Game {
+  const g = { ...withModels([60, "tools"]), quarter, engineers: 8 };
+  if (score === null) return g;
+  g.models = [...g.models, { modality: "image", family: "Recurrent", score, margin: 2, quarter: OPENS, techniques: [] }];
+  g.secret = { ...g.secret, capabilities: [...g.secret.capabilities, capability] };
+  return g;
+}
+
+test("nobody can work on images before Q1 2021, whatever focus they have, and then anyone can", () => {
+  assert.equal(quarterName(OPENS), "Q1 2021");
+  const work: Action[] = [imageTest, imageTrain, launch("image")];
+  for (const focus of [0, 9]) for (const a of work) {
+    const g: Game = { ...newGame(1), cash: 1e5, quarter: OPENS - 1, focus };
+    assert.equal(blocked(g, a), a.type === "launch" && !focus ? "Needs 1 focus." : "Nobody can make image models yet.");
+  }
+  const open = { ...newGame(1), cash: 1e5, quarter: OPENS, focus: 9 };
+  assert.deepEqual([imageTest, imageTrain].map((a) => blocked(open, a)), [null, null]);
+  assert.equal(blocked(open, launch("image")), "Train an image model first.");
+  assert.equal(apply(open, imageTest).evidence[0]!.modality, "image");
+});
+
+test("before images open, an image generator isn't among the things left to launch, so it needs no engineer", () => {
+  const selling = play({ ...withImages(null, OPENS - 1), focus: 9, cash: 1e5 }, launch("api"), launch("chat"), launch("cli"), launch("gui"));
+  assert.deepEqual(unsold(selling), []);
+  assert.equal(moreToLaunch(selling), false);
+  assert.deepEqual(unsold(apply(selling, end)), ["image"]);
+});
+
+test("a headline says that images have opened, once, and names no architecture or market", () => {
+  let g: Game = { ...newGame(3), cash: 1e6 };
+  while (!g.outcome) g = apply(g, end);
+  const said = g.headlines.filter((h) => h.text === openingHeadline("image"));
+  assert.deepEqual(said.map((h) => h.quarter), [OPENS]);
+  assert.doesNotMatch(said[0]!.text, new RegExp([...FAMILIES, "Enterprise", "Consumer"].join("|"), "i"));
+});
+
+test("experiments are useful again when images open, until you sell an image generator", () => {
+  const selling = play({ ...withImages(null, OPENS - 1), focus: 9 }, launch("chat"));
+  assert.equal(pastItsUse(selling, "test"), true);
+  const open = apply(selling, end);
+  assert.equal(pastItsUse(open, "test"), false);
+  const drawing = { ...withImages(30), products: [...open.products, { id: "image" as const, since: OPENS, effort: "normal" as const }] };
+  assert.equal(pastItsUse(drawing, "test"), true);
+  assert.equal(pastItsUse(apply(drawing, { type: "retire", product: "image" }), "test"), false);
+});
+
+test("image profiles are dealt afresh: each family gets one, and the best at text is the best at images in about one game in three", () => {
+  let same = 0;
+  const scalers = new Map<string, number>();
+  const games = 3000;
+  for (let seed = 0; seed < games; seed++) {
+    const { text, image } = newGame(seed).secret.profiles;
+    assert.equal(new Set(Object.values(image)).size, FAMILIES.length);
+    const best = FAMILIES.find((f) => image[f] === "scaler")!;
+    scalers.set(best, (scalers.get(best) ?? 0) + 1);
+    if (text[best] === "scaler") same++;
+  }
+  assert.ok(Math.abs(same / games - 1 / 3) < 0.04, `${same} of ${games}`);
+  for (const [family, n] of scalers) assert.ok(Math.abs(n / games - 1 / 3) < 0.04, `${family}: ${n}`);
+});
+
+test("image work goes by the image profiles, and image rivals start at 10 and gain 3 a quarter", () => {
+  const g: Game = { ...newGame(1), cash: 1e5, quarter: OPENS, focus: 9 };
+  g.secret = { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "steady", Attention: "scaler" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" } } };
+  const big = { ...imageTest, budget: 6400 } as Action;
+  const readings = Array.from({ length: 200 }, (_, i) => apply({ ...g, rng: i * 7919 }, big).evidence[0]!.reading);
+  assert.ok(Math.abs(readings.reduce((a, b) => a + b, 0) / readings.length - 68) < 0.6, "a scaler reaches 5 + 9 x 7 at $6.4M");
+  assert.deepEqual([OPENS, OPENS + 1, 32].map((q) => frontierAt(q, "image")), [10, 13, 55]);
+});
+
+test("the image generator needs an image model and an engineer, and sells to Consumer with 0.7 of the API's demand", () => {
+  assert.equal(blocked(withImages(null), launch("image")), "Train an image model first.");
+  assert.equal(blocked({ ...withImages(30), engineers: 0 }, launch("image"))!.startsWith("Every product needs an engineer"), true);
+  const selling = apply({ ...withImages(frontierAt(OPENS, "image")), engineers: 1 }, launch("image"));
+  assert.equal(PRODUCTS.image.market, "Consumer");
+  for (const [takeoff, times] of [[OPENS + 1, 1], [OPENS, 3]] as const) {
+    const g = { ...selling, secret: { ...selling.secret, hotMarket: "Consumer" as const, takeoff } };
+    near(quarterRevenue(g), 350 * 1.05 ** (OPENS - 1) * times * 0.7 * 0.25);
+  }
+});
+
+test("an image model adds 3 points to Chat and GUI coding while it's level with the best image rival or better, and only then", () => {
+  const rival = frontierAt(OPENS, "image");
+  const gain = (g: Game) => MODALITIES.text.products.map((id) => quality(g, id)! - quality(withImages(null, g.quarter), id)!);
+  assert.deepEqual(gain(withImages(rival - 0.1)), [0, 0, 0, 0]);
+  assert.deepEqual(gain(withImages(rival)), [0, 3, 0, 3], "Chat and GUI coding");
+  assert.deepEqual(gain(withImages(rival, OPENS + 1)), [0, 0, 0, 0], "gone once rivals pull ahead");
+  assert.deepEqual(gain(withImages(rival + 3, OPENS + 1)), [0, 3, 0, 3], "and back with a better model");
+  assert.equal(quality(withImages(rival), "image"), rival, "it does nothing for its own product");
+});
+
+test("on screen the lift goes by the image model's benchmark score, while sales go by what it can really do", () => {
+  const rival = frontierAt(OPENS, "image");
+  const chat = (score: number | null, capability?: number) => {
+    const g = apply(withImages(score, OPENS, capability), launch("chat"));
+    return { shown: quality(g, "chat")!, sold: quarterRevenue(g) };
+  };
+  const none = chat(null), lifted = chat(rival, rival), flattered = chat(rival, rival - 1), unlucky = chat(rival - 1, rival);
+  assert.deepEqual([lifted, flattered, unlucky].map((c) => c.shown - none.shown), [3, 3, 0]);
+  assert.ok(lifted.sold > none.sold);
+  near(flattered.sold, none.sold);
+  near(unlucky.sold, lifted.sold);
+});
+
+test("of the techniques, only efficient serving does anything for the image generator", () => {
+  const known: Game = { ...withStrengths(withImages(null), { serving: "breakthrough" }), cash: 1e5, focus: 20, projects: TECHNIQUE_IDS.map((technique) => ({ technique, steps: 3, readings: [], worked: 0 })) };
+  let g = apply(known, imageTrain);
+  assert.deepEqual(g.run!.techniques, []);
+  while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
+  g = apply(g, launch("image"));
+  assert.equal(quality(g, "image"), bestModel(g, "image")!.score);
+  assert.equal(rivalQuality({ ...g, rivalTechniques: [...TECHNIQUE_IDS] }, "image"), frontierAt(OPENS, "image"));
+  assert.equal(servingCost(g, "image"), 0.1);
+  assert.equal(blocked(g, effort("image", "high")), "Image generator gains nothing from reasoning effort.");
+  const updated = apply({ ...g, models: g.models.map((m) => ({ ...m, techniques: [] })) }, update);
+  assert.deepEqual(updated.models.map((m) => m.techniques.length), [4, 0], "an update goes to the text model");
+});
+
+test("until the end, how architectures scale at images changes nothing a player can see but image readings", () => {
+  const seen = (image: Game["secret"]["profiles"]["image"]) => {
+    let g: Game = { ...withImages(null, OPENS - 1), cash: 1e5, focus: 9 };
+    g.secret = { ...g.secret, profiles: { ...g.secret.profiles, image } };
+    g = play(g, launch("chat"), end, imageTest, end);
+    const { secret: _, evidence, ...shown } = g;
+    return { ...shown, evidence: evidence.map((e) => ({ ...e, reading: 0 })) };
+  };
+  assert.deepEqual(seen({ Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }), seen({ Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }));
 });

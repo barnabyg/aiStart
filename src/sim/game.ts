@@ -7,8 +7,8 @@
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, Modality, ModalitySettings, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
-import { adoptionHeadline, headlineFor } from "./headlines.ts";
-import { inWords, money, quarterName } from "./words.ts";
+import { adoptionHeadline, headlineFor, openingHeadline } from "./headlines.ts";
+import { inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
 export type Outcome = "finished" | "bankrupt" | "ousted";
@@ -162,9 +162,12 @@ export const FOCUS_COST = {
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
 
-/** Whether an action has had its day. Experiments stay legal after a launch; the others are over. */
+/**
+ * Whether an action has had its day. Experiments stay legal after a launch; the others are over.
+ * A modality that has opened brings experiments back, until you sell something in it too.
+ */
 export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
-  (type === "test" && g.products.length > 0) || (type === "raise" && g.rounds.length >= C.rounds) || (type === "scout" && !!nothingToScout(g)) ||
+  (type === "test" && openModalities(g).every((m) => g.products.some((p) => modalityOf(p.id) === m))) || (type === "raise" && g.rounds.length >= C.rounds) || (type === "scout" && !!nothingToScout(g)) ||
   (type === "research" && nothingToResearch(g)) || (type === "update" && nothingToResearch(g) && g.models.length > 0 && !updateAdds(g).length);
 
 export const FORECAST_STAGES = C.forecastMargins.length;
@@ -184,15 +187,20 @@ function dateAdoptions(seed: number): Record<TechniqueId, number> {
   return Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, rng.int(C.adoptionEarliest, C.adoptionLatest)])) as Record<TechniqueId, number>;
 }
 
+/** A number for each modality's own dice. Text's profiles come from the main dice, as they always have. */
+const PROFILE_DICE: Record<Exclude<Modality, "text">, number> = { image: 0x5be0cd19 };
+
+const dealProfiles = (rng: Rng) => {
+  const roles = rng.shuffle(Object.keys(PROFILES) as Profile[]);
+  return Object.fromEntries(FAMILIES.map((f, i) => [f, roles[i]!])) as Record<Family, Profile>;
+};
+
 /** Kept apart as well, so that a second takeoff left the first where it was. */
 const dateSecondTakeoff = (seed: number) => new Rng(seed ^ 0x1f83d9ab).int(C.secondTakeoffEarliest, C.secondTakeoffLatest);
 
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
-  const roles = rng.shuffle(Object.keys(PROFILES) as Profile[]);
-  // Text's come from the main dice, as they always have. Any later modality needs a stream of its own,
-  // as `dealStrengths` has, or adding it would change what old seeds produce.
-  const text = Object.fromEntries(FAMILIES.map((f, i) => [f, roles[i]!])) as Record<Family, Profile>;
+  const text = dealProfiles(rng);
   const hotMarket = rng.pick(MARKETS);
   const takeoff = rng.int(C.takeoffEarliest, C.takeoffLatest);
   return {
@@ -222,11 +230,20 @@ export function newGame(seed: number): Game {
     history: [],
     outcome: null,
     secret: {
-      profiles: { text }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
+      profiles: { text, image: dealProfiles(new Rng(seed ^ PROFILE_DICE.image)) }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
       strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null,
     },
   };
 }
+
+const settingsOf = (modality: Modality): ModalitySettings => MODALITIES[modality];
+
+/** The modalities you can work on by now. */
+export const openModalities = (g: Game) => MODALITY_IDS.filter((m) => settingsOf(m).opens <= g.quarter);
+
+/** Why a modality can't be worked on yet, or null if it can. */
+const notOpen = (g: Game, modality: Modality) =>
+  openModalities(g).includes(modality) ? null : `Nobody can make ${modality} models yet.`;
 
 /** The best rival's capability in a modality, before any techniques. */
 export function frontierAt(quarter: number, modality: Modality = "text"): number {
@@ -275,6 +292,12 @@ const topModel = (models: Model[], rate: (m: Model) => number): Model | null =>
 /** The model of a modality with the highest benchmark score, which is the only score anyone can see. */
 export const bestModel = (g: Game, modality: Modality = "text") => topModel(g.models.filter((m) => m.modality === modality), (m) => m.score);
 
+/** Whether your best model of a modality is level with its best rival or better, going by the benchmark unless told otherwise. */
+export function matchesRival(g: Game, modality: Modality, rate = (m: Model) => m.score): boolean {
+  const model = bestModel(g, modality);
+  return !!model && rate(model) >= frontierAt(g.quarter, modality);
+}
+
 /** What a model can really do. Hidden from the player until the game is over. */
 const trueCapabilityOf = (g: Game, model: Model | null) => (model ? g.secret.capabilities[g.models.indexOf(model)]! : 0);
 
@@ -291,8 +314,9 @@ export const isFinished = (g: Game, technique: TechniqueId) => projectOf(g, tech
 
 export const finishedTechniques = (g: Game) => TECHNIQUE_IDS.filter((t) => isFinished(g, t));
 
-/** The finished techniques that go into a model. */
-export const modelTechniques = (g: Game) => finishedTechniques(g).filter((t) => TECHNIQUES[t].inModels);
+/** The finished techniques that go into a new model: those that could help something it can be sold as. */
+export const modelTechniques = (g: Game, modality: Modality = "text") =>
+  finishedTechniques(g).filter((t) => TECHNIQUES[t].inModels && settingsOf(modality).products.some((id) => fullShare(t, id) > 0));
 
 /** The techniques an update would add to your best text model. */
 export const updateAdds = (g: Game) => modelTechniques(g).filter((t) => !bestModel(g)?.techniques.includes(t));
@@ -376,17 +400,29 @@ const canRun = (model: Model, id: ProductId) => {
 /** How good a product would be on a model, as far as anyone can see. */
 const visibleQuality = (g: Game, model: Model, id: ProductId) => model.score + gains(g, model, id, seenPoints);
 
+/** What your best models of other modalities add to a product, each only while it matches its best rival by the given rating. */
+const lift = (g: Game, id: ProductId, rate: (model: Model) => number) =>
+  MODALITY_IDS.reduce((sum, m) => {
+    const points = settingsOf(m).lifts[id] ?? 0;
+    return points && matchesRival(g, m, rate) ? sum + points : sum;
+  }, 0);
+
 /** The model a product runs on: of those that meet its needs, the one with the best visible quality for it. */
 export const modelFor = (g: Game, id: ProductId) =>
   topModel(g.models.filter((m) => canRun(m, id)), (m) => visibleQuality(g, m, id));
 
+/** What to tell a company with no model of a modality. While it has none at all, text goes without saying. */
+const trainFirst = (g: Game, modality: Modality) =>
+  modality === "text" && !g.models.length ? "Train a model first." : `Train ${modelOf(modality)} first.`;
+
 /** What has to happen before a product can be launched at all, in words for the player, or null if nothing does. */
 export function missingFor(g: Game, id: ProductId): string | null {
   if (modelFor(g, id)) return null;
+  const modality = modalityOf(id);
   const needs = NEEDS[id];
-  if (!needs) return "Train a model first.";
+  if (!needs) return notOpen(g, modality) ?? trainFirst(g, modality);
   const technique = TECHNIQUES[needs.technique].name.toLowerCase();
-  const models = g.models.filter((m) => m.modality === modalityOf(id));
+  const models = g.models.filter((m) => m.modality === modality);
   const skilled = models.some((m) => m.techniques.includes(needs.technique));
   const strong = models.some((m) => m.score >= needs.score);
   if (skilled && strong) return `Needs one model that has ${technique} and scores at least ${needs.score}. Yours do one each.`;
@@ -398,13 +434,13 @@ export function missingFor(g: Game, id: ProductId): string | null {
 /** A product's quality as far as anyone can see, or null if you have no model for it. */
 export function quality(g: Game, id: ProductId): number | null {
   const model = modelFor(g, id);
-  return model && visibleQuality(g, model, id);
+  return model && visibleQuality(g, model, id) + lift(g, id, (m) => m.score);
 }
 
 /** What a product's quality really is, which decides what it sells. Hidden like true capability. */
 function trueQuality(g: Game, id: ProductId): number {
   const model = modelFor(g, id);
-  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) : 0;
+  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) + lift(g, id, (m) => trueCapabilityOf(g, m)) : 0;
 }
 
 /**
@@ -440,8 +476,11 @@ export const engineerBoost = (spare: number) => Math.min(C.engineerBoostCap, C.e
 /** Whether anything you've sold has ever brought in money. */
 export const everSold = (g: Game) => g.history.some((h) => h.revenue > 0);
 
+/** What isn't on sale, of everything that could be by now. */
+export const unsold = (g: Game) => openModalities(g).flatMap((m) => settingsOf(m).products).filter((id) => !onSale(g, id));
+
 /** Whether there's anything left to launch. */
-export const moreToLaunch = (g: Game) => g.products.length < PRODUCT_IDS.length;
+export const moreToLaunch = (g: Game) => unsold(g).length > 0;
 
 /** One engineer for each product, one for the next launch if there is one, and as many to spare as still add revenue. */
 const engineerLimit = (g: Game) => g.products.length + (moreToLaunch(g) ? 1 : 0) + C.engineerBoostCap / C.engineerBoost;
@@ -512,13 +551,15 @@ export function blocked(g: Game, a: Action): string | null {
       if (!onSale(g, a.product)) return `${name} isn't on sale.`;
       if (effortOf(g, a.product) === a.effort) return `${name} is already at ${a.effort} effort.`;
       if (a.effort === "normal") return null;
+      if (!fullShare("reasoning", a.product)) return `${name} gains nothing from ${TECHNIQUES.reasoning.name.toLowerCase()}.`;
       // Judged as if already switched, because a better answer can mean running on another model.
       const model = modelFor(withEffort(g, a.product, "high"), a.product);
       return model?.techniques.includes("reasoning") ? null : `${name}'s model doesn't have ${TECHNIQUES.reasoning.name.toLowerCase()} yet.`;
     }
   }
-  // Ahead of focus, as more focus wouldn't change either.
-  const closed = a.type === "raise" ? roundClosed(g) : a.type === "scout" ? nothingToScout(g) : null;
+  // Ahead of focus, as more focus wouldn't change any of these.
+  const closed = a.type === "raise" ? roundClosed(g) : a.type === "scout" ? nothingToScout(g)
+    : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
   if (g.focus < need) return `Needs ${need} focus.`;
@@ -536,7 +577,7 @@ export function blocked(g: Game, a: Action): string | null {
       return afford(stepCost(g, a.technique));
     }
     case "update":
-      if (!bestModel(g)) return "Train a model first.";
+      if (!bestModel(g)) return trainFirst(g, "text");
       if (!modelTechniques(g).length) return "You haven't finished a technique to add.";
       return updateAdds(g).length ? afford(C.updateCost) : "Your best model already has everything you can add.";
     case "launch": {
@@ -591,7 +632,7 @@ export function apply(before: Game, a: Action): Game {
         spikeAt: rng.chance(C.spikeChance) ? rng.int(1, FORECAST_STAGES) : null,
       };
       g.run = {
-        modality, family: a.family, budget: a.budget, techniques: modelTechniques(g), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
+        modality, family: a.family, budget: a.budget, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
       };
       g.lastRun = null;
       advanceRun(g, rng);
@@ -778,5 +819,8 @@ function endQuarter(g: Game, rng: Rng) {
   for (const t of TECHNIQUE_IDS.filter((t) => g.secret.adoptions[t] === g.quarter)) {
     g.rivalTechniques.push(t);
     g.headlines.unshift({ quarter: g.quarter, text: adoptionHeadline(t) });
+  }
+  for (const m of openModalities(g)) {
+    if (m !== "text" && settingsOf(m).opens === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: openingHeadline(m) });
   }
 }

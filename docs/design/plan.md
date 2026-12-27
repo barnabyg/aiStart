@@ -1,6 +1,6 @@
 # Plan: research, products and modalities
 
-How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 5 are built.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
+How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 6 are built.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
 
 ## The order, and why
 
@@ -95,11 +95,13 @@ Scripted players leave five things to watch for:
 
 ### 6. Image
 
+**Built.**
+
 - Give experiments, runs, models and the frontier a modality, with profiles shuffled for each.
 - Add the image generator, the lift it gives other products, and its cut-scene.
 - Add the modality switch to the evidence board, and bring Experiment back when a modality opens.
 
-**Done when:** a scripted player that adds images and one that stays with text have median scores within 25% of each other.
+**Done when:** a scripted player that adds images and one that stays with text have median scores within 25% of each other. They do: the one that adds images scores 15–16% higher.
 
 ### 7. Audio and video
 
@@ -129,7 +131,7 @@ A scripted player only does what it's told, so these can show that the game offe
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
-- **An empty last two years.** Until image, audio and video arrive, there's little left to do from 2022. If the modalities don't fill those years, shorten the game or give late techniques.
+- **An empty last two years.** There's little left to do from 2022 for a company that stays with text. One that goes into images still has nothing but gigs in about half the quarters of 2023 and 2024. If the modalities don't fill those years, shorten the game or give late techniques.
 - **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.
 - **The training bet gets lost.** If techniques outweigh training, the heart of the game goes. A breakthrough is worth about as much as doubling a run's budget with the best architecture, and should never be worth much more.

@@ -14,6 +14,7 @@ export type Cue =
   | { id: "rack" }
   | { id: "training"; family: Family; budget: number }
   | { id: "words"; score: number }
+  | { id: "picture"; score: number }
   | { id: "ahead"; score: number; rival: number }
   | { id: "lost"; budget: number }
   | { id: "technique"; technique: TechniqueId }
@@ -41,9 +42,12 @@ const paidItsWay = (before: Game, after: Game) => after.history.at(-1)!.cash >= 
 export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<Cue["id"]>): Cue[] {
   const cues: Cue[] = [];
   if (a.type === "test" || a.type === "train") cues.push({ id: "rack" });
-  if (a.type === "train") cues.push({ id: "training", family: a.family, budget: a.budget });
+  // It shows a model learning to read, so it's only for text.
+  if (a.type === "train" && (a.modality ?? "text") === "text") cues.push({ id: "training", family: a.family, budget: a.budget });
   const speaks = bestModel(after);
   if (!bestModel(before) && speaks) cues.push({ id: "words", score: speaks.score });
+  const draws = bestModel(after, "image");
+  if (!bestModel(before, "image") && draws) cues.push({ id: "picture", score: draws.score });
   const ended = after.lastRun !== before.lastRun ? after.lastRun : null;
   if (ended?.kind === "finished" && ended.run.modality === "text") {
     const rival = frontierAt(after.quarter);
@@ -92,11 +96,21 @@ export function firstWords(score: number): string {
   return "Hello. What shall we build?";
 }
 
+/** What the first picture of the cat looks like. It depends only on the benchmark score the player has just seen. */
+export const firstPicture = (score: number): "smear" | "legs" | "likeness" => (score < 20 ? "smear" : score < 35 ? "legs" : "likeness");
+
+const PICTURE_CAPTIONS = {
+  smear: "You asked for the cat. The cat would like it taken down.",
+  legs: "It's the cat, more or less. Mostly more.",
+  likeness: "It's the cat to the whisker. The cat is asking about royalties.",
+};
+
 const FIRST_CUSTOMERS: Record<ProductId, string> = {
   api: "Somewhere across town, a procurement department opens a ticket about you.",
   chat: "Total strangers are using it. Several are trying to make it swear.",
   cli: "Somewhere across town, a security team asks who installed you.",
   gui: "Total strangers are using it. Most of them are making to-do lists.",
+  image: "Total strangers are using it. Nearly all of them have asked for their dog, as a king.",
 };
 
 export function captionFor(cue: Cue): { title: string; text: string } {
@@ -109,6 +123,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first model starts training", text: "It reads everything you could find and guesses the next word. The cat knows the answer." };
     case "words": return {
       title: "Your first model says hello", text: cue.score < 15 ? "It isn't much of a conversation. Nobody in the room cares." : "Nobody in the room typed that." };
+    case "picture": return { title: "Your first picture", text: PICTURE_CAPTIONS[firstPicture(cue.score)] };
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
@@ -147,7 +162,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
 export const GALLERY: Cue[] = [
   { id: "garage" }, { id: "rack" },
   ...FAMILIES.map((family, i): Cue => ({ id: "training", family, budget: 200 * 4 ** i })),
-  { id: "words", score: 10 }, { id: "words", score: 20 }, { id: "words", score: 40 }, { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", budget: 400 },
+  { id: "words", score: 10 }, { id: "words", score: 20 }, { id: "words", score: 40 },
+  { id: "picture", score: 12 }, { id: "picture", score: 28 }, { id: "picture", score: 45 }, { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", budget: 400 },
   { id: "technique", technique: "feedback" },
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },

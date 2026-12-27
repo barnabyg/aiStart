@@ -4,7 +4,7 @@ You run an AI start-up from a garage in 2017 to the end of 2024. You decide what
 
 Money is in thousands of dollars unless stated.
 
-**Status:** Part 1 is built and covers 2017–2024. That includes all of Stage A of the [plan](plan.md), and the first slice of Stage B: later funding rounds, the fourth focus and the longer game. Its numbers have been tuned with scripted players. It still needs a playtest with people. The scripted players say to watch the last two years, which have very little to do until Part 2's modalities fill them.
+**Status:** Part 1 is built and covers 2017–2024. That includes all of Stage A of the [plan](plan.md), and the first two slices of Stage B: the longer game, with later funding rounds and a fourth focus, and images. Its numbers have been tuned with scripted players. It still needs a playtest with people. The scripted players say to watch the last two years, which have little to do. Images fill about a third of that gap for a company that goes into them, and Part 2's audio and video are meant to fill more.
 
 ## The questions the game asks
 
@@ -20,12 +20,12 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 |---|---|---|---|
 | **Time** | 32 quarters, 2017–2024 | – | |
 | **Research** | Experiments with architectures; five techniques, and Update | | Data, open source |
-| **Products** | The API, Chat, command line coding and GUI coding, side by side | | Pricing |
-| **Modalities** | Text | Image, audio, video | Robotics |
+| **Products** | The API, Chat, command line coding, GUI coding and an image generator, side by side | | Pricing |
+| **Modalities** | Text and images | Audio, video | Robotics |
 | **Rivals** | A steadily rising frontier; rivals that adopt techniques | – | Named rivals that act on their own |
 | **Money** | Up to three funding rounds | – | Buying hardware |
 | **Team** | Researchers and engineers | Both limit how much you can run at once | Named staff, founder backgrounds |
-| **World** | Headlines, including about techniques | Headlines about modalities | Events, safety and trust, regulation |
+| **World** | Headlines, including about techniques and images | Headlines about audio and video | Events, safety and trust, regulation |
 | **App** | Cut-scenes, live office | Scenes for new firsts | Saving, sound |
 
 Dates are loose. A player may ship a coding tool in 2019, years before anyone really did. The game already shuffles which architecture wins, so real history is never a guide.
@@ -55,6 +55,8 @@ The families are Recurrent, Convolutional and Attention. Each secretly gets one 
 | **Plateau** | 22 | 28 | 31 | 34 | 37 | 43 | 50 |
 
 This is the heart of the game: **the family that looks best in a cheap experiment is the worst at scale.** One experiment misleads you. Two at different sizes show the slope, but cost cash and time.
+
+Images deal the three profiles out again, separately, so the best family at text is the best at images in only about one game in three. See [Images](#images).
 
 ### 2. Which market takes off first, and when each does
 
@@ -161,6 +163,19 @@ Only command line coding gets the full effect. There a solid technique raises in
 
 So the right setting depends on the game, on how far ahead the product is, and on whether you've finished efficient serving. If a newer model with the technique would suit a product better at high effort than the one it runs on, switching moves the product to it.
 
+## Images
+
+A **modality** is a kind of thing a model can make. Text is there from the start, and images open in Q1 2021. A headline says so. Going into images means starting again: new experiments, new training bets and another product, paid for with the same cash and focus.
+
+- **What you learned about text doesn't carry over.** The architecture profiles are dealt again, so experimenting matters again. Experiment comes out of the "Less useful now" group until you sell an image generator.
+- **Rivals start again too.** The best image rival is at 10 when images open and gains 3 a quarter, so arriving early is cheap and arriving late isn't. It reaches 55 by Q4 2024.
+- **The image generator** sells to Consumer and has 0.7 of the API's demand. It needs an image model and an engineer.
+- **A strong image model lifts other products.** While it's level with the best image rival or better, it adds 3 points to Chat and to GUI coding. That stops when rivals pull ahead and comes back with a better model. What you see goes by the benchmark score, and what you sell by what the model can really do.
+- **Techniques are for text.** Efficient serving is the exception: it cuts what serving costs for everything. Update only ever changes your best text model.
+- The valuation, and so the final score, counts the revenue images bring in, but its bonus for a lead over rivals looks only at text.
+
+Each modality's settings are in `MODALITIES` in `src/sim/config.ts`: when it opens, its rivals, its training cost, its products and what it lifts.
+
 ## The training run
 
 The run plays out within the turn, as a loss curve drawn in four parts with three pauses.
@@ -203,8 +218,9 @@ Every ± is a typical error: about two readings in three land inside it.
 
 `npm run balance` plays scripted strategies against the real rules, 5,000 games each. Give it a second number to start from another seed, for a separate set of games.
 
-- **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four products, reasoning effort, and one last run in Q4 2024 with whatever cash is left. It raises a small second round, for the managers, only while the first takeoff should at least double what it sells by the time the board looks. The rows starting "…" below it change one thing about that player.
+- **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four text products, reasoning effort, and one last run in Q4 2024 with whatever cash is left. It raises a small second round, for the managers, only while the first takeoff should at least double what it sells by the time the board looks. The rows starting "…" below it change one thing about that player.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. The last two never raise money, which suits them best, so they never get the fourth focus.
+- **… and adds images** starts on images in Q1 2021: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. Every other player sticks to text.
 - **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run and doesn't plan for the end.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
@@ -222,6 +238,7 @@ Every ± is a typical error: about two readings in three land inside it.
 |   … and only retrains | 0% | 5% | 71,272 | 82,461 | 74% | 3.7 | 0.4 | 0% | 73% |
 |   … and raises only once | 0% | 1% | 119,294 | 134,988 | 74% | 3.0 | 1.2 | 0% | 31% |
 |   … and raises a third round | 0% | 25% | 111,224 | 131,454 | 74% | 3.7 | 1.4 | 0% | 24% |
+|   … and adds images | 0% | 0% | 135,921 | 152,106 | 74% | 3.7 | 1.8 | 0% | 17% |
 |   … and launches everything at once | 0% | 0% | 117,329 | 132,767 | 74% | 3.7 | 1.3 | 0% | 26% |
 |   … and researches learning from feedback first | 0% | 0% | 118,378 | 133,033 | 74% | 3.7 | 1.2 | 0% | 31% |
 |   … and researches longer context first | 0% | 1% | 117,226 | 132,069 | 74% | 3.7 | 1.2 | 0% | 31% |
@@ -265,11 +282,12 @@ Each was checked on three separate sets of 5,000 games, and the figures are the 
 | Best and worst first technique * | Within 1.25 times | 1.02 times | Met |
 | Following the readings compared with the best of all 120 set orders | Higher median | 0.4–0.7% lower | **Missed**: they are level |
 | Launching everything at once compared with the careful player | Lower median | 0.1–0.5% lower | Met, **only just** |
+| Adding images compared with staying with text, careful player * | Within 1.25 times | 1.15–1.16 times | Met |
 | Knowing the answer compared with the careful player * | Clearly higher median | 35–36% higher | Met. It was 53% higher in the shorter game |
 
 About the misses:
 
-- **Real work after launch.** By about the start of 2022 every technique is finished and all four products are on sale. After that there's only the odd training run, so 2023 and 2024 are 86–87% and 78–79% gigs. Nothing here was added to hide that, because Part 2's modalities are meant to fill those years. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
+- **Real work after launch.** By about the start of 2022 every technique is finished and all four text products are on sale. After that there's only the odd training run, so 2023 and 2024 are 86–87% and 78–79% gigs. Images help a company that goes into them: over the whole game its quarters with nothing but gigs fall from 29% to 17%, with 3% in 2022, 52% in 2023 and 55% in 2024, and its real work rises from 1.2 to 1.8. That's better but still a miss. Audio and video are meant to fill more of those years. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
 - **One market against both.** This check was met in ordinary play when only one market took off. Now that both do, selling in one gives up a whole takeoff. `npm test` no longer checks the target. It checks only that one market is about as safe as both in ordinary play and still beats playing safe.
 - **Following the readings.** With 32 quarters there's time to finish every technique, so the order matters less and less.
 
@@ -281,6 +299,9 @@ What it shows:
 - The second round is a matter of taste. Its managers find a use, but what they add doesn't quite repay the share of the company it costs: raising only once has a median about 1% higher.
 - **A third round is a gamble.** It has a median about 6% lower, and the board ousts 24–25% of those players. Someone already selling in both markets can't count on growing by half in four quarters.
 - Going broad is much better than selling in one market. For the careful player one market also means being ousted in 29–31% of games.
+- **Images are worth going into, but skipping them is a respectable way to play.** They're worth 15–16% to the careful player, and about 15% to one that knows every answer. How far ahead it aims and how much it spends hardly matter: every sensible setting tried gave a median between about 132,000 and 137,000.
+- **They have to be learned.** The same player trying each architecture at images only once does no better than one that stays with text.
+- In ordinary play, going into images makes no difference to a company that already sells in both markets. For one that sells in a single market it's worth about 36%, because the image generator is also a way into Consumer. These two were tried apart from the table.
 - Ordinary play has a median of about 7,400 and is ousted in 15–17% of games, so the longer game is about as winnable for a beginner as the shorter one was.
 - Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs makes no real difference to the median.
 - A player that does everything well is almost never ousted or bankrupt. The danger is all in learning the game.
@@ -331,9 +352,9 @@ One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
-- **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
-- **Centre:** available actions and remaining focus. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
-- **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for four products at 1366×768.
+- **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The comparison with rivals on the right follows the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
+- **Centre:** available actions and remaining focus. Experiment and Train ask which modality first, once there's more than one. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
+- **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all five products at 1366×768. From four on sale the list and the revenue chart are drawn closer together. At five the note about takeoffs goes, as it's also beside Launch, and the chart makes way while a product's controls are open.
 - **Overlay:** the training run.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
@@ -352,9 +373,10 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 |---|---|
 | Day one in the garage | The player starts from the opening letter |
 | First GPU rack | First experiment or training run |
-| First model in training | First training run starts; shows the chosen architecture reading, with more racks for a bigger budget |
-| First model says hello | First run to finish; what it says depends on its benchmark score |
-| Ahead of everyone | The first finished model to score above the best rival |
+| First model in training | First text run starts; shows the chosen architecture reading, with more racks for a bigger budget |
+| First model says hello | First text run to finish; what it says depends on its benchmark score |
+| First picture | First image model to finish; the team's cat sits for it, and how good the likeness is depends on its benchmark score |
+| Ahead of everyone | The first finished text model to score above the best rival |
 | A run is lost | The first run lost after pushing on through a spike |
 | First finished technique | The last step of the first technique; names it, but looks the same however strong it is |
 | First launch | First launch; offices or homes light up, depending on the market |
@@ -378,31 +400,25 @@ Every number here is a starting guess, to be settled by scripted players and pla
 
 ## Modalities
 
-A **modality** is a kind of thing a model can make: text, image, audio or video. Each new one is a second company inside the first, with its own models, rivals and training bets.
+Images are built, and described [in Part 1](#images). Audio and video work the same way unless this says otherwise. Each new modality is another company inside the first, with its own models, rivals and training bets.
 
 | Modality | Opens | Product | Market | Demand compared with the API | Training cost compared with text |
 |---|---|---|---|---|---|
-| **Image** | Q1 2021 | Image generator | Consumer | 0.7 | Same |
 | **Audio** | Q1 2022 | Voice assistant | Consumer | 0.5 | Same |
 | **Video** | Q1 2023 | Video studio | Enterprise | 1.5 | 3 times |
 
-- **What you learned about text doesn't carry over.** The three architecture profiles are shuffled again for each modality. The family that won at text may be the plateau for images, so experimenting matters again.
-- Each modality has its own rival frontier. It starts at 10 when the modality opens and rises 3 a quarter, so arriving early is cheap and arriving late is not. That was guessed when text's frontier rose 2 a quarter rather than 1.5.
-- Experiment and Train ask which modality first. The evidence board shows one modality at a time.
-- **Modalities feed each other.** An image model that is level with its rivals adds 3 points to Chat and GUI coding. An audio model adds 3 to Chat. Video gives nothing back, but has the most demand.
-- Techniques apply to text only at first. Efficient serving is the exception and helps everything.
-
-The settings for this already exist: `MODALITIES` in `src/sim/config.ts` gives each modality's opening quarter, rival frontier, training cost and products. Text is the only one in it so far.
+- The three architecture profiles are shuffled again for each modality.
+- Each modality has its own rival frontier. It starts at 10 when the modality opens and rises 3 a quarter, as for images.
+- **Modalities feed each other.** An audio model that is level with its rivals adds 3 points to Chat. Video gives nothing back, but has the most demand.
 
 Doing all three well shouldn't be affordable. Skipping all of them should be a respectable way to play.
 
 ## Screen changes
 
-The page still fits without scrolling between decisions. Four products already fill it at 1366×768, so new ones need the room to come from somewhere.
+The page still fits without scrolling between decisions. Five products fill it at 1366×768, so new ones need the room to come from somewhere. Closer spacing has given all it can: seven will need a different layout for the list.
 
-- **Left, below:** the evidence board gains a switch between modalities.
-- **Experiment** leaves the "Less useful now" group when a new modality opens.
-- **Cut-scenes:** first image, first voice and first video. As now, they never hint at a hidden truth.
+- **Left, below:** the evidence board's switch gains a button for each modality.
+- **Cut-scenes:** first voice and first video. As now, they never hint at a hidden truth.
 - **End screen:** reveals each modality's profiles beside today's reveals.
 
 # How we'll judge it

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import { finishedTechniques } from "../src/sim/game.ts";
 import type { Game } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
@@ -102,8 +102,14 @@ test("research is worth doing, and starting with the wrong technique isn't ruino
   assert.ok(Math.max(...firsts) <= 1.25 * Math.min(...firsts), `medians within 25%: ${firsts}`);
 });
 
+test("going into images and staying with text are both worth doing, and images leave less of the later game empty", () => {
+  const [text, images] = [run("Experiments at two sizes"), run("adds images")];
+  assert.ok(Math.max(text.median, images.median) <= 1.25 * Math.min(text.median, images.median), `medians within 25%: ${text.median} and ${images.median}`);
+  assert.ok(images.noWorkAfterLaunch! < text.noWorkAfterLaunch! - 0.05, `only gigs in ${images.noWorkAfterLaunch} of quarters against ${text.noWorkAfterLaunch}`);
+});
+
 test("the players that play the whole game use research, products, updates and reasoning effort", () => {
-  for (const name of ["Experiments at two sizes", "Knows the answer"]) {
+  for (const [name, products] of [["Experiments at two sizes", MODALITIES.text.products], ["Knows the answer", MODALITIES.text.products], ["adds images", PRODUCT_IDS]] as const) {
     const used = new Set<string>();
     const sold = new Set<string>();
     let updates = 0;
@@ -117,7 +123,7 @@ test("the players that play the whole game use research, products, updates and r
       assert.ok(t.g.products.length > 1, `${name} should end seed ${seed} with several products`);
     }
     assert.deepEqual([...used].sort(), ["high effort", ...TECHNIQUE_IDS].sort(), name);
-    assert.deepEqual([...sold].sort(), [...PRODUCT_IDS].sort(), name);
+    assert.deepEqual([...sold].sort(), [...products].sort(), name);
     assert.ok(updates > 0, `${name} should update a model`);
   }
 });

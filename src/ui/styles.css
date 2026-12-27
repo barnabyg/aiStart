@@ -192,6 +192,7 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .products { border-top: 1px solid var(--rule); margin-bottom: 6px; }
 .products li { border-bottom: 1px solid var(--rule); }
 .product { display: grid; grid-template-columns: 1fr auto auto; gap: 0 12px; align-items: baseline; padding: 4px 0; }
+.crowded .product { padding: 2px 0; }
 .products .product > b { font-stretch: 85%; }
 .product b small { font-weight: 400; color: var(--ink-2); }
 .product .link { font-size: 13px; padding: 0; }

@@ -20,6 +20,7 @@ export const PRODUCTS = {
   chat: { name: "Chat", market: "Consumer", demand: 1 },
   cli: { name: "Command line coding", market: "Enterprise", demand: 0.4 },
   gui: { name: "GUI coding", market: "Consumer", demand: 0.4 },
+  image: { name: "Image generator", market: "Consumer", demand: 0.7 },
 } as const satisfies Record<string, { name: string; market: Market; demand: number }>;
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
@@ -35,11 +36,14 @@ export interface ModalitySettings {
   trainingCost: number;
   /** What its models can be sold as. Every product belongs to one modality. */
   products: readonly ProductId[];
+  /** Points that its best model adds to products of other modalities while it's level with the best rival or better. */
+  lifts: Partial<Record<ProductId, number>>;
 }
 
-/** The kinds of thing a model can make. */
+/** The kinds of thing a model can make. The keys also serve as adjectives, as in "an image model". */
 export const MODALITIES = {
-  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui"] },
+  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui"], lifts: {} },
+  image: { name: "Images", opens: 17, frontierStart: 10, frontierGrowth: 3, trainingCost: 1, products: ["image"], lifts: { chat: 3, gui: 3 } },
 } as const satisfies Record<string, ModalitySettings>;
 export type Modality = keyof typeof MODALITIES;
 export const MODALITY_IDS = Object.keys(MODALITIES) as Modality[];
