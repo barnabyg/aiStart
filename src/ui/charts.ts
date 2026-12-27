@@ -1,5 +1,5 @@
 import { FAMILIES } from "../sim/config.ts";
-import type { Family } from "../sim/config.ts";
+import type { Family, Modality } from "../sim/config.ts";
 import { frontierAt, trueCapability } from "../sim/game.ts";
 import type { Evidence, Game } from "../sim/game.ts";
 import { money, quarterName, score } from "./format.ts";
@@ -22,10 +22,14 @@ export const legend = () =>
 const describe = (e: Evidence) =>
   `${e.family}, ${e.kind === "run" ? "full run" : "experiment"} at ${money(e.effective)}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
 
+/** Readings only compare within a modality, so evidence is shown for one at a time. */
+const evidenceOn = (g: Game, modality: Modality) => g.evidence.filter((e) => e.modality === modality);
+
 export interface BoardOptions {
   /** Drawn at its size on screen, so that text stays readable on a phone. */
   width: number;
   height: number;
+  modality?: Modality;
   plan?: { effective: number; label: string } | null;
   /** Shows how each architecture really scales. Only for when the game is over. */
   reveal?: boolean;
@@ -37,10 +41,11 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 &
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
 /** The evidence board: capability against budget, on a doubling scale. */
-export function evidenceBoard(g: Game, { width: W, height: H, plan = null, reveal = false, from = g }: BoardOptions): string {
+export function evidenceBoard(g: Game, { width: W, height: H, modality = "text", plan = null, reveal = false, from = g }: BoardOptions): string {
+  const evidence = evidenceOn(g, modality);
   const L = 34, R = 14, T = 24, B = 38;
-  const top = Math.max(60, ...g.evidence.map((e) => e.reading + 6), frontierAt(g.quarter) + 6);
-  const xMax = Math.max(3200, plan?.effective ?? 0, ...g.evidence.map((e) => e.effective)) * 1.1;
+  const top = Math.max(60, ...evidence.map((e) => e.reading + 6), frontierAt(g.quarter, modality) + 6);
+  const xMax = Math.max(3200, plan?.effective ?? 0, ...evidence.map((e) => e.effective)) * 1.1;
   const [x0, x1, y0] = [Math.log2(25), Math.log2(xMax), -8];
   const x = (b: number) => L + ((Math.log2(b) - x0) / (x1 - x0)) * (W - L - R);
   const y = (c: number) => H - B - ((c - y0) / (top - y0)) * (H - T - B);
@@ -55,7 +60,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, plan = null, revea
 
   // Readings that would land on top of each other step sideways, oldest nearest the true position.
   const placed: Box[] = [];
-  const spots = g.evidence.map((e) => {
+  const spots = evidence.map((e) => {
     const [cx, cy, r] = [x(e.effective), y(Math.max(y0 + 1, e.reading)), e.kind === "run" ? 10 : 6];
     const boxAt = (dx: number) => ({ x0: cx + dx - r, x1: cx + dx + r, y0: cy - r, y1: cy + r });
     const step = [0, 12, -12, 24, -24].find((dx) => !placed.some((p) => overlaps(p, boxAt(dx)))) ?? 0;
@@ -63,17 +68,17 @@ export function evidenceBoard(g: Game, { width: W, height: H, plan = null, revea
     return { e, cx: cx + step, cy };
   });
 
-  const f = frontierAt(g.quarter);
+  const f = frontierAt(g.quarter, modality);
   const bars = spots.map(({ e, cx }): Box => ({ x0: cx - 10, x1: cx + 10, y0: y(e.reading + e.margin) - 6, y1: y(e.reading - e.margin) + 6 }));
   const middle = (L + W - R) / 2;
-  const blank = !g.evidence.length && !reveal;
+  const blank = !evidence.length && !reveal;
   if (blank) bars.push({ x0: middle - 140, x1: middle + 140, y0: y(38) - 16, y1: y(38) + 26 });
   const label = [[1, -6], [0, -6], [1, 15], [0, 15], [0.5, -6], [0.5, 15]].map(([side, dy]) => {
     const lx = L + 6 + side! * (W - R - L - 12), start = lx - side! * 100;
     return { lx, ly: y(f) + dy!, anchor: ["start", "middle", "end"][side! * 2]!, box: { x0: start, x1: start + 100, y0: y(f) + dy! - 11, y1: y(f) + dy! + 3 } };
   });
   const free = label.find((l) => !bars.some((b) => overlaps(b, l.box))) ?? label[0]!;
-  const climbed = y(frontierAt(from.quarter)) - y(f);
+  const climbed = y(frontierAt(from.quarter, modality)) - y(f);
   const frontier = `<g class="${climbed ? "rise" : ""}" style="--from:${climbed}px"><line class="frontier" x1="${L}" x2="${W - R}" y1="${y(f)}" y2="${y(f)}"/><text class="note" x="${free.lx}" y="${free.ly}" text-anchor="${free.anchor}">Best rival: ${score(f)}</text></g>`;
 
   let planned = "";
@@ -85,13 +90,14 @@ export function evidenceBoard(g: Game, { width: W, height: H, plan = null, revea
 
   const truth = reveal
     ? `<defs><clipPath id="plot"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs><g clip-path="url(#plot)">${FAMILIES.map((fam) => {
-        const p = g.secret.profiles[fam];
+        const p = g.secret.profiles[modality][fam];
         const at = (b: number) => trueCapability(p, b);
         return `<line class="truth s-${fam}" x1="${x(25)}" y1="${y(at(25))}" x2="${x(xMax)}" y2="${y(at(xMax))}"/>`;
       }).join("")}</g>`
     : "";
 
-  const marks = spots.map(({ e, cx, cy }, i) => `<g class="mark ${i >= from.evidence.length ? "fresh" : ""}" tabindex="0" role="img" aria-label="${esc(describe(e))}" data-tip="${esc(describe(e))}">
+  const known = evidenceOn(from, modality).length;
+  const marks = spots.map(({ e, cx, cy }, i) => `<g class="mark ${i >= known ? "fresh" : ""}" tabindex="0" role="img" aria-label="${esc(describe(e))}" data-tip="${esc(describe(e))}">
       <line class="bar s-${e.family}" x1="${cx}" x2="${cx}" y1="${y(e.reading + e.margin)}" y2="${y(e.reading - e.margin)}"/>
       <g class="point">${e.kind === "run" ? `<circle class="run-ring" cx="${cx}" cy="${cy}" r="10"/>` : ""}${marker(e.family, cx, cy)}</g>
       <circle class="hit" cx="${cx}" cy="${cy}" r="14"/></g>`).join("");
@@ -104,9 +110,10 @@ export function evidenceBoard(g: Game, { width: W, height: H, plan = null, revea
     <text class="axis" x="4" y="12">Capability</text></svg>`;
 }
 
-export function evidenceTable(g: Game): string {
-  if (!g.evidence.length) return `<p class="quiet">No evidence yet.</p>`;
-  const rows = [...g.evidence].sort((a, b) => a.family.localeCompare(b.family) || a.effective - b.effective);
+export function evidenceTable(g: Game, modality: Modality = "text"): string {
+  const evidence = evidenceOn(g, modality);
+  if (!evidence.length) return `<p class="quiet">No evidence yet.</p>`;
+  const rows = evidence.sort((a, b) => a.family.localeCompare(b.family) || a.effective - b.effective);
   return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>Budget</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
     .map((e) => `<tr><td>${e.family}</td><td>${e.kind === "run" ? "Full run" : "Experiment"}</td><td>${money(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
     .join("")}</tbody></table></div>`;

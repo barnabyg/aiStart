@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Modality } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
-import { evidenceBoard, revenueChart } from "../src/ui/charts.ts";
+import { evidenceBoard, evidenceTable, revenueChart } from "../src/ui/charts.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
@@ -106,7 +107,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -123,10 +124,20 @@ test("the board's target is drawn even when revenue is nowhere near it", () => {
 });
 
 test("repeated tests at one size are drawn side by side", () => {
-  const e = { kind: "test", family: "Recurrent", effective: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
+  const e = { kind: "test", modality: "text", family: "Recurrent", effective: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
   const svg = evidenceBoard({ ...newGame(1), evidence: [e, e, e] }, { width: 500, height: 400 });
   const xs = [...svg.matchAll(/class="hit" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
   assert.equal(new Set(xs).size, 3);
+});
+
+test("the evidence board shows one modality at a time", () => {
+  const e = { kind: "test", modality: "text", family: "Recurrent", effective: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
+  // Text is the only modality so far, so this stands in for one to come.
+  const other = { ...e, modality: "other" as string as Modality, reading: 90 };
+  const g = { ...newGame(1), evidence: [e] };
+  const both = { ...g, evidence: [other, e] };
+  assert.equal(evidenceBoard(both, { width: 500, height: 400 }), evidenceBoard(g, { width: 500, height: 400 }));
+  assert.equal(evidenceTable(both), evidenceTable(g));
 });
 
 test("the board of techniques says which products can't do without one", () => {

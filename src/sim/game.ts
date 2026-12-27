@@ -4,8 +4,8 @@
  *
  * `state.secret` holds what the player must not see until the game is over.
  */
-import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { Family, Market, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
+import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
+import type { Family, Market, Modality, ModalitySettings, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
 import { adoptionHeadline, headlineFor } from "./headlines.ts";
 import { inWords, money, quarterName } from "./words.ts";
@@ -15,6 +15,7 @@ export type Outcome = "finished" | "bankrupt" | "ousted";
 
 export interface Evidence {
   kind: "test" | "run";
+  modality: Modality;
   family: Family;
   /** Budget after researcher and rollback effects: what the reading actually reflects. */
   effective: number;
@@ -25,6 +26,7 @@ export interface Evidence {
 }
 
 export interface Model {
+  modality: Modality;
   family: Family;
   /** The benchmark score. True capability is in `secret.capabilities`. */
   score: number;
@@ -55,6 +57,7 @@ export interface Product {
 }
 
 export interface TrainingRun {
+  modality: Modality;
   family: Family;
   budget: number;
   /** The techniques finished when it began, which are the ones the model will have. */
@@ -118,7 +121,8 @@ export interface Game {
   history: QuarterRecord[];
   outcome: Outcome | null;
   secret: {
-    profiles: Record<Family, Profile>;
+    /** How each architecture scales, which is a separate truth for each modality. */
+    profiles: Record<Modality, Record<Family, Profile>>;
     hotMarket: Market;
     takeoff: number;
     strengths: Record<TechniqueId, Strength>;
@@ -131,8 +135,9 @@ export interface Game {
 }
 
 export type Action =
-  | { type: "test"; family: Family; budget: number }
-  | { type: "train"; family: Family; budget: number }
+  // Without a modality these mean text, so lists of actions from before there were others still replay.
+  | { type: "test"; modality?: Modality; family: Family; budget: number }
+  | { type: "train"; modality?: Modality; family: Family; budget: number }
   | { type: "research"; technique: TechniqueId }
   | { type: "update" }
   | { type: "continue" }
@@ -179,7 +184,9 @@ function dateAdoptions(seed: number): Record<TechniqueId, number> {
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const roles = rng.shuffle(Object.keys(PROFILES) as Profile[]);
-  const profiles = Object.fromEntries(FAMILIES.map((f, i) => [f, roles[i]!])) as Record<Family, Profile>;
+  // Text's come from the main dice, as they always have. Any later modality needs a stream of its own,
+  // as `dealStrengths` has, or adding it would change what old seeds produce.
+  const text = Object.fromEntries(FAMILIES.map((f, i) => [f, roles[i]!])) as Record<Family, Profile>;
   const hotMarket = rng.pick(MARKETS);
   const takeoff = rng.int(C.takeoffEarliest, C.takeoffLatest);
   return {
@@ -208,11 +215,15 @@ export function newGame(seed: number): Game {
     lastRun: null,
     history: [],
     outcome: null,
-    secret: { profiles, hotMarket, takeoff, strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null },
+    secret: { profiles: { text }, hotMarket, takeoff, strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null },
   };
 }
 
-export const frontierAt = (quarter: number) => C.frontierStart + C.frontierGrowth * (quarter - 1);
+/** The best rival's capability in a modality, before any techniques. */
+export function frontierAt(quarter: number, modality: Modality = "text"): number {
+  const { opens, frontierStart, frontierGrowth } = MODALITIES[modality];
+  return frontierStart + frontierGrowth * (quarter - opens);
+}
 
 export const burn = (g: Game) =>
   g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead;
@@ -240,8 +251,8 @@ export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
 export const consultIncome = (g: Game) =>
   Array.from({ length: g.gigs }, (_, i) => C.consultFee / 2 ** i).reduce((a, b) => a + b, 0);
 
-export const effectiveBudget = (g: Game, budget: number) =>
-  budget * (1 + C.researcherBoost * (g.researchers - C.startResearchers));
+export const effectiveBudget = (g: Game, budget: number, modality: Modality = "text") =>
+  (budget * (1 + C.researcherBoost * (g.researchers - C.startResearchers))) / MODALITIES[modality].trainingCost;
 
 export function trueCapability(profile: Profile, effective: number): number {
   const p = PROFILES[profile];
@@ -252,8 +263,8 @@ export function trueCapability(profile: Profile, effective: number): number {
 const topModel = (models: Model[], rate: (m: Model) => number): Model | null =>
   models.reduce<Model | null>((best, m) => (best && rate(best) >= rate(m) ? best : m), null);
 
-/** The model with the highest benchmark score, which is the only score anyone can see. */
-export const bestModel = (g: Game) => topModel(g.models, (m) => m.score);
+/** The model of a modality with the highest benchmark score, which is the only score anyone can see. */
+export const bestModel = (g: Game, modality: Modality = "text") => topModel(g.models.filter((m) => m.modality === modality), (m) => m.score);
 
 /** What a model can really do. Hidden from the player until the game is over. */
 const trueCapabilityOf = (g: Game, model: Model | null) => (model ? g.secret.capabilities[g.models.indexOf(model)]! : 0);
@@ -274,7 +285,7 @@ export const finishedTechniques = (g: Game) => TECHNIQUE_IDS.filter((t) => isFin
 /** The finished techniques that go into a model. */
 export const modelTechniques = (g: Game) => finishedTechniques(g).filter((t) => TECHNIQUES[t].inModels);
 
-/** The techniques an update would add to your best model. */
+/** The techniques an update would add to your best text model. */
 export const updateAdds = (g: Game) => modelTechniques(g).filter((t) => !bestModel(g)?.techniques.includes(t));
 
 /** How many projects can move forward in one quarter. */
@@ -340,13 +351,17 @@ const gains = (g: Game, model: Model, id: ProductId, points: Points) =>
 
 // Products
 
+/** The modality whose models a product runs on. */
+export const modalityOf = (id: ProductId): Modality => MODALITY_IDS.find((m) => (MODALITIES[m] as ModalitySettings).products.includes(id))!;
+
 /**
- * Whether a model meets a product's needs. It goes by the benchmark score, as the true capability is
- * hidden. Models never lose either, so a product on sale always has one to run on.
+ * Whether a model is of the right modality for a product and meets its needs. It goes by the benchmark
+ * score, as the true capability is hidden. Models never lose any of these, so a product on sale always
+ * has one to run on.
  */
 const canRun = (model: Model, id: ProductId) => {
   const needs = NEEDS[id];
-  return !needs || (model.techniques.includes(needs.technique) && model.score >= needs.score);
+  return model.modality === modalityOf(id) && (!needs || (model.techniques.includes(needs.technique) && model.score >= needs.score));
 };
 
 /** How good a product would be on a model, as far as anyone can see. */
@@ -362,8 +377,9 @@ export function missingFor(g: Game, id: ProductId): string | null {
   const needs = NEEDS[id];
   if (!needs) return "Train a model first.";
   const technique = TECHNIQUES[needs.technique].name.toLowerCase();
-  const skilled = g.models.some((m) => m.techniques.includes(needs.technique));
-  const strong = g.models.some((m) => m.score >= needs.score);
+  const models = g.models.filter((m) => m.modality === modalityOf(id));
+  const skilled = models.some((m) => m.techniques.includes(needs.technique));
+  const strong = models.some((m) => m.score >= needs.score);
   if (skilled && strong) return `Needs one model that has ${technique} and scores at least ${needs.score}. Yours do one each.`;
   if (skilled) return `Needs a score of at least ${needs.score} from a model that has ${technique}.`;
   if (strong) return `Needs a model that has ${technique}. Your score is high enough.`;
@@ -387,7 +403,7 @@ function trueQuality(g: Game, id: ProductId): number {
  * It goes by `fullShare`, as what you've finished or how you run your products is nothing to them.
  */
 const rivalQualityBy = (g: Game, id: ProductId, points: Points) =>
-  g.rivalTechniques.reduce((sum, t) => sum + points(g, t) * fullShare(t, id) * C.rivalShare, frontierAt(g.quarter));
+  g.rivalTechniques.reduce((sum, t) => sum + points(g, t) * fullShare(t, id) * C.rivalShare, frontierAt(g.quarter, modalityOf(id)));
 
 /** The best rival's quality as far as anyone can see. */
 export const rivalQuality = (g: Game, id: ProductId) => rivalQualityBy(g, id, seenPoints);
@@ -499,7 +515,7 @@ export function blocked(g: Game, a: Action): string | null {
       return afford(stepCost(g, a.technique));
     }
     case "update":
-      if (!g.models.length) return "Train a model first.";
+      if (!bestModel(g)) return "Train a model first.";
       if (!modelTechniques(g).length) return "You haven't finished a technique to add.";
       return updateAdds(g).length ? afford(C.updateCost) : "Your best model already has everything you can add.";
     case "launch": {
@@ -536,23 +552,25 @@ export function apply(before: Game, a: Action): Game {
   switch (a.type) {
     case "test": {
       g.cash -= a.budget;
-      const effective = effectiveBudget(g, a.budget);
-      const reading = trueCapability(g.secret.profiles[a.family], effective) + rng.normal(C.testMargin);
+      const { modality = "text" } = a;
+      const effective = effectiveBudget(g, a.budget, modality);
+      const reading = trueCapability(g.secret.profiles[modality][a.family], effective) + rng.normal(C.testMargin);
       g.evidence.push({
-        kind: "test", family: a.family, effective, cost: a.budget, reading, margin: C.testMargin, quarter: g.quarter,
+        kind: "test", modality, family: a.family, effective, cost: a.budget, reading, margin: C.testMargin, quarter: g.quarter,
       });
       break;
     }
     case "train": {
       g.cash -= a.budget;
+      const { modality = "text" } = a;
       const variation = rng.normal(C.runVariation);
       g.secret.run = {
         variation,
-        final: trueCapability(g.secret.profiles[a.family], effectiveBudget(g, a.budget)) + variation,
+        final: trueCapability(g.secret.profiles[modality][a.family], effectiveBudget(g, a.budget, modality)) + variation,
         spikeAt: rng.chance(C.spikeChance) ? rng.int(1, FORECAST_STAGES) : null,
       };
       g.run = {
-        family: a.family, budget: a.budget, techniques: modelTechniques(g), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
+        modality, family: a.family, budget: a.budget, techniques: modelTechniques(g), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
       };
       g.lastRun = null;
       advanceRun(g, rng);
@@ -581,7 +599,7 @@ export function apply(before: Game, a: Action): Game {
       run.spike = false;
       run.rolledBackAt = run.stage;
       g.secret.run!.final =
-        trueCapability(g.secret.profiles[run.family], effectiveBudget(g, run.budget) * C.rollbackKeeps) +
+        trueCapability(g.secret.profiles[run.modality][run.family], effectiveBudget(g, run.budget, run.modality) * C.rollbackKeeps) +
         g.secret.run!.variation;
       run.forecasts[run.stage - 1] = forecast(g, rng, run.stage);
       break;
@@ -675,15 +693,15 @@ function finishRun(g: Game, rng: Rng) {
   const run = g.run!;
   const { final } = g.secret.run!;
   const score = final + rng.normal(C.finalMargin);
-  const effective = effectiveBudget(g, run.budget) * (run.rolledBackAt ? C.rollbackKeeps : 1);
+  const effective = effectiveBudget(g, run.budget, run.modality) * (run.rolledBackAt ? C.rollbackKeeps : 1);
   g.evidence.push({
-    kind: "run", family: run.family, effective, cost: run.budget, reading: score, margin: C.finalMargin, quarter: g.quarter,
+    kind: "run", modality: run.modality, family: run.family, effective, cost: run.budget, reading: score, margin: C.finalMargin, quarter: g.quarter,
   });
-  const model: Model = { family: run.family, score, margin: C.finalMargin, quarter: g.quarter, techniques: run.techniques };
+  const model: Model = { modality: run.modality, family: run.family, score, margin: C.finalMargin, quarter: g.quarter, techniques: run.techniques };
   g.models.push(model);
   g.secret.capabilities.push(final);
   // Each product picks its own model, so a better one goes straight into them.
-  const adopted = bestModel(g) === model || PRODUCT_IDS.some((id) => modelFor(g, id) === model);
+  const adopted = bestModel(g, run.modality) === model || PRODUCT_IDS.some((id) => modelFor(g, id) === model);
   endRun(g, { kind: "finished", score, refund: 0, adopted });
 }
 

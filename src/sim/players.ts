@@ -6,7 +6,7 @@ import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS
 import type { Family, Market, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, burn, effectiveBudget, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  isFinished, marketSize, maxRaise, missingFor, newGame, onSale, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
+  isFinished, marketSize, maxRaise, missingFor, modalityOf, newGame, onSale, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
   shareAt, spareNextQuarter, stepCost,
 } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
@@ -47,7 +47,7 @@ export const pushOn: RunPolicy = (_, run) => ({ type: run.spike ? "pushOn" : "co
 /** Kills a run once its forecast is below the frontier by more than the forecast's margin. */
 export const killBad: RunPolicy = (g, run) => {
   const f = run.forecasts.at(-1)!;
-  return f.value + f.margin < frontierAt(g.quarter) ? { type: "kill" } : rollBack(g, run);
+  return f.value + f.margin < frontierAt(g.quarter, run.modality) ? { type: "kill" } : rollBack(g, run);
 };
 
 type Pick = (t: Table) => Family;
@@ -55,9 +55,12 @@ type Pick = (t: Table) => Family;
 const bestBy = (score: (f: Family) => number) =>
   FAMILIES.reduce((a, b) => (score(b) > score(a) ? b : a));
 
+/** Everything measured of a family at text, which is all that any of these players work on. */
+const evidenceOf = (g: Game, family: Family) => g.evidence.filter((e) => e.modality === "text" && e.family === family);
+
 /** What a family should score at a size, from a straight line through everything seen of it. */
 function expected(g: Game, family: Family, effective: number): number {
-  const seen = g.evidence.filter((e) => e.family === family).map((e) => ({ x: Math.log2(e.effective), y: e.reading }));
+  const seen = evidenceOf(g, family).map((e) => ({ x: Math.log2(e.effective), y: e.reading }));
   const mean = (of: (p: { x: number; y: number }) => number) => seen.reduce((sum, p) => sum + of(p), 0) / seen.length;
   const [x, y] = [mean((p) => p.x), mean((p) => p.y)];
   const spread = mean((p) => (p.x - x) ** 2);
@@ -66,9 +69,9 @@ function expected(g: Game, family: Family, effective: number): number {
   return y + slope * (Math.log2(effective) - x);
 }
 
-const byCheapest: Pick = ({ g }) => bestBy((f) => g.evidence.find((e) => e.family === f)!.reading);
+const byCheapest: Pick = ({ g }) => bestBy((f) => evidenceOf(g, f)[0]!.reading);
 const bySlope: Pick = ({ g }) => bestBy((f) => expected(g, f, 1000));
-const theScaler: Pick = ({ g }) => FAMILIES.find((f) => g.secret.profiles[f] === "scaler")!;
+const theScaler: Pick = ({ g }) => FAMILIES.find((f) => g.secret.profiles.text[f] === "scaler")!;
 
 // --- Judging what a product or a technique is worth, from what the player can see ---------
 
@@ -111,10 +114,11 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
   const steps = stepsLeft(g, technique);
   const quarters = C.quarters - g.quarter - steps + 1;
   const serving = baseServingCost(g);
-  const lead = (bestModel(g)?.score ?? frontierAt(g.quarter) + C.leadOffset) - frontierAt(g.quarter);
   const value = (ahead: number, cost: number) => shareAt(ahead) * (CASH_VALUE * quarters * (1 - cost) + C.valuationPerRevenue);
   const total = PRODUCT_IDS.reduce((sum, id) => {
     const share = (t: TechniqueId) => belief[t] * fullShare(t, id);
+    const rival = frontierAt(g.quarter, modalityOf(id));
+    const lead = (bestModel(g, modalityOf(id))?.score ?? rival + C.leadOffset) - rival;
     const own = finishedTechniques(g).filter((t) => !TECHNIQUES[t].highEffortOnly).reduce((points, t) => points + share(t), 0);
     const ahead = lead + own - g.rivalTechniques.reduce((points, t) => points + share(t) * C.rivalShare, 0);
     const opens = technique === "tools" && !!NEEDS[id];
@@ -221,8 +225,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const budget = Math.floor(Math.min(last ? BUDGETS.last : model ? BUDGETS.later : BUDGETS.first, g.cash - reserve));
     if (budget < C.trainMinBudget) return;
     if (model) {
-      if (expected(g, t.family!, effectiveBudget(g, budget)) < model.score + 3) return;
-      if (!last && (model.score >= frontierAt(g.quarter) + 3 || g.quarter - t.lastTrained < 3)) return;
+      if (expected(g, t.family!, effectiveBudget(g, budget, model.modality)) < model.score + 3) return;
+      if (!last && (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained < 3)) return;
     }
     if (t.try({ type: "train", family: t.family!, budget })) t.lastTrained = t.g.quarter;
   }
@@ -309,7 +313,7 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
   }
   const budget = Math.min(1600, Math.floor(t.g.cash - burn(t.g) * 3));
   const model = bestModel(t.g);
-  const behind = !model || model.score < frontierAt(t.g.quarter) + 3;
+  const behind = !model || model.score < frontierAt(t.g.quarter, model.modality) + 3;
   if (behind && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
     if (t.try({ type: "train", family: t.family, budget })) t.lastTrained = t.g.quarter;
   }
@@ -403,7 +407,7 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     scores.push(finalScore(t.g));
     if (t.family) {
       chose++;
-      if (t.g.secret.profiles[t.family] === "scaler") right++;
+      if (t.g.secret.profiles.text[t.family] === "scaler") right++;
     }
   }
   scores.sort((a, b) => a - b);

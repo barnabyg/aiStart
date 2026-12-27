@@ -24,6 +24,26 @@ export const PRODUCTS = {
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
 
+export interface ModalitySettings {
+  name: string;
+  /** The first quarter you can work on it. */
+  opens: number;
+  /** The best rival's capability in that quarter, and what it gains each quarter after. */
+  frontierStart: number;
+  frontierGrowth: number;
+  /** How many times text's budget it takes to get as far. */
+  trainingCost: number;
+  /** What its models can be sold as. Every product belongs to one modality. */
+  products: readonly ProductId[];
+}
+
+/** The kinds of thing a model can make. */
+export const MODALITIES = {
+  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 2, trainingCost: 1, products: ["api", "chat", "cli", "gui"] },
+} as const satisfies Record<string, ModalitySettings>;
+export type Modality = keyof typeof MODALITIES;
+export const MODALITY_IDS = Object.keys(MODALITIES) as Modality[];
+
 /** How strong a technique can be, in capability points at full effect, and how many of the techniques are dealt it. */
 export const STRENGTHS = {
   breakthrough: { points: 10, count: 1 },
@@ -145,8 +165,6 @@ export const CONFIG = {
   scoutAccuracy: 0.75,
   consultFee: 90,
 
-  frontierStart: 16,
-  frontierGrowth: 2,
   marketStart: 350,
   marketGrowth: 1.05,
   maxShare: 0.5,

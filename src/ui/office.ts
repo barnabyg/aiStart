@@ -41,7 +41,7 @@ export function officeFor(g: Game): OfficeView {
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: spends.length ? racksFor(Math.max(...spends)) : 0,
     hasModel: !!model,
-    leading: !!model && model.score > frontierAt(g.quarter),
+    leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,
     confidence: g.board?.confidence ?? null,
     mood: left < 1 ? "critical" : left < 2.5 ? "low" : "fine",
@@ -70,10 +70,10 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     return null;
   }
   if (to.lastRun && to.lastRun !== from.lastRun) {
-    const { kind, score: s } = to.lastRun;
+    const { kind, score: s, run } = to.lastRun;
     if (kind === "lost") return { who: "team", text: "Nobody say anything." };
     if (kind === "killed") return { who: "you", text: "Better to know now." };
-    return s! > frontierAt(to.quarter) ? { who: "team", text: "We beat everyone!", cheer: true } : { who: "team", text: "We'll get them next time." };
+    return s! > frontierAt(to.quarter, run.modality) ? { who: "team", text: "We beat everyone!", cheer: true } : { who: "team", text: "We'll get them next time." };
   }
   if (to.evidence.length > from.evidence.length) return { who: "team", text: `It reads ${score(to.evidence.at(-1)!.reading)}.` };
   if (to.projects !== from.projects) {

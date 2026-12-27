@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { CONFIG as C, FAMILIES, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
   newGame, nextProject, pastItsUse, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
-import type { ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
+import type { Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
 const play = (g: Game, ...actions: Action[]) => actions.reduce(apply, g);
@@ -24,7 +24,7 @@ function runWith(spike: boolean): Game {
 /** A company holding a model of known capability. */
 function withModel(capability: number, seed = 1): Game {
   const g = newGame(seed);
-  g.models = [{ family: "Attention", score: capability, margin: 2, quarter: 1, techniques: [] }];
+  g.models = [{ modality: "text", family: "Attention", score: capability, margin: 2, quarter: 1, techniques: [] }];
   g.secret.capabilities = [capability];
   return g;
 }
@@ -52,6 +52,15 @@ test("the same seed and actions replay to the same game", () => {
   const script: Action[] = [{ type: "test", family: "Recurrent", budget: 60 }, { type: "consult" }, { type: "scout" }, end];
   assert.deepEqual(play(newGame(7), ...script), play(newGame(7), ...script));
   assert.notDeepEqual(play(newGame(7), ...script), play(newGame(8), ...script));
+});
+
+test("experiments and training runs that don't name a modality are text, so older lists of actions still replay", () => {
+  const script = [{ type: "test", family: "Recurrent", budget: 60 }, train] as const;
+  const named = script.map((a): Action => ({ ...a, modality: "text" }));
+  const g = play(newGame(7), ...script);
+  assert.deepEqual(g, play(newGame(7), ...named));
+  assert.deepEqual([g.evidence[0]!.modality, g.run!.modality], ["text", "text"]);
+  assert.equal(bestModel(trainOut(newGame(7)))!.modality, "text");
 });
 
 test("apply never changes the state it is given, whatever the action", () => {
@@ -87,7 +96,7 @@ test("apply never changes the state it is given, whatever the action", () => {
 test("hidden truths vary: each family gets a distinct profile, and every family can be the scaler", () => {
   const scalers = new Set<string>();
   for (let seed = 0; seed < 100; seed++) {
-    const { profiles, takeoff } = newGame(seed).secret;
+    const { profiles: { text: profiles }, takeoff } = newGame(seed).secret;
     assert.equal(new Set(Object.values(profiles)).size, 3);
     assert.ok(takeoff >= 8 && takeoff <= 14);
     scalers.add(FAMILIES.find((f) => profiles[f] === "scaler")!);
@@ -196,7 +205,7 @@ test("a spike must be answered, and rolling back costs 40% of the budget's effec
   const g = runWith(true);
   assert.ok(blocked(g, { type: "continue" }));
   const back = apply(g, { type: "rollBack" });
-  const { slope } = { scaler: { slope: 9 }, steady: { slope: 5 }, plateau: { slope: 3 } }[g.secret.profiles.Attention];
+  const { slope } = { scaler: { slope: 9 }, steady: { slope: 5 }, plateau: { slope: 3 } }[g.secret.profiles.text.Attention];
   near(back.secret.run!.final - g.secret.run!.final, slope * Math.log2(0.6));
   assert.equal(blocked(back, { type: "continue" }), null);
 });
@@ -275,7 +284,7 @@ test("the revenue behind the valuation and the board's target is the total, with
   assert.equal(g.revenue, 175);
   assert.deepEqual(g.history.at(-1)!.sales, { api: 87.5, chat: 87.5 });
   assert.equal(g.board!.confidence, 3, "either product alone would have missed the target");
-  near(valuation(g), 3000 + 12 * 175 + 250 * (8 - C.frontierGrowth));
+  near(valuation(g), 3000 + 12 * 175 + 250 * (8 - MODALITIES.text.frontierGrowth));
 });
 
 test("each product runs on the model with the best visible quality for it, whatever the models can really do", () => {
@@ -447,7 +456,7 @@ test("strengths are one breakthrough, one dead end and three solid, and any tech
   assert.deepEqual([extremes.breakthrough.size, extremes.deadEnd.size], [5, 5]);
 });
 
-test("old seeds keep the architectures, hot market, takeoff and dice they had before techniques", () => {
+test("old seeds keep the text architectures, hot market, takeoff and dice they had before techniques and modalities", () => {
   // Recorded before techniques were added.
   const before = [
     [1, -1263671339, ["plateau", "scaler", "steady"], "Consumer", 14],
@@ -458,7 +467,7 @@ test("old seeds keep the architectures, hot market, takeoff and dice they had be
   ] as const;
   for (const [seed, dice, profiles, market, takeoff] of before) {
     const { rng, secret } = newGame(seed);
-    assert.deepEqual([rng, FAMILIES.map((f) => secret.profiles[f]), secret.hotMarket, secret.takeoff], [dice, [...profiles], market, takeoff]);
+    assert.deepEqual([rng, FAMILIES.map((f) => secret.profiles.text[f]), secret.hotMarket, secret.takeoff], [dice, [...profiles], market, takeoff]);
   }
 });
 
@@ -600,7 +609,7 @@ test("research is past its use once every technique is finished", () => {
 /** A company with an engineer to spare for every product, holding one model with each of these scores and techniques. */
 function withModels(...models: [score: number, ...techniques: TechniqueId[]][]): Game {
   const g = { ...newGame(1), cash: 1e4, engineers: 6, focus: 9 };
-  g.models = models.map(([score, ...techniques]) => ({ family: "Attention", score, margin: 2, quarter: 1, techniques }));
+  g.models = models.map(([score, ...techniques]) => ({ modality: "text", family: "Attention", score, margin: 2, quarter: 1, techniques }));
   g.secret.capabilities = models.map(([score]) => score);
   return g;
 }
@@ -627,6 +636,28 @@ test("the coding products need one model with tool use and a benchmark score of 
   const unlucky = withModels([24, "tools"]);
   unlucky.secret.capabilities = [60];
   assert.deepEqual(open(unlucky), [], "a reason here would give the truth away");
+});
+
+test("a model of another modality can't run a text product or count as the best text model", () => {
+  // Text is the only modality so far, so this stands in for one to come.
+  const other = "other" as string as Modality;
+  const g = withModels([20, "tools"], [90, "tools"]);
+  g.models[1] = { ...g.models[1]!, modality: other };
+  const textOnly = withModels([20, "tools"]);
+  assert.equal(bestModel(g), g.models[0]);
+  assert.equal(bestModel(g, other), g.models[1]);
+  for (const id of PRODUCT_IDS) {
+    assert.equal(modelFor(g, id), modelFor(textOnly, id) && g.models[0]);
+    assert.equal(blocked(g, launch(id)), blocked(textOnly, launch(id)));
+  }
+  assert.equal(valuation(g), valuation(textOnly));
+  const over = (h: Game) => finalScore(apply({ ...h, quarter: C.quarters }, end));
+  assert.equal(over(g), over(textOnly));
+
+  const updated = apply({ ...g, projects: [{ technique: "feedback", steps: 3, readings: [], worked: 0 }] }, update);
+  assert.deepEqual(updated.models.map((m) => m.techniques), [["feedback"], ["tools"]]);
+  const without = { ...g, models: [g.models[1]!] };
+  for (const a of [launch("api"), update]) assert.equal(blocked(without, a), "Train a model first.");
 });
 
 test("a locked product says what it's missing", () => {

@@ -28,7 +28,8 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
   const cues: Cue[] = [];
   if (a.type === "test" || a.type === "train") cues.push({ id: "rack" });
   if (a.type === "train") cues.push({ id: "training", family: a.family, budget: a.budget });
-  if (!before.models.length && after.models.length) cues.push({ id: "words", score: bestModel(after)!.score });
+  const speaks = bestModel(after);
+  if (!bestModel(before) && speaks) cues.push({ id: "words", score: speaks.score });
   if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
   if (a.type === "launch") cues.push({ id: "launch", product: a.product });
   if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
