@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
-  newGame, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
+  newGame, nextProject, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
 import type { ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
@@ -440,6 +440,17 @@ test("a project moves one step a quarter, and every two researchers allow one mo
   assert.equal(blocked(with_(4), research("context")), null);
 });
 
+test("the next research project is a known number of researchers away, counting any still to join, until there's nothing for it to do", () => {
+  const start = newGame(1);
+  assert.deepEqual(nextProject(start), { hires: 2, projects: 2 });
+  const joining = apply(start, { type: "hire", role: "researcher" });
+  assert.deepEqual(nextProject(joining), { hires: 1, projects: 2 });
+  assert.deepEqual(nextProject(apply(joining, end)), { hires: 1, projects: 2 });
+  assert.deepEqual(nextProject({ ...start, researchers: 4 }), { hires: 2, projects: 3 });
+  assert.deepEqual(nextProject(knowing(start, "feedback", "context", "tools")), { hires: 2, projects: 2 }, "two are left to research");
+  assert.equal(nextProject(knowing(start, "feedback", "context", "tools", "serving")), null, "one is left, and there are people for it");
+});
+
 test("a paused project keeps its progress", () => {
   const g = play(newGame(1), research("feedback"), end, research("context"), end, end, research("feedback"));
   assert.deepEqual([projectOf(g, "feedback")!.steps, projectOf(g, "context")!.steps], [2, 1]);
@@ -842,6 +853,15 @@ test("runway uses the new serving cost as soon as efficient serving is finished"
   near(runway(done), done.cash / (150 - g.revenue * 0.9));
 });
 
+test("runway stops counting what a retired product sold last quarter", () => {
+  const selling = play({ ...withModel(30), engineers: 2 }, { type: "launch", product: "api" }, { type: "launch", product: "chat" }, end);
+  const { api } = selling.history.at(-1)!.sales;
+  const one = apply(selling, { type: "retire", product: "chat" });
+  near(runway(one), one.cash / (190 - api! * 0.75));
+  const none = apply(one, { type: "retire", product: "api" });
+  near(runway(none), none.cash / 190);
+});
+
 test("efficient serving adds nothing to quality or to revenue, for you or your rivals", () => {
   const g = withStrengths({ ...withModel(20), cash: 1e4, engineers: 2 }, { serving: "breakthrough" });
   const plain = play(g, end, end);
@@ -937,6 +957,7 @@ test("high effort adds 10 points to one product's serving cost, which cash and r
   near(closed.cash - up.cash, income - burn(up));
   near(runway(closed), closed.cash / (burn(closed) - income));
   near(runway(apply(closed, effort("chat", "normal"))), closed.cash / (burn(closed) - income - chat! * 0.1));
+  near(runway(apply(closed, { type: "retire", product: "chat" })), closed.cash / (burn(closed) - api! * (1 - base)));
 });
 
 test("whether high effort pays depends on how strong the technique turned out", () => {

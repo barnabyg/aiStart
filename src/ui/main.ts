@@ -3,10 +3,11 @@ import { CODING, CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, T
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
-  FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, offeredTechniques, onSale, pastItsUse, projectLimit,
+  FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, nextProject, offeredTechniques, onSale, pastItsUse, projectLimit,
   projectOf, quality, rivalQuality, rivalsHave, runway, servingCost, spareEngineers, stakeAfterRaise, stepCost, updateAdds, valuation,
 } from "../sim/game.ts";
 import type { Action, Effort, Game, Model, Product, Role } from "../sim/game.ts";
+import { inWords } from "../sim/words.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
@@ -162,7 +163,7 @@ function consequence(id: Pick): string {
     case "scout": return `Costs ${money(C.scoutCost)}. The answer is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
     case "hire": return ui.role === "researcher"
-      ? `${money(C.researcherSalary)} a quarter. Makes every experiment and training budget go 10% further.`
+      ? `${money(C.researcherSalary)} a quarter. Makes every experiment and training budget go ${percent(C.researcherBoost)} further.${researcherUse()}`
       : `${money(C.engineerSalary)} a quarter. ${engineerUse()}`;
     case "raise": {
       if (game.raised) return `You raised ${money(game.raised.amount)} in ${quarterName(game.raised.quarter)}, which left you with ${percent(game.stake)} of the company. You can only raise once.`;
@@ -205,6 +206,14 @@ function nextStep(t: TechniqueId): string {
 function finishedNote(t: TechniqueId) {
   if (TECHNIQUES[t].inModels) return `Every new model you train will have it.${game.models.length ? " Update adds it to the one you have." : ""}${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
   return isFinished(game, t) ? `Serving customers now costs ${percent(baseServingCost(game))} of revenue instead of ${percent(C.servingCost)}.` : "It then works for everything you sell, straight away.";
+}
+
+/** How far off the next research project is, if there'd be anything for it to do. */
+function researcherUse() {
+  const next = nextProject(game);
+  if (!next) return "";
+  const many = `research ${inWords(next.projects)} techniques at once`;
+  return next.hires === 1 ? ` With this one, you can ${many}.` : ` It takes ${inWords(next.hires)} more to ${many}.`;
 }
 
 /** What one more engineer would do, once everyone already hired has started. */
@@ -349,6 +358,7 @@ function describe(a: Action, before: Game): string {
 
 function header(from: Game) {
   const r = runway(game);
+  const retiredSales = PRODUCT_IDS.some((id) => game.history.at(-1)?.sales[id] && !onSale(game, id));
   const board = game.board
     ? `<div class="stat"><dt>Board confidence</dt><dd class="${game.board.confidence === 1 ? "bad" : ""}">${pips(game.board.confidence, C.boardConfidence, from.board?.confidence)}<span class="sr">${game.board.confidence} of 3</span></dd>
        <small>Wants ${money(game.board.target)} ${game.quarter < game.board.due ? `from ${quarterName(game.board.due)}` : "every quarter"}</small></div>`
@@ -358,7 +368,7 @@ function header(from: Game) {
       <div class="ticks" aria-label="Quarter ${game.quarter} of ${C.quarters}">${Array.from({ length: C.quarters }, (_, i) => `<i class="${i + 1 < game.quarter ? "past" : i + 1 === game.quarter ? "now" : ""}"></i>`).join("")}</div></div>
     <dl>
       <div class="stat"><dt>Cash</dt><dd><span class="counter"><span id="cash">${money(game.cash)}</span></span></dd><small>Costs ${money(burn(game))} a quarter</small></div>
-      <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : "At last quarter's revenue"}</small></div>
+      <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : retiredSales ? "Without what you retired" : "At last quarter's revenue"}</small></div>
       <div class="stat"><dt>You own</dt><dd>${percent(game.stake)}</dd><small>Company worth ${money(valuation(game))}</small></div>
       ${board}
       <div class="stat"><dt>Team</dt><dd>${game.researchers + game.engineers}${game.arriving.researcher + game.arriving.engineer ? `<small>+${game.arriving.researcher + game.arriving.engineer} joining</small>` : ""}</dd><small>${people(game.researchers, "researcher")}, ${people(game.engineers, "engineer")}</small></div>

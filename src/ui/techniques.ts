@@ -6,6 +6,7 @@ import { CONFIG as C, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TE
 import type { ProductId, TechniqueId } from "../sim/config.ts";
 import { baseServingCost, bestModel, estimate, fullShare, isFinished, offeredTechniques, projectOf, rivalsHave, servingCostAt } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
+import { inWords } from "../sim/words.ts";
 import { listed, percent, pips, quarterName, score } from "./format.ts";
 
 const helped = (t: TechniqueId) => PRODUCT_IDS.filter((id) => fullShare(t, id) > 0);
@@ -24,8 +25,6 @@ export function neededLine(t: TechniqueId): string {
   const needing = PRODUCT_IDS.filter((id) => NEEDS[id]?.technique === t);
   return needing.length ? `Needed for ${listed(names(needing))}.` : "";
 }
-
-const inWords = (n: number) => ["none", "one", "two", "three", "four", "five"][n] ?? String(n);
 
 /** What the player is told about how strengths are dealt. */
 export const dealLine = () => {

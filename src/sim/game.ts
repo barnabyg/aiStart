@@ -222,11 +222,11 @@ export const baseServingCost = (g: Game): number =>
 /** The share of a product's revenue that goes on serving its customers. */
 export const servingCost = (g: Game, id: ProductId): number => baseServingCost(g) + (effortOf(g, id) === "high" ? C.highEffortCost : 0);
 
-/** What's left of some sales once the customers have been served. */
+/** What's left of some sales once the customers have been served, counting only products still on sale. */
 const afterServing = (g: Game, sales: Partial<Record<ProductId, number>>) =>
-  PRODUCT_IDS.reduce((sum, id) => sum + (sales[id] ?? 0) * (1 - servingCost(g, id)), 0);
+  PRODUCT_IDS.filter((id) => onSale(g, id)).reduce((sum, id) => sum + (sales[id] ?? 0) * (1 - servingCost(g, id)), 0);
 
-/** Quarters of cash left at the current burn and last quarter's revenue. */
+/** Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter. */
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - afterServing(g, g.history.at(-1)?.sales ?? {});
   return net <= 0 ? Infinity : cash / net;
@@ -279,6 +279,17 @@ export const updateAdds = (g: Game) => modelTechniques(g).filter((t) => !bestMod
 
 /** How many projects can move forward in one quarter. */
 export const projectLimit = (g: Game) => Math.floor(g.researchers / C.researchersPerProject);
+
+/**
+ * How many more researchers would allow another project at once, counting those still to join, and
+ * how many projects that would make. Null if there are too few techniques left to need another.
+ */
+export function nextProject(g: Game): { hires: number; projects: number } | null {
+  const researchers = g.researchers + g.arriving.researcher;
+  const projects = Math.floor(researchers / C.researchersPerProject) + 1;
+  const left = TECHNIQUE_IDS.filter((t) => !isFinished(g, t)).length;
+  return projects > left ? null : { hires: projects * C.researchersPerProject - researchers, projects };
+}
 
 export const projectsThisQuarter = (g: Game) => g.projects.filter((p) => p.worked === g.quarter).length;
 
