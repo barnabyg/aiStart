@@ -196,6 +196,8 @@ export const CONFIG = {
 
   boardGrace: 4,
   boardMinTarget: 150,
+  /** How many times its revenue at the raise the board expects once the grace is over. */
+  boardGrowth: 1.5,
   boardConfidence: 3,
 };
 

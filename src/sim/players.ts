@@ -258,8 +258,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
 
   /**
    * Raises a second round only while the first takeoff should double what it sells by the time the
-   * board expects that. A second takeoff can't do as much for a company that sells in both markets,
-   * so a plan with a third round takes its chances.
+   * board looks, which leaves room above its target. A second takeoff can't do as much for a company
+   * that sells in both markets, so a plan with a third round takes its chances.
    */
   function raise() {
     const { g } = t;

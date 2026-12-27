@@ -59,11 +59,12 @@ test("the careful player can afford a run that matches the frontier in every yea
   assert.ok(ousted + bankrupt < 0.05, `careful play should usually survive: lost ${ousted + bankrupt}`);
 });
 
-test("a second round is for its managers, and a third usually promises the board more than the market can give", () => {
+test("a second round is for its managers, and a third is a gamble on the market", () => {
   const [careful, once, third] = [run("Experiments at two sizes"), run("raises only once"), run("raises a third round")];
   assert.ok(careful.focusAfterLaunch! > 3.5 && once.focusAfterLaunch! <= 3, "the second round's managers should be put to use");
   assert.ok(careful.median > once.median * 0.95, `a small second round should cost little: ${careful.median} against ${once.median}`);
-  assert.ok(third.ousted > 0.3, `ousted ${third.ousted}`);
+  assert.ok(third.ousted > 0.15 && third.ousted < 0.5, `ousted ${third.ousted}`);
+  assert.ok(third.ousted > careful.ousted * 5, `ousted ${third.ousted} against ${careful.ousted}`);
 });
 
 test("ordinary play beats playing safe, and usually survives", () => {

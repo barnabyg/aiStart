@@ -454,7 +454,7 @@ export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
 export const stakeAfterRaise = (g: Game, amount: number) =>
   (g.stake * valuation(g)) / (valuation(g) + amount);
 
-export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, g.revenue * 2);
+export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, Math.round(g.revenue * C.boardGrowth));
 
 /** The focus a quarter begins with. Managers start the quarter after the round that pays for them, as any hire would. */
 export const quarterFocus = (g: Game) =>

@@ -457,12 +457,12 @@ test("every round dilutes, sets a target from today's revenue, and restores the 
     const after = apply(g, raise(1000));
     near(after.stake, (g.stake * valuation(g)) / (valuation(g) + 1000));
     assert.equal(after.cash, g.cash + 1000);
-    assert.deepEqual(after.board, { target: g.revenue * 2, due: g.quarter + 4, confidence: 3 });
+    assert.deepEqual(after.board, { target: Math.round(g.revenue * 1.5), due: g.quarter + 4, confidence: 3 });
     assert.deepEqual([after.rounds.length, after.rounds.at(-1)], [round, { amount: 1000, quarter: g.quarter }]);
     return after;
   };
   const second = raiseAgain(secondRound(), 2);
-  // It never sells twice as much again, so the target is lowered to something it can meet.
+  // It never sells half as much again, so the target is lowered to something it can meet.
   const third = raiseAgain(play({ ...second, board: { ...second.board!, target: 150 } }, ...wait(6)), 3);
   assert.equal(blocked(third, raise()), "You've raised all three rounds.");
 });
