@@ -16,7 +16,8 @@ interface Segment { pts: Pt[]; hot: [from: number, to: number] | null }
 const PARTS = FORECAST_STAGES + 1;
 const START = 10.5;
 const shape = (p: number) => (1 - Math.exp(-4 * p)) / (1 - Math.exp(-4));
-const endLoss = (capability: number) => 9.5 - capability * 0.1;
+/** Gentle enough that a score of 100, more than the largest run should reach, is still on the chart. */
+const endLoss = (capability: number) => 9.5 - capability * 0.075;
 const lossAt = (p: number, capability: number) => START - (START - endLoss(capability)) * shape(p);
 
 const W = 720, H = 420, L = 44, R = 150, T = 20, B = 36;

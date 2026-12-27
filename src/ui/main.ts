@@ -3,7 +3,7 @@ import { CODING, CONFIG as C, FAMILIES, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS,
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, everSold, finalScore,
-  FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, nextProject, onSale, pastItsUse, projectLimit,
+  FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
   projectOf, quality, quarterFocus, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, updateAdds, valuation,
 } from "../sim/game.ts";
@@ -17,12 +17,13 @@ import type { Cue } from "./milestones.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { sceneFor } from "./scenes.ts";
+import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
 
-const BUDGETS = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400];
+const BUDGETS = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
 
 const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Experiment", blurb: "Try an architecture small before you bet on it" },
@@ -30,7 +31,7 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "research", name: "Research", blurb: "Develop a technique for your models" },
   { id: "update", name: "Update", blurb: "Teach your best model finished techniques" },
   { id: "launch", name: "Launch", blurb: "Turn your models into something to sell" },
-  { id: "scout", name: "Scout", blurb: "Ask which market is going to take off" },
+  { id: "scout", name: "Scout", blurb: "Ask which market takes off first" },
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
@@ -161,7 +162,7 @@ function consequence(id: Pick): string {
       const needs = NEEDS[chosenProduct()];
       return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} Better models you train later go live automatically${needs ? `, as long as they have ${TECHNIQUES[needs.technique].name.toLowerCase()} too` : ""}.`;
     }
-    case "scout": return `Costs ${money(C.scoutCost)}. The answer is right about three times in four.`;
+    case "scout": return nothingToScout(game) ?? `Costs ${money(C.scoutCost)}. Says which market takes off first, and is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
     case "hire": return ui.role === "researcher"
       ? `${money(C.researcherSalary)} a quarter. Makes every experiment and training budget go ${percent(C.researcherBoost)} further.${researcherUse()}`
@@ -237,7 +238,7 @@ function engineerUse() {
 function controls(id: Pick): string {
   switch (id) {
     case "test": case "train": return radios("family", FAMILIES, ui.family, familyLabel) + budgetSlider(id);
-    case "launch": return (unsold().length ? radios("product", unsold(), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote()}</p>` + scoutNotes();
+    case "launch": return (unsold().length ? radios("product", unsold(), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote(game)}</p>` + scoutNotes();
     case "research": return `<p class="quiet">${dealLine()} Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
       + radios("technique", TECHNIQUE_IDS, ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
       + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
@@ -249,26 +250,6 @@ function controls(id: Pick): string {
     }
     default: return "";
   }
-}
-
-/**
- * The takeoff rule, so nobody takes early sales for the ceiling. It names the market only
- * once the player has sold in it after takeoff; until then, which and when stay secret.
- * The brief form sits beside revenue, where there's little room.
- */
-function takeoffNote(brief = false): string {
-  const { quarter, tookOff } = game;
-  const [first, last] = [quarterName(C.takeoffEarliest), quarterName(C.takeoffLatest)];
-  const size = `${C.takeoffMultiplier} times`;
-  if (brief) {
-    if (tookOff) return `${tookOff} has taken off: demand is ${size} its old size.`;
-    if (quarter < C.takeoffEarliest) return `Between ${first} and ${last}, demand in one market will jump to ${size} its size.`;
-    return quarter < C.takeoffLatest ? `By ${last}, demand in one market will have jumped to ${size} its size.` : `Demand in one market has jumped to ${size} its size.`;
-  }
-  if (tookOff) return `${tookOff} has taken off, with demand at ${size} its old size. ${MARKETS.find((m) => m !== tookOff)} won't.`;
-  if (quarter < C.takeoffEarliest) return `Early markets are small. Between ${first} and ${last}, demand in one of the two will jump to ${size} its size. The other won't take off.`;
-  if (quarter < C.takeoffLatest) return `By ${last}, demand in one of the two markets will have jumped to ${size} its size. It may have happened already. The other won't take off.`;
-  return `One of the two markets has now taken off, with demand at ${size} its old size. The other won't.`;
 }
 
 function scoutNotes() {
@@ -349,7 +330,8 @@ function describe(a: Action, before: Game): string {
     case "endQuarter": {
       const h = game.history.at(-1)!;
       const board = game.board && before.board && game.board.confidence < before.board.confidence ? " The board is unhappy: revenue missed its target." : "";
-      const takeoff = game.tookOff && !before.tookOff ? ` <b class="takeoff">${game.tookOff} has taken off! Demand there is now ${C.takeoffMultiplier} times higher.</b>` : "";
+      const news = takeoffNews(before, game);
+      const takeoff = news && ` <b class="takeoff">${news}</b>`;
       const managers = quarterFocus(game) > quarterFocus(before) ? ` Your managers have started, so you now get ${inWords(quarterFocus(game))} focus a quarter.` : "";
       const net = h.cash - before.cash + burn(before);
       const gigs = consultIncome(before);
@@ -460,7 +442,7 @@ function productRow({ id, since, effort }: Product) {
   // The setting appears once there's something to set.
   const dial = !isFinished(game, "reasoning") ? "" : ` <button class="link" id="effort-${id}" data-tune="${id}" aria-expanded="${tuning}" aria-label="${effortName(effort)} for ${name}">${effortName(effort)}</button>`;
   return `<li class="${open || tuning ? "open" : ""}"><div class="product"><b>${name} <small>for ${market}</small></b>
-      <span class="earned">${since === game.quarter ? "<small>No sales yet</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>
+      <span class="earned">${since === game.quarter ? "<small>New</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>
       <button class="link" id="retire-${id}" data-retire="${id}" aria-expanded="${open}" aria-label="Retire ${name}">Retire</button>
       <span class="quality"><span>Quality ${score(ours)}, best rival ${score(theirs)}${rivalIsGuess(game, id) ? `<span aria-hidden="true">?</span><span class="sr">, a guess</span>` : ""}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
     ${tuning ? effortDetail(id, effort) : ""}
@@ -486,7 +468,7 @@ function products() {
 function side(from: Game) {
   const rival = frontierAt(game.quarter);
   const model = bestModel(game);
-  const max = Math.max(60, model?.score ?? 0);
+  const max = Math.max(60, rival, model?.score ?? 0);
   const wide = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
   const bar = (cls: string, v: number, was: number, label: string) =>
     `<div class="versus"><span>${label}</span><span class="track"><i class="${cls} ${was === v ? "" : "widen"}" style="width:${wide(v)};--from:${wide(was)}"></i></span><b>${score(v)}</b></div>`;
@@ -494,11 +476,11 @@ function side(from: Game) {
     <section class="sheet"><div class="head"><h2>Against the best rival</h2><small>+${MODALITIES.text.frontierGrowth} a quarter</small></div>
       ${bar("theirs", rival, frontierAt(from.quarter), "Rival")}
       ${model ? bar("yours", model.score, bestModel(from)?.score ?? 0, "You") : ""}
-      <p class="quiet">${model ? `Yours: ${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : "You have no model yet."}</p></section>
+      <p class="quiet">${model ? `${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : "You have no model yet."}</p></section>
     <section class="sheet selling"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
       ${everSold(game) ? revenueChart(game, from) : ""}
-      ${ui.retiring || ui.tuning ? "" : `<p class="quiet">${takeoffNote(true)}</p>`}</section>
+      ${ui.retiring || ui.tuning ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
 
@@ -652,12 +634,12 @@ function nextScene() {
 
 function openIntro() {
   show("letter", `<h2>It's January 2017. You've just quit your job.</h2>
-    <p>You have $1M, three employees and a belief that machines are about to get much smarter. You have four years to prove it.</p>
+    <p>You have $1M, three employees and a belief that machines are about to get much smarter. You have eight years to prove it.</p>
     <ul>
       <li><b>Find what works.</b> Three architectures compete. Each improves with budget at its own rate, and nobody knows which goes furthest. History won't help: it's different every game.</li>
       <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through.</li>
       <li><b>Learn new tricks.</b> Techniques make your models better at some products. One is a breakthrough, one is a dead end, and nobody will tell you which.</li>
-      <li><b>Sell it.</b> Early sales are small, but between ${quarterName(C.takeoffEarliest)} and ${quarterName(C.takeoffLatest)} demand in one of two markets will jump to ${C.takeoffMultiplier} times its size. Rivals improve every quarter and pick up techniques too, so any lead fades.</li>
+      <li><b>Sell it.</b> Early sales are small, but ${takeoffRule()}. Rivals improve every quarter and pick up techniques too, so any lead fades.</li>
       <li><b>Stay alive.</b> Run out of cash, or lose your board's confidence, and it's over.</li>
     </ul>
     <p>You get three focus a quarter. At the end, your score is what your share of the company is worth.</p>
@@ -674,8 +656,8 @@ const PROFILE_WORDS = {
 const roughly = (k: number) => `$${Number((k / 1000).toPrecision(2))}M`;
 
 function openEnding() {
-  const { profiles, hotMarket, takeoff } = game.secret;
-  const title = { finished: "You made it to the end of 2020", bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
+  const { profiles } = game.secret;
+  const title = { finished: "You made it to the end of 2024", bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
     finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that does everything well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
@@ -685,7 +667,7 @@ function openEnding() {
   show("letter ending", `<div class="cols"><div><h2>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
     <dl class="truths">${FAMILIES.map((f) => `<div><dt>${familyLabel(f)}</dt><dd>${PROFILE_WORDS[profiles.text[f]]}</dd></div>`).join("")}
-    <div><dt>${hotMarket}</dt><dd>The market that took off, in ${quarterName(takeoff)}</dd></div></dl>
+    ${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
     <div><p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);

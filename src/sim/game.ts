@@ -110,8 +110,8 @@ export interface Game {
   /** Revenue in the quarter that has just ended. */
   revenue: number;
   scouting: { market: Market; quarter: number }[];
-  /** The market that has taken off, once the player has sold in it and so seen it happen. */
-  tookOff: Market | null;
+  /** The markets that have taken off, once the player has sold in them and so seen it, oldest first. */
+  tookOff: Market[];
   /** Every round you have raised, oldest first. */
   rounds: { amount: number; quarter: number }[];
   board: { target: number; due: number; confidence: number } | null;
@@ -123,8 +123,11 @@ export interface Game {
   secret: {
     /** How each architecture scales, which is a separate truth for each modality. */
     profiles: Record<Modality, Record<Family, Profile>>;
+    /** The market that takes off first, and when. */
     hotMarket: Market;
     takeoff: number;
+    /** When the other one does. */
+    secondTakeoff: number;
     strengths: Record<TechniqueId, Strength>;
     /** The quarter in which rivals adopt each technique. */
     adoptions: Record<TechniqueId, number>;
@@ -161,7 +164,7 @@ const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, 
 
 /** Whether an action has had its day. Experiments stay legal after a launch; the others are over. */
 export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
-  (type === "test" && g.products.length > 0) || (type === "raise" && g.rounds.length >= C.rounds) ||
+  (type === "test" && g.products.length > 0) || (type === "raise" && g.rounds.length >= C.rounds) || (type === "scout" && !!nothingToScout(g)) ||
   (type === "research" && nothingToResearch(g)) || (type === "update" && nothingToResearch(g) && g.models.length > 0 && !updateAdds(g).length);
 
 export const FORECAST_STAGES = C.forecastMargins.length;
@@ -180,6 +183,9 @@ function dateAdoptions(seed: number): Record<TechniqueId, number> {
   const rng = new Rng(seed ^ 0x3c6ef372);
   return Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, rng.int(C.adoptionEarliest, C.adoptionLatest)])) as Record<TechniqueId, number>;
 }
+
+/** Kept apart as well, so that a second takeoff left the first where it was. */
+const dateSecondTakeoff = (seed: number) => new Rng(seed ^ 0x1f83d9ab).int(C.secondTakeoffEarliest, C.secondTakeoffLatest);
 
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
@@ -208,14 +214,17 @@ export function newGame(seed: number): Game {
     products: [],
     revenue: 0,
     scouting: [],
-    tookOff: null,
+    tookOff: [],
     rounds: [],
     board: null,
     run: null,
     lastRun: null,
     history: [],
     outcome: null,
-    secret: { profiles: { text }, hotMarket, takeoff, strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null },
+    secret: {
+      profiles: { text }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
+      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null,
+    },
   };
 }
 
@@ -445,7 +454,7 @@ export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
 export const stakeAfterRaise = (g: Game, amount: number) =>
   (g.stake * valuation(g)) / (valuation(g) + amount);
 
-export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, g.revenue * 2);
+export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, Math.round(g.revenue * C.boardGrowth));
 
 /** The focus a quarter begins with. Managers start the quarter after the round that pays for them, as any hire would. */
 export const quarterFocus = (g: Game) =>
@@ -468,6 +477,18 @@ export function roundClosed(g: Game): string | null {
   if (g.quarter < opens) return `${wait}. You can raise again from ${quarterName(opens)}, if you're meeting the board's target.`;
   const { target } = g.board!;
   return g.revenue < target ? `Investors will only put in more after a quarter that meets the board's target: ${money(target)} of revenue.` : null;
+}
+
+/**
+ * Why there's nothing left to scout, or null if there is. A scout says which market takes off first,
+ * and the player's own sales settle that in the end: any made once the first takeoff is due either
+ * show it or show that it was in the other market. It goes only by what the player can see.
+ */
+export function nothingToScout(g: Game): string | null {
+  if (g.tookOff.length) return "You've seen a market take off, and scouts can't say when the other will.";
+  if (g.quarter >= C.secondTakeoffLatest) return "Both markets have taken off by now.";
+  return g.history.some((h) => h.quarter >= C.takeoffLatest && h.revenue > 0)
+    ? `One market had taken off by ${quarterName(C.takeoffLatest)}, and your sales since show it wasn't the one you were in.` : null;
 }
 
 /** Why an action isn't allowed right now, in words for the player, or null if it is. */
@@ -496,8 +517,8 @@ export function blocked(g: Game, a: Action): string | null {
       return model?.techniques.includes("reasoning") ? null : `${name}'s model doesn't have ${TECHNIQUES.reasoning.name.toLowerCase()} yet.`;
     }
   }
-  // Ahead of focus, as more focus wouldn't open a round.
-  const closed = a.type === "raise" && roundClosed(g);
+  // Ahead of focus, as more focus wouldn't change either.
+  const closed = a.type === "raise" ? roundClosed(g) : a.type === "scout" ? nothingToScout(g) : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
   if (g.focus < need) return `Needs ${need} focus.`;
@@ -666,6 +687,7 @@ function copy(g: Game): Game {
     rivalTechniques: [...g.rivalTechniques],
     products: [...g.products],
     scouting: [...g.scouting],
+    tookOff: [...g.tookOff],
     rounds: [...g.rounds],
     headlines: [...g.headlines],
     history: [...g.history],
@@ -711,7 +733,7 @@ function endRun(g: Game, result: Omit<RunResult, "run">) {
   g.secret.run = null;
 }
 
-const hasTakenOff = (g: Game, market: Market) => market === g.secret.hotMarket && g.quarter >= g.secret.takeoff;
+const hasTakenOff = (g: Game, market: Market) => g.quarter >= (market === g.secret.hotMarket ? g.secret.takeoff : g.secret.secondTakeoff);
 
 /** What there is to be earned from a product this quarter, by every company that sells one. */
 export const marketSize = (g: Game, id: ProductId, takenOff: boolean) =>
@@ -732,7 +754,8 @@ function endQuarter(g: Game, rng: Rng) {
   const sales = Object.fromEntries(g.products.map((p) => [p.id, productRevenue(g, p)]));
   g.revenue = quarterRevenue(g);
   // Nothing is said about a market the player isn't in, or scouting would lose its point.
-  if (g.products.some((p) => hasTakenOff(g, PRODUCTS[p.id].market))) g.tookOff = g.secret.hotMarket;
+  const selling = MARKETS.filter((m) => g.products.some((p) => PRODUCTS[p.id].market === m));
+  g.tookOff.push(...selling.filter((m) => hasTakenOff(g, m) && !g.tookOff.includes(m)));
   g.cash += afterServing(g, sales) - burn(g);
   g.history.push({ quarter: g.quarter, revenue: g.revenue, sales, cash: g.cash });
 
@@ -751,7 +774,7 @@ function endQuarter(g: Game, rng: Rng) {
   g.researchers += g.arriving.researcher;
   g.engineers += g.arriving.engineer;
   g.arriving = { researcher: 0, engineer: 0 };
-  g.headlines.unshift({ quarter: g.quarter, text: headlineFor(g.quarter, rng) });
+  g.headlines.unshift({ quarter: g.quarter, text: headlineFor(g.quarter, rng, g.headlines.map((h) => h.text)) });
   for (const t of TECHNIQUE_IDS.filter((t) => g.secret.adoptions[t] === g.quarter)) {
     g.rivalTechniques.push(t);
     g.headlines.unshift({ quarter: g.quarter, text: adoptionHeadline(t) });

@@ -865,8 +865,8 @@ const ousted: Scene = {
 };
 
 function finished(worth: number): Scene {
-  // One extra floor for roughly every 25% on the final score, so a great result looks like one.
-  const floors = clamp(Math.round(2 + Math.log2(worth / 1000 + 1) * 3), 2, 16);
+  // One extra floor for roughly every 45% on the final score, so a great result looks like one.
+  const floors = clamp(Math.round(2 + Math.log2(worth / 1000 + 1) * 1.9), 2, 16);
   const FLOOR = 0.75, W = 2.6, x = 5, y = 5;
   const top = floors * FLOOR, sky = Math.max(top, 5.5);
   return {

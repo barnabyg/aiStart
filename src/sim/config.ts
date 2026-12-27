@@ -39,7 +39,7 @@ export interface ModalitySettings {
 
 /** The kinds of thing a model can make. */
 export const MODALITIES = {
-  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 2, trainingCost: 1, products: ["api", "chat", "cli", "gui"] },
+  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui"] },
 } as const satisfies Record<string, ModalitySettings>;
 export type Modality = keyof typeof MODALITIES;
 export const MODALITY_IDS = Object.keys(MODALITIES) as Modality[];
@@ -117,7 +117,7 @@ export const NEEDS: Partial<Record<ProductId, { technique: TechniqueId; score: n
 };
 
 export const CONFIG = {
-  quarters: 16,
+  quarters: 32,
   focus: 3,
   startCash: 1000,
   startResearchers: 2,
@@ -175,8 +175,12 @@ export const CONFIG = {
   /** Added to a product's serving cost while it runs at high reasoning effort. */
   highEffortCost: 0.1,
   takeoffMultiplier: 3,
+  /** The quarters in which the first market can take off: Q4 2018 to Q2 2020. */
   takeoffEarliest: 8,
   takeoffLatest: 14,
+  /** The same for the other market: Q1 2022 to Q4 2023. */
+  secondTakeoffEarliest: 21,
+  secondTakeoffLatest: 28,
 
   valuationBase: 3000,
   valuationPerRevenue: 12,
@@ -192,6 +196,8 @@ export const CONFIG = {
 
   boardGrace: 4,
   boardMinTarget: 150,
+  /** How many times its revenue at the raise the board expects once the grace is over. */
+  boardGrowth: 1.5,
   boardConfidence: 3,
 };
 
@@ -201,9 +207,9 @@ export const CONFIG = {
  */
 export const SCORES_TO_BEAT = {
   /** "Only consults" */
-  safe: 3760,
+  safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 28881,
+  careful: 117961,
   /** "Knows the answer" */
-  knowing: 44048,
+  knowing: 159087,
 };
