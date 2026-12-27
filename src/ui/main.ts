@@ -331,9 +331,9 @@ function plan() {
   return { effective: effectiveBudget(game, budget), label: `This ${ui.open === "test" ? "experiment" : "run"}` };
 }
 
-function evidence(from: Game) {
+function evidence() {
   const view = (id: typeof ui.board, name: string) => `<button class="link" id="view-${id}" data-board-view="${id}" aria-pressed="${ui.board === id}">${name}</button>`;
-  const body = ui.board === "techniques" ? techniqueBoard(game, from)
+  const body = ui.board === "techniques" ? techniqueBoard(game)
     : ui.table ? evidenceTable(game) : `${legend()}<div class="board" data-board="desk"></div>`;
   return `<section class="sheet evidence"><div class="head"><h2>Evidence board</h2>
     <div class="views" role="group" aria-label="Evidence about">${view("architectures", "Architectures")}${view("techniques", "Techniques")}</div>
@@ -423,7 +423,7 @@ function render() {
   const scrolls = [".news ol", ".actions ul"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
-    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${evidence(from)}</div>${actions(from)}${side(from)}</div>`;
+    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${evidence()}</div>${actions(from)}${side(from)}</div>`;
   app.querySelector(".office")!.append(office!.live.canvas);
   for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
   drawBoards(from);

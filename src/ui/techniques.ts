@@ -56,15 +56,14 @@ const [LOW, HIGH] = [-3, 14];
 const at = (points: number) => ((Math.min(HIGH, Math.max(LOW, points)) - LOW) / (HIGH - LOW)) * 100;
 
 /** The evidence board's view of techniques: every reading against the strengths one could have. */
-export function techniqueBoard(g: Game, from = g): string {
+export function techniqueBoard(g: Game): string {
   const lines = Object.values(STRENGTHS).map(({ points }) => `<i class="line" style="left:${at(points)}%"></i>`).join("");
   const row = (t: TechniqueId) => {
     const { name } = TECHNIQUES[t];
     const readings = projectOf(g, t)?.readings ?? [];
-    const old = projectOf(from, t)?.readings.length ?? 0;
     const marks = readings.map((r, i) => {
       const says = `${name}: ${reading(r)} (${quarterName(r.quarter)})`;
-      return `<span class="reading ${i === readings.length - 1 ? "latest" : ""} ${i >= old ? "fresh" : ""}" tabindex="0" role="img" aria-label="${says}" data-tip="${says}"
+      return `<span class="reading ${i === readings.length - 1 ? "latest" : ""}" tabindex="0" role="img" aria-label="${says}" data-tip="${says}"
         style="left:${at(r.value - r.margin)}%;width:${at(r.value + r.margin) - at(r.value - r.margin)}%"><i style="left:${((at(r.value) - at(r.value - r.margin)) / (at(r.value + r.margin) - at(r.value - r.margin))) * 100}%"></i></span>`;
     });
     const unknown = `${name}: no reading yet, so it counts as solid`;
