@@ -64,7 +64,7 @@ export const TECHNIQUES = {
     name: "Reasoning effort",
     helps: { api: 0.5, chat: 0.5 },
     blurb: "It thinks before it speaks. Few of us can say the same.",
-    offered: false,
+    offered: true,
     inModels: true,
   },
   tools: {
@@ -132,6 +132,8 @@ export const CONFIG = {
   maxShare: 0.5,
   shareWidth: 6,
   servingCost: 0.25,
+  /** Added to a product's serving cost while it runs at high reasoning effort. */
+  highEffortCost: 0.15,
   takeoffMultiplier: 4,
   takeoffEarliest: 8,
   takeoffLatest: 14,
