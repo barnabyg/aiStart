@@ -4,9 +4,9 @@ import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
   FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, offeredTechniques, onSale, pastItsUse, projectLimit,
-  projectOf, quality, rivalQuality, runway, servingCost, spareEngineers, stakeAfterRaise, stepCost, valuation,
+  projectOf, quality, rivalQuality, runway, servingCost, spareEngineers, stakeAfterRaise, stepCost, updateAdds, valuation,
 } from "../sim/game.ts";
-import type { Action, Effort, Game, Product, Role } from "../sim/game.ts";
+import type { Action, Effort, Game, Model, Product, Role } from "../sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
@@ -26,6 +26,7 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Experiment", blurb: "Try an architecture small before you bet on it" },
   { id: "train", name: "Train", blurb: "Commit to a full run and get a model" },
   { id: "research", name: "Research", blurb: "Develop a technique for your models" },
+  { id: "update", name: "Update", blurb: "Teach your best model finished techniques" },
   { id: "launch", name: "Launch", blurb: "Turn your models into something to sell" },
   { id: "scout", name: "Scout", blurb: "Ask which market is going to take off" },
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
@@ -139,10 +140,17 @@ function consequence(id: Pick): string {
   switch (id) {
     case "test": return `Reads capability to about ±${C.testMargin}. ${game.models.length ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
     case "train": {
-      const included = modelTechniques(game).map((t) => TECHNIQUES[t].name.toLowerCase());
-      return `${included.length ? `The model will include ${listed(included)}. ` : ""}${after(chosenBudget("train"))}`;
+      const included = modelTechniques(game);
+      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${after(chosenBudget("train"))}`;
     }
     case "research": return isFinished(game, ui.technique) ? `Finished. ${finishedNote(ui.technique)}` : `${nextStep(ui.technique)} ${after(stepCost(game, ui.technique))}`;
+    case "update": {
+      const model = bestModel(game);
+      if (!model) return "Techniques need a model to go into.";
+      const adds = updateAdds(game);
+      if (!adds.length) return modelTechniques(game).length ? `Your ${modelName(model)} has everything you can add so far.` : "Finish a technique that goes into models, and you can add it here.";
+      return `Adds ${techniqueNames(adds)} to your ${modelName(model)}. ${updateGains(adds)} Its benchmark score won't change. ${after(C.updateCost)}`;
+    }
     case "launch": {
       if (!unsold().length) return "Everything you can sell is on sale.";
       const spare = spareEngineers(game);
@@ -165,6 +173,28 @@ function consequence(id: Pick): string {
   }
 }
 
+const techniqueNames = (ids: TechniqueId[]) => listed(ids.map((t) => TECHNIQUES[t].name.toLowerCase()));
+
+const modelName = (m: Model) => `${m.family} model from ${quarterName(m.quarter)}`;
+
+/** What an update would do for the products on sale and those still locked, as far as anyone can see. */
+function updateGains(adds: TechniqueId[]): string {
+  if (blocked(game, { type: "update" })) return "";
+  const then = apply(game, { type: "update" });
+  const better = game.products.flatMap(({ id }) => {
+    const [now, next] = [quality(game, id)!, quality(then, id)!];
+    return next > now ? [`${PRODUCTS[id].name} from ${score(now)} to ${score(next)}`] : [];
+  });
+  const opened = PRODUCT_IDS.filter((id) => missingFor(game, id) && !missingFor(then, id)).map((id) => PRODUCTS[id].name);
+  // Reasoning effort does nothing by itself, but it's what lets a product be turned up.
+  const effort = adds.includes("reasoning") && game.products.length > 0;
+  return [
+    better.length ? `Going by what you know, quality rises: ${listed(better)}.` : "",
+    opened.length ? `You could then launch ${listed(opened)}.` : "",
+    effort ? "You can then turn up the effort of what you sell." : "",
+  ].filter(Boolean).join(" ") || (game.products.length ? "Nothing you sell would gain from it." : "");
+}
+
 /** What the next step on a technique brings. */
 function nextStep(t: TechniqueId): string {
   const steps = projectOf(game, t)?.steps ?? 0;
@@ -173,7 +203,7 @@ function nextStep(t: TechniqueId): string {
 }
 
 function finishedNote(t: TechniqueId) {
-  if (TECHNIQUES[t].inModels) return `Every new model you train will have it.${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
+  if (TECHNIQUES[t].inModels) return `Every new model you train will have it.${game.models.length ? " Update adds it to the one you have." : ""}${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
   return isFinished(game, t) ? `Serving customers now costs ${percent(baseServingCost(game))} of revenue instead of ${percent(C.servingCost)}.` : "It then works for everything you sell, straight away.";
 }
 
@@ -233,6 +263,7 @@ function confirmLabel(id: Pick): string {
     case "test": return `Experiment with ${ui.family} at ${money(chosenBudget("test"))}`;
     case "train": return `Train ${ui.family} for ${money(chosenBudget("train"))}`;
     case "research": return `Research ${TECHNIQUES[ui.technique].name.toLowerCase()} for ${money(stepCost(game, ui.technique))}`;
+    case "update": return `Update for ${money(C.updateCost)}`;
     case "launch": return `Launch ${PRODUCTS[chosenProduct()].name}`;
     case "scout": return "Scout the markets";
     case "consult": return `Consult for ${money(consultFee(game))}`;
@@ -287,6 +318,7 @@ function describe(a: Action, before: Game): string {
       const left = C.researchSteps - steps;
       return `${name} reads ${score(readings.at(-1)!.value)} ±${readings.at(-1)!.margin}${readingMeans(a.technique, readings.at(-1)!.value)}. ${people(left, "step")} to go.`;
     }
+    case "update": return `Your ${modelName(bestModel(game)!)} now has ${techniqueNames(updateAdds(before))}.`;
     case "launch": return `${PRODUCTS[a.product].name} is live. Revenue arrives when the quarter ends.`;
     case "retire": return `${PRODUCTS[a.product].name} is off sale, and its engineer is free.`;
     case "setEffort": return `${PRODUCTS[a.product].name} now runs at ${a.effort} effort. Serving it costs ${percent(servingCost(game, a.product))} of its revenue.`;
@@ -364,8 +396,9 @@ function actions(from: Game) {
     const cost = FOCUS_COST[id];
     const nothingToSell = id === "launch" && !unsold().length;
     const dim = game.focus < cost || (id === "raise" && game.raised) || nothingToSell || (id === "launch" && (unsold().every((product) => missingFor(game, product)) || spareEngineers(game) < 1))
-      || (id === "research" && offeredTechniques().every((technique) => blocked(game, { type: "research", technique })));
-    const done = (id === "raise" && game.raised) || (id === "research" && pastItsUse(game, id));
+      || (id === "research" && offeredTechniques().every((technique) => blocked(game, { type: "research", technique })))
+      || (id === "update" && blocked(game, { type: "update" }));
+    const done = (id === "raise" && game.raised) || ((id === "research" || id === "update") && pastItsUse(game, id));
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
       <button class="row" id="act-${id}" data-open="${id}" aria-expanded="${open}"><b>${name}</b><span>${blurb}</span>${done ? `<span>Done</span>` : `${pips(cost, cost)}<span class="sr">${cost} focus</span>`}</button>
@@ -643,7 +676,7 @@ document.addEventListener("click", (e) => {
   if (d.open) {
     ui.open = ui.open === d.open ? null : (d.open as Pick);
     // The board turns to whatever bears on the choice.
-    if (ui.open === "research") ui.board = "techniques";
+    if (ui.open === "research" || ui.open === "update") ui.board = "techniques";
     else if (ui.open === "test" || ui.open === "train") ui.board = "architectures";
     render();
     app.querySelector(".open")?.scrollIntoView({ block: "nearest" });
@@ -735,7 +768,7 @@ if (new URLSearchParams(location.search).has("scenes")) {
   queue = [
     { id: "garage" }, { id: "rack" },
     ...FAMILIES.map((family, i): Cue => ({ id: "training", family, budget: 200 * 4 ** i })),
-    { id: "words", score: 10 }, { id: "words", score: 40 },
+    { id: "words", score: 10 }, { id: "words", score: 40 }, { id: "technique", technique: "feedback" },
     ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
     { id: "board", amount: 2000 }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
     { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },

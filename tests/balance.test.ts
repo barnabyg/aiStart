@@ -89,3 +89,16 @@ test("a player that goes for coding products usually gets to sell them, alongsid
   assert.ok(coded > survived * 0.6, `${coded} of ${survived} sold one`);
   assert.ok(both > survived * 0.3, `${both} of ${survived} sold both`);
 });
+
+test("a scripted player updates the model it has instead of retraining for a technique", () => {
+  const player = PLAYERS.find((p) => p.name.endsWith("researches and updates"))!;
+  const t = new Table(3, rollBack);
+  let updates = 0;
+  while (!t.g.outcome) {
+    const { models } = t.g;
+    player.quarter(t);
+    updates += models.filter((m, i) => t.g.models[i]!.techniques.length > m.techniques.length).length;
+    t.try({ type: "endQuarter" });
+  }
+  assert.ok(updates > 0, "it should have updated a model");
+});

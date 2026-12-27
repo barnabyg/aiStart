@@ -128,6 +128,7 @@ export type Action =
   | { type: "test"; family: Family; budget: number }
   | { type: "train"; family: Family; budget: number }
   | { type: "research"; technique: TechniqueId }
+  | { type: "update" }
   | { type: "continue" }
   | { type: "kill" }
   | { type: "rollBack" }
@@ -142,13 +143,15 @@ export type Action =
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, launch: 1, scout: 1, consult: 1, hire: 1, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, raise: 2,
 } as const;
+
+const nothingToResearch = (g: Game) => offeredTechniques().every((t) => isFinished(g, t));
 
 /** Whether an action has had its day. Experiments stay legal after a launch; the others are over. */
 export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
   (type === "test" && g.products.length > 0) || (type === "raise" && g.raised !== null) ||
-  (type === "research" && offeredTechniques().every((t) => isFinished(g, t)));
+  (type === "research" && nothingToResearch(g)) || (type === "update" && nothingToResearch(g) && g.models.length > 0 && !updateAdds(g).length);
 
 export const FORECAST_STAGES = C.forecastMargins.length;
 
@@ -259,6 +262,9 @@ export const finishedTechniques = (g: Game) => TECHNIQUE_IDS.filter((t) => isFin
 
 /** The finished techniques that go into a model. */
 export const modelTechniques = (g: Game) => finishedTechniques(g).filter((t) => TECHNIQUES[t].inModels);
+
+/** The techniques an update would add to your best model. */
+export const updateAdds = (g: Game) => modelTechniques(g).filter((t) => !bestModel(g)?.techniques.includes(t));
 
 /** How many projects can move forward in one quarter. */
 export const projectLimit = (g: Game) => Math.floor(g.researchers / C.researchersPerProject);
@@ -436,6 +442,10 @@ export function blocked(g: Game, a: Action): string | null {
       if (projectsThisQuarter(g) >= projectLimit(g)) return "Each project keeps two researchers busy for the quarter, and nobody is free.";
       return afford(stepCost(g, a.technique));
     }
+    case "update":
+      if (!g.models.length) return "Train a model first.";
+      if (!modelTechniques(g).length) return "You haven't finished a technique to add.";
+      return updateAdds(g).length ? afford(C.updateCost) : "Your best model already has everything you can add.";
     case "launch": {
       const missing = missingFor(g, a.product);
       if (missing) return missing;
@@ -500,6 +510,12 @@ export function apply(before: Game, a: Action): Game {
       const reading = margin === undefined ? [] : [{ value: truePoints(g, a.technique) + rng.normal(margin), margin, quarter: g.quarter }];
       const project: Project = { technique: a.technique, steps: steps + 1, readings: [...readings, ...reading], worked: g.quarter };
       g.projects = [...g.projects.filter((p) => p.technique !== a.technique), project];
+      break;
+    }
+    case "update": {
+      g.cash -= C.updateCost;
+      const model = bestModel(g)!;
+      g.models[g.models.indexOf(model)] = { ...model, techniques: modelTechniques(g) };
       break;
     }
     case "continue":

@@ -68,7 +68,7 @@ test("apply never changes the state it is given, whatever the action", () => {
       [train, { type: "scout" }],
       [{ type: "launch", product: "chat" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", budget: 30 }],
       [{ type: "launch", product: "api" }, { type: "retire", product: "chat" }, train],
-      [research("feedback"), research("context")], [research("feedback")], [research("feedback")],
+      [research("feedback"), research("context")], [research("feedback")], [research("feedback"), update],
     ];
     for (const actions of quarters) {
       for (const a of [...actions, end]) {
@@ -577,6 +577,12 @@ test("each coding product runs only on a model that meets its needs, even when a
   assert.equal(modelFor(withModels([60], [26, "tools"]), "gui"), null);
 });
 
+test("an update that adds tool use opens the coding products", () => {
+  const g = { ...withModels([40]), projects: [{ technique: "tools" as const, steps: 3, readings: [], worked: 0 }] };
+  assert.ok(blocked(g, launch("cli")));
+  assert.equal(blocked(apply(g, { type: "update" }), launch("cli")), null);
+});
+
 test("a coding product costs the same to launch as any other and needs its own engineer", () => {
   const g = { ...withModels([40, "tools"]), engineers: 1 };
   const one = apply(g, launch("cli"));
@@ -595,6 +601,11 @@ test("a product on sale always has a model to run on, whatever is trained later"
     assert.ok(g.history.at(-1)!.sales.cli! > 0 && g.history.at(-1)!.sales.gui! > 0);
   }
   assert.ok(g.models.some((m) => m.score > 31), "one of them should have been better");
+
+  // An update that brings tool use to the better model moves both products onto it.
+  g.projects = [{ technique: "tools", steps: 3, readings: [], worked: 1 }];
+  g = apply(g, { type: "update" });
+  for (const { id } of g.products) assert.equal(modelFor(g, id), bestModel(g));
 });
 
 test("a new model that opens a coding product counts as adopted, even if it scores lower than the best", () => {
@@ -648,6 +659,50 @@ test("both products in a market rise when it takes off, and neither in the other
     if (PRODUCTS[id].market === hotMarket) assert.ok(rose > 3.5, `${id} rose ${rose}`);
     else assert.ok(rose < 1.1, `${id} rose ${rose}`);
   }
+});
+
+const update: Action = { type: "update" };
+
+/** The same game with some techniques already finished, without any readings. */
+const knowing = (g: Game, ...techniques: TechniqueId[]): Game =>
+  ({ ...g, projects: techniques.map((technique) => ({ technique, steps: 3, readings: [], worked: 0 })) });
+
+test("an update costs 1 focus and $100k and gives the best-scoring model every finished technique, leaving its score and true capability alone", () => {
+  const g = knowing(withModel(30), "feedback", "context");
+  g.models = [{ ...g.models[0]!, score: 24, quarter: 0 }, { ...g.models[0]!, techniques: ["context"] }, { ...g.models[0]!, score: 28 }];
+  g.secret.capabilities = [40, 27, 26];
+  const after = apply(g, update);
+  assert.deepEqual([after.focus, after.cash], [2, 900]);
+  assert.deepEqual(after.models, [g.models[0], { ...g.models[1]!, techniques: ["feedback", "context"] }, g.models[2]]);
+  assert.deepEqual(after.secret, g.secret);
+  assert.deepEqual([after.evidence, after.rng], [g.evidence, g.rng]);
+});
+
+test("an update is refused, with a reason, when there's no model, nothing to add or no money", () => {
+  assert.equal(blocked(knowing(newGame(1), "feedback"), update), "Train a model first.");
+  assert.equal(blocked(withModel(30), update), "You haven't finished a technique to add.");
+  const ready = knowing(withModel(30), "feedback");
+  assert.equal(blocked(ready, update), null);
+  assert.equal(blocked({ ...ready, cash: 99 }, update), "Not enough cash.");
+  assert.equal(blocked({ ...ready, focus: 0 }, update), "Needs 1 focus.");
+  assert.equal(blocked(apply(ready, update), update), "Your best model already has everything you can add.");
+});
+
+test("live products gain from an update in the same quarter", () => {
+  const selling = apply(withStrengths(knowing(withModel(20), "feedback"), { feedback: "breakthrough" }), { type: "launch", product: "chat" });
+  const updated = apply(selling, update);
+  assert.equal(quality(updated, "chat"), 25, "an unread technique counts as solid on screen");
+  const level = apply(withModel(30), { type: "launch", product: "chat" });
+  near(apply(updated, end).revenue, apply(level, end).revenue);
+  assert.ok(apply(updated, end).revenue > apply(selling, end).revenue);
+});
+
+test("updating is past its use once there is nothing left to learn or add", () => {
+  const all = knowing(withModel(30), ...offeredTechniques());
+  assert.equal(pastItsUse(all, "update"), false);
+  const updated = apply(all, update);
+  assert.equal(pastItsUse(updated, "update"), true);
+  assert.equal(pastItsUse(apply(knowing(withModel(30), "feedback"), update), "update"), false, "there's more to research");
 });
 
 test("finishing efficient serving cuts what every product pays to serve customers, from that quarter", () => {
@@ -808,4 +863,13 @@ test("high effort adds the same 15 points once serving is cheaper", () => {
   const up = apply(g, effort("api", "high"));
   near(servingCost(up, "api"), 0.25);
   near(servingCost(up, "chat"), 0.1);
+});
+
+test("an update with reasoning effort lets a live product be turned up, and adds nothing until it is", () => {
+  const selling = apply({ ...withModel(30), projects: [{ technique: "reasoning", steps: 3, readings: [], worked: 0 }] }, { type: "launch", product: "chat" });
+  const high: Action = { type: "setEffort", product: "chat", effort: "high" };
+  assert.ok(blocked(selling, high));
+  const updated = apply(selling, update);
+  assert.equal(quality(updated, "chat"), 30);
+  assert.equal(quality(apply(updated, high), "chat"), 32.5);
 });
