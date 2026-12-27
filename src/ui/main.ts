@@ -1,5 +1,5 @@
 import "./styles.css";
-import { CODING, CONFIG as C, FAMILIES, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, everSold, finalScore,
@@ -12,7 +12,7 @@ import { inWords } from "../sim/words.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
-import { captionFor, cuesFor } from "./milestones.ts";
+import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
@@ -50,9 +50,10 @@ let shown: Game | null = null;
 let office: Office | null = null;
 /** Where the keyboard returns to when the control it was on has gone. */
 let place = "";
-/** Cut-scenes already shown this game, and those earned but not shown yet. */
+/** Cut-scenes already earned this game, those about to play, and those held back so that they don't pile up. */
 let seen = new Set<Cue["id"]>();
 let queue: Cue[] = [];
+let waiting: Cue[] = [];
 let ui: {
   open: Pick | null;
   family: Family;
@@ -83,6 +84,7 @@ function start(seed: number) {
   else office = new Office(game);
   seen = new Set();
   queue = [];
+  waiting = [];
   ui = { open: null, family: "Recurrent", test: 50, train: 400, technique: "feedback", product: "api", retiring: null, tuning: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "" };
   render();
 }
@@ -297,10 +299,11 @@ function confirmLabel(id: Pick): string {
 function advance(a: Action) {
   const before = game;
   game = apply(game, a);
-  for (const cue of cuesFor(before, a, game, seen)) {
-    seen.add(cue.id);
-    queue.push(cue);
-  }
+  const earned = cuesFor(before, a, game, seen);
+  for (const cue of earned) seen.add(cue.id);
+  const { now, later } = schedule(a, game, earned, waiting);
+  queue.push(...now);
+  waiting = later;
   return before;
 }
 
@@ -631,7 +634,7 @@ function playScenes(then: () => void) {
 function nextScene() {
   cinema?.stop();
   cinema = null;
-  if (!scenesOn) queue = [];
+  if (!scenesOn) queue = waiting = [];
   const cue = queue.shift();
   if (!cue) {
     if (modal.classList.contains("scene")) {
@@ -790,13 +793,6 @@ start(Number.isFinite(askedSeed) ? askedSeed : randomSeed());
 if (new URLSearchParams(location.search).has("scenes")) {
   // ?scenes shows every cut-scene in turn, for working on them.
   scenesOn = true;
-  queue = [
-    { id: "garage" }, { id: "rack" },
-    ...FAMILIES.map((family, i): Cue => ({ id: "training", family, budget: 200 * 4 ** i })),
-    { id: "words", score: 10 }, { id: "words", score: 40 }, { id: "technique", technique: "feedback" },
-    ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
-    { id: "board", amount: 2000 }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-    { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
-  ];
+  queue = [...GALLERY];
   playScenes(openIntro);
 } else openIntro();

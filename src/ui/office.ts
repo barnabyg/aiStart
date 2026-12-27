@@ -9,8 +9,8 @@ import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { Live, still } from "./motion.ts";
-import { bicycle, BOARD, CARD, desk, network, NEWCOMER, PINE, plant, rackFront, rect, room, table, TEAM, WARM, YOU } from "./scenes.ts";
-import type { Scene } from "./scenes.ts";
+import { bicycle, BOARD, CARD, desk, network, NEWCOMER, PINE, plant, rackFront, rect, room, table, TEAM, WARM, YOU } from "./props.ts";
+import type { Scene } from "./props.ts";
 
 export interface OfficeView {
   /** The company leaves the garage once it has customers or investors. */
@@ -186,8 +186,8 @@ export class Office {
 
   private mainRoom(s: Iso, t: number, cheering: boolean) {
     const v = this.view;
-    if (v.moved) room(s, W, D, WALL, 1, "#f1ecdd", "#d8c29a");
-    else room(s, W, D, WALL, 1, "#c9c8b8", "#b3afa0");
+    if (v.moved) room(s, W, D, WALL, "#f1ecdd", "#d8c29a");
+    else room(s, W, D, WALL, "#c9c8b8", "#b3afa0");
 
     // Back wall: the whiteboard, then whatever there is to be proud of.
     s.on("left", 0.4, 0, 2.2, (c) => {
@@ -257,7 +257,7 @@ function vacant(s: Iso) {
 }
 
 function boardroom(s: Iso, confidence: number) {
-  room(s, 3.8, 3.6, 2.2, 1, "#efe3d6", "#a9626a");
+  room(s, 3.8, 3.6, 2.2, "#efe3d6", "#a9626a");
   s.on("left", 0.6, 0, 1.9, (c) => {
     rect(c, 0, 0, 68, 24, "#a9d3e6");
     for (let i = 0; i < 7; i++) { const h = 5 + noise(i + 3) * 14; rect(c, i * 10, 24 - h, 8, h, "#7fa3ad", false); }
@@ -273,7 +273,7 @@ function boardroom(s: Iso, confidence: number) {
 }
 
 function serverRoom(s: Iso, t: number, racks: number) {
-  room(s, 3.8, 3.6, 2.2, 1, "#8fa7ae", "#6e858d");
+  room(s, 3.8, 3.6, 2.2, "#8fa7ae", "#6e858d");
   drawRacks(s, t, racks, 0.25, LIME, () => 1);
 }
 
