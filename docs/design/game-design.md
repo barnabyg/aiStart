@@ -4,12 +4,12 @@ You run an AI start-up from a garage in 2017 to the end of 2024. You decide what
 
 Money is in thousands of dollars unless stated.
 
-**Status:** Part 1 is built and covers 2017–2020. That includes all of Stage A of the [plan](plan.md): several products at once, research, updates, rivals that adopt techniques, reasoning effort, efficient serving and the coding products. Its numbers have been tuned with scripted players. It still needs a playtest with people, because the first informal playthrough found that the game went flat after the first launch. Stage B has begun ahead of that playtest: later funding rounds and the fourth focus are built, and the rest of Part 2 isn't.
+**Status:** Part 1 is built and covers 2017–2024. That includes all of Stage A of the [plan](plan.md), and the first slice of Stage B: later funding rounds, the fourth focus and the longer game. Its numbers have been tuned with scripted players. It still needs a playtest with people. The scripted players say to watch the last two years, which have very little to do until Part 2's modalities fill them.
 
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
-2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for about 1.9 and fills the rest with consulting gigs. That just misses the aim of 2, and the work thins out late in the game: see the [balance check](#balance-check).
+2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for 1.5 to 2.5 from 2018 to 2020, and fills the rest with consulting gigs. After 2021 it runs out of things to do, so the aim of 2 is missed over the whole game: see the [balance check](#balance-check).
 3. **Do you specialise or go broad?** This is the question for the later game, when text, image, audio and video compete for the same money and attention.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
@@ -18,7 +18,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 
 | Area | Built | Planned (Part 2) | Later |
 |---|---|---|---|
-| **Time** | 16 quarters, 2017–2020 | 32 quarters, 2017–2024 | |
+| **Time** | 32 quarters, 2017–2024 | – | |
 | **Research** | Experiments with architectures; five techniques, and Update | | Data, open source |
 | **Products** | The API, Chat, command line coding and GUI coding, side by side | | Pricing |
 | **Modalities** | Text | Image, audio, video | Robotics |
@@ -34,35 +34,43 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 ## Shape of a game
 
-- 16 turns, one per quarter, Q1 2017 to Q4 2020.
+- 32 turns, one per quarter, Q1 2017 to Q4 2024.
 - You start with $1,000k, 2 researchers, 1 engineer and 100% ownership.
 - You have **3 focus** per quarter: the founder's attention, and the limit on what you can do. A second funding round pays for managers, who add a fourth from the quarter after it.
-- The game ends after Q4 2020, at bankruptcy (cash below zero), or when the board ousts you.
+- The game ends after Q4 2024, at bankruptcy (cash below zero), or when the board ousts you.
 - Final score: your ownership share × (company valuation + cash).
 
 ## Hidden truths
 
-Four things are drawn at random each game. The end screen reveals the first three. Before that the game never says which architecture scales or how strong a technique is, and names the market that took off only once you've sold in it. The fourth, when rivals adopt each technique, comes out in headlines as it happens and isn't on the end screen.
+Four things are drawn at random each game. The end screen reveals the first three. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. The fourth, when rivals adopt each technique, comes out in headlines as it happens and isn't on the end screen.
 
 ### 1. Which architecture scales
 
 The families are Recurrent, Convolutional and Attention. Each secretly gets one of three profiles, so knowing real history doesn't help.
 
-| Capability at a run costing | $50k | $200k | $400k | $800k | $1,600k |
-|---|---|---|---|---|---|
-| **Scaler** | 5 | 23 | 32 | 41 | 50 |
-| **Steady** | 15 | 25 | 30 | 35 | 40 |
-| **Plateau** | 22 | 28 | 31 | 34 | 37 |
+| Capability at a run costing | $50k | $200k | $400k | $800k | $1.6M | $6.4M | $32M |
+|---|---|---|---|---|---|---|---|
+| **Scaler** | 5 | 23 | 32 | 41 | 50 | 68 | 89 |
+| **Steady** | 15 | 25 | 30 | 35 | 40 | 50 | 62 |
+| **Plateau** | 22 | 28 | 31 | 34 | 37 | 43 | 50 |
 
 This is the heart of the game: **the family that looks best in a cheap experiment is the worst at scale.** One experiment misleads you. Two at different sizes show the slope, but cost cash and time.
 
-### 2. Which market takes off, and when
+### 2. Which market takes off first, and when each does
 
-Either Enterprise or Consumer demand triples at a random quarter from Q4 2018 to Q2 2020. The other never does.
+Demand in both markets triples, one after the other. Enterprise or Consumer goes first, at a random quarter from Q4 2018 to Q2 2020. The other follows at a random quarter from Q1 2022 to Q4 2023.
 
-The player is told this rule, including the size of the jump and the range of dates, in the opening letter, beside revenue and when launching. Only which market and the exact quarter are secret. Without it, players take poor early revenue for the ceiling.
+The player is told this rule, including the size of the jump and both ranges of dates, in the opening letter, beside revenue and when launching. Only which market goes first and the exact quarters are secret. Without the rule, players take poor early revenue for the ceiling.
 
-Takeoff belongs to a market, so it lifts every product sold there: two products in one market is a bet on it, and one in each is a hedge. It's announced at the end of the first quarter the player sells any product in that market after it happens. If they aren't in it, the game says nothing, so scouting still matters.
+Takeoff belongs to a market, so it lifts every product sold there: two products in one market is a bet on it, and one in each is a hedge. It's announced at the end of the first quarter the player sells any product in that market after it happens. If they aren't in it, the game says nothing. The end screen gives both dates.
+
+The second date has its own random stream, so a seed keeps the architectures, first market and first date it had when the game ended in 2020.
+
+**Scouting** names the market that takes off first. The other must be second, so there's nothing more to ask, and nobody can say when. Scout folds away, and is refused with the reason, once it can't tell the player anything:
+
+- they have seen a market take off;
+- they have sold something since the last date for the first takeoff without seeing one, so it must have been the other market;
+- or both ranges of dates have passed.
 
 ### 3. Which techniques matter
 
@@ -74,7 +82,7 @@ There are five techniques. Each game secretly makes one a breakthrough, one a de
 | **Solid** | 5 | 15% |
 | **Dead end** | 1 | 23% |
 
-The player is told this rule but not which technique is which. Strengths are dealt from their own random stream, so a seed keeps its architectures and takeoff.
+The player is told this rule but not which technique is which. Strengths are dealt from their own random stream, so a seed keeps its architectures and takeoffs.
 
 Level with the best rival, 5 points raises a product's revenue by about 24% and 10 points by about 46%. A breakthrough at full effect is worth about as much as doubling a run's budget with the best architecture, which adds 9 points.
 
@@ -93,7 +101,7 @@ Each technique has its own random quarter, from Q2 2018 to Q4 2020, when rivals 
 | **Launch** | 1 | $60k | Adds a product to what you sell, if an engineer is free; see below |
 | **Retire** | – | Free | Takes a product off sale and releases its engineer |
 | **Set effort** | – | Free | Turns a product's reasoning effort up or down; see below |
-| **Scout** | 1 | $20k | Names the market that will take off; right 75% of the time |
+| **Scout** | 1 | $20k | Names the market that takes off first; right 75% of the time |
 | **Consult** | 1 | Earns $90k | Each further gig in the same quarter pays half as much |
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
 | **Raise** | 2 | Up to 50% of valuation | Up to three rounds; each dilutes you and sets a board target; see [below](#funding-and-the-board) |
@@ -170,7 +178,7 @@ Every ± is a typical error: about two readings in three land inside it.
 
 ## Rivals and revenue
 
-- The **frontier** is the best rival model. It starts at 16 and rises 2 each quarter, reaching 46 by the end.
+- The **frontier** is the best rival model. It starts at 16 and rises 1.5 each quarter, reaching 62.5 by the end. Matching that takes a run of about $4.2M with the best architecture.
 - Revenue depends on how your model compares with the frontier, so a product fades unless you retrain.
 - The base market is $350k a quarter, growing 5% a quarter. A share is capped at 50%, and level with the frontier earns 25%.
 - Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 10 points for a product at high effort. Cash, runway and the quarter's summary all count what's left. Runway assumes that what's still on sale will sell as it did last quarter, and leaves out anything you've retired.
@@ -188,73 +196,93 @@ Every ± is a typical error: about two readings in three land inside it.
 - You can raise **up to three rounds**, at least six quarters apart. After the first, the quarter that has just ended must also have met the board's target. When a round isn't open, Raise says what would open it.
 - Every round follows the same rules: it dilutes you, sets a new target, and restores the board's confidence and its four quarters of grace.
 - **The second round pays for managers.** You get a fourth focus every quarter from the one after it.
-- Four quarters after a raise, the board expects quarterly revenue of $150k or double its level at the raise, whichever is higher.
-- Board confidence starts at 3. From then on, each quarter below target costs 1 and each quarter on target restores 1. At 0 you're ousted.
+- Four quarters after a raise, the board expects quarterly revenue of $150k or 1.5 times its level at the raise, whichever is higher.
+- Board confidence starts at 3. From then on, each quarter below target costs 1 and each quarter on target restores 1. At 0 you're ousted. That takes six quarters at least, so a round raised in the last six carries no such risk.
 
 ## Balance check
 
 `npm run balance` plays scripted strategies against the real rules, 5,000 games each. Give it a second number to start from another seed, for a separate set of games.
 
-- **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four products, reasoning effort, and one last run in Q4 2020 with whatever cash is left. The rows starting "…" below it change one thing about that player.
-- **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. Each raises money when that suits it best. Knowing the answer, it's best never to raise.
-- **No scripted player raises more than once**, so nothing here measures later rounds or the fourth focus.
+- **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four products, reasoning effort, and one last run in Q4 2024 with whatever cash is left. It raises a small second round, for the managers, only while the first takeoff should at least double what it sells by the time the board looks. The rows starting "…" below it change one thing about that player.
+- **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. The last two never raise money, which suits them best, so they never get the fourth focus.
 - **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run and doesn't plan for the end.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
 |---|---|---|---|---|---|---|---|---|---|
-| Only consults | 0% | 0% | 3,760 | 3,760 | n/a | n/a | n/a | n/a | n/a |
-| All in, no reserve | 15% | 36% | 0 | 10,477 | 33% | 0.2 | 0.2 | 90% | 90% |
-| Ordinary play | 0% | 17% | 6,577 | 12,914 | 73% | 1.0 | 0.3 | 22% | 79% |
-|   … and sells in both markets | 0% | 17% | 6,713 | 15,400 | 73% | 1.0 | 0.4 | 19% | 76% |
-| Trusts cheap experiments | 0% | 0% | 13,538 | 17,561 | 0% | 3.0 | 1.8 | 0% | 1% |
-| Always picks Attention | 0% | 0% | 25,719 | 44,090 | 34% | 3.0 | 1.8 | 0% | 0% |
-| Experiments at two sizes | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
-|   … and pushes through spikes | 0% | 12% | 28,912 | 32,391 | 74% | 3.0 | 2.0 | 0% | 0% |
-|   … and kills poor runs | 0% | 0% | 28,879 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
-|   … and sells in one market | 0% | 5% | 19,326 | 24,388 | 74% | 3.0 | 1.7 | 0% | 2% |
-|   … and only retrains | 0% | 0% | 19,959 | 23,416 | 74% | 3.0 | 0.5 | 0% | 64% |
-|   … and launches everything at once | 0% | 0% | 28,623 | 31,907 | 74% | 3.0 | 1.8 | 0% | 1% |
-|   … and researches learning from feedback first | 0% | 0% | 28,574 | 31,831 | 74% | 3.0 | 2.0 | 0% | 0% |
-|   … and researches longer context first | 0% | 0% | 28,206 | 31,560 | 74% | 3.0 | 2.0 | 0% | 0% |
-|   … and researches reasoning effort first | 0% | 0% | 27,809 | 31,275 | 74% | 3.0 | 2.0 | 0% | 0% |
-|   … and researches tool use first | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
-|   … and researches efficient serving first | 0% | 0% | 28,608 | 31,955 | 74% | 3.0 | 1.9 | 0% | 0% |
-|   … and researches in the best set order | 0% | 0% | 28,608 | 31,923 | 74% | 3.0 | 1.9 | 0% | 1% |
-| Knows the answer | 0% | 0% | 44,048 | 48,292 | 100% | 3.0 | 1.7 | 0% | 0% |
+| Only consults | 0% | 0% | 3,520 | 3,520 | n/a | n/a | n/a | n/a | n/a |
+| All in, no reserve | 18% | 34% | 0 | 12,872 | 33% | 0.2 | 0.2 | 90% | 90% |
+| Ordinary play | 0% | 15% | 7,283 | 22,046 | 73% | 0.8 | 0.4 | 45% | 77% |
+|   … and sells in both markets | 0% | 13% | 29,902 | 56,896 | 73% | 0.8 | 0.4 | 48% | 74% |
+| Trusts cheap experiments | 0% | 1% | 31,501 | 43,009 | 0% | 3.8 | 1.1 | 0% | 33% |
+| Always picks Attention | 0% | 0% | 70,571 | 164,446 | 34% | 3.0 | 1.1 | 0% | 36% |
+| Experiments at two sizes | 0% | 0% | 117,961 | 133,431 | 74% | 3.7 | 1.2 | 0% | 29% |
+|   … and pushes through spikes | 0% | 12% | 114,876 | 134,690 | 74% | 3.7 | 1.2 | 0% | 29% |
+|   … and kills poor runs | 0% | 3% | 117,806 | 133,356 | 74% | 3.7 | 1.3 | 0% | 29% |
+|   … and sells in one market | 0% | 29% | 52,218 | 64,135 | 74% | 3.6 | 1.1 | 0% | 30% |
+|   … and only retrains | 0% | 5% | 71,272 | 82,461 | 74% | 3.7 | 0.4 | 0% | 73% |
+|   … and raises only once | 0% | 1% | 119,294 | 134,988 | 74% | 3.0 | 1.2 | 0% | 31% |
+|   … and raises a third round | 0% | 25% | 111,224 | 131,454 | 74% | 3.7 | 1.4 | 0% | 24% |
+|   … and launches everything at once | 0% | 0% | 117,329 | 132,767 | 74% | 3.7 | 1.3 | 0% | 26% |
+|   … and researches learning from feedback first | 0% | 0% | 118,378 | 133,033 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches longer context first | 0% | 1% | 117,226 | 132,069 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches reasoning effort first | 0% | 0% | 116,144 | 131,181 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches tool use first | 0% | 0% | 117,961 | 133,431 | 74% | 3.7 | 1.2 | 0% | 29% |
+|   … and researches efficient serving first | 0% | 0% | 118,405 | 133,196 | 74% | 3.7 | 1.2 | 0% | 32% |
+|   … and researches in the best set order | 0% | 0% | 118,467 | 133,233 | 74% | 3.7 | 1.2 | 0% | 32% |
+| Knows the answer | 0% | 0% | 159,087 | 170,560 | 100% | 3.0 | 1.0 | 0% | 38% |
 
 The last four columns count only quarters that begin with a product on sale. "Without gigs" leaves out consulting, which the better players do with any focus they have left. "No action" means no focus was used at all, and "Or nothing but gigs" adds the quarters in which consulting was all the player did. "n/a" means the player never launches.
 
+The careful player, year by year:
+
+| Year | Can afford to match the best rival | Lost | Without gigs | Nothing but gigs |
+|---|---|---|---|---|
+| 2017 | 100% | 0.0% | n/a | n/a |
+| 2018 | 55% | 0.0% | 1.8 | 5% |
+| 2019 | 89% | 0.3% | 2.5 | 0% |
+| 2020 | 95% | 0.0% | 1.5 | 0% |
+| 2021 | 89% | 0.0% | 1.4 | 0% |
+| 2022 | 85% | 0.0% | 0.8 | 33% |
+| 2023 | 78% | 0.0% | 0.2 | 87% |
+| 2024 | 75% | 0.0% | 0.4 | 78% |
+
+"Can afford to match the best rival" counts the games in which, at the start of some quarter that year, its spare cash would buy a run expected to match the frontier with the architecture it picked. It doesn't pick the best one every time. "Lost" is the share of games that ended that year.
+
 ### Targets
 
-Each was checked on three separate sets of 5,000 games, and the figures are the range across them. `npm test` checks the ones marked with a star too. **Two are missed.** Neither has been tuned away: the playtest will show whether they matter.
+Each was checked on three separate sets of 5,000 games, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. **Six are missed**, and two are met only just. None has been tuned away: the playtest will show whether they matter.
 
 | Check | Target | Measured | |
 |---|---|---|---|
-| Focus used per quarter after launch without gigs, careful player | At least 2 of 3 | 1.9 | **Missed**, narrowly |
-| Quarters after launch with nothing but gigs or no action, careful player * | 5% or less | 0–1% | Met |
-| The same, knowing the best architecture * | 10% or less | 0% | Met |
-| Selling in both markets compared with one, ordinary play * | Within 1.25 times | 1.02 times | Met |
-| Selling in both markets compared with one, careful player | Within 1.25 times | 1.5 times | **Missed** |
-| Researching compared with only retraining * | Higher median | 44–45% higher | Met |
-| Best and worst first technique * | Within 1.25 times | 1.04 times | Met |
-| Following the readings compared with the best of all 120 set orders | Higher median | 0.7–1.4% higher | Met, only just |
-| Launching everything at once compared with the careful player | Lower median | 0.4–1.4% lower | Met, only just |
-| Claims about experimenting * | Still hold | Hold | Met |
+| Careful player can afford a run that matches the frontier at some point in every year * | In most games | 54–55% of games in 2018, 73–100% in other years | Met |
+| Careful player still fails in some games * | More than none | 0.3–0.5% | Met, **only just** |
+| Focus used per quarter after launch without gigs, careful player | At least 2 of 4 | 1.2 | **Missed** |
+| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 29% | **Missed**. It's 0–5% a year from 2018 to 2021, and `npm test` guards the first three |
+| The same, knowing the best architecture | 10% or less | 38% | **Missed** |
+| Selling in both markets compared with one, ordinary play | Within 1.25 times | 4.1–4.2 times | **Missed** |
+| Selling in both markets compared with one, careful player | Within 1.25 times | 2.3 times | **Missed** |
+| Researching compared with only retraining * | Higher median | 65–66% higher | Met |
+| Best and worst first technique * | Within 1.25 times | 1.02 times | Met |
+| Following the readings compared with the best of all 120 set orders | Higher median | 0.4–0.7% lower | **Missed**: they are level |
+| Launching everything at once compared with the careful player | Lower median | 0.1–0.5% lower | Met, **only just** |
+| Knowing the answer compared with the careful player * | Clearly higher median | 35–36% higher | Met. It was 53% higher in the shorter game |
 
 About the misses:
 
-- **Real work after launch.** With gigs the careful player uses all 3 focus, but so does the player that only retrains, which does nothing but gigs in 64% of its quarters. So gigs aren't counted. The careful player's 1.9 also hides a slope: nearly 3 focus of work around the end of 2018, then only 1.1 to 1.6 from Q3 2019 to Q3 2020, before one last push in Q4. `npm test` guards a floor of 1.5, not the target.
-- **One market against both.** For the careful player both markets are worth about 1.5 times as much as one (28,881 against 19,326). The one-market player scouts, stays while its market could still be the one to take off, and moves when the other has become twice as likely.
+- **Real work after launch.** By about the start of 2022 every technique is finished and all four products are on sale. After that there's only the odd training run, so 2023 and 2024 are 86–87% and 78–79% gigs. Nothing here was added to hide that, because Part 2's modalities are meant to fill those years. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
+- **One market against both.** This check was met in ordinary play when only one market took off. Now that both do, selling in one gives up a whole takeoff. `npm test` no longer checks the target. It checks only that one market is about as safe as both in ordinary play and still beats playing safe.
+- **Following the readings.** With 32 quarters there's time to finish every technique, so the order matters less and less.
 
 What it shows:
 
-- Careful experimenting beats guessing and hindsight at the median, but doesn't guarantee success. Always picking Attention does have the better average and top end, because it saves the cost of experimenting and is right a third of the time.
+- Careful experimenting beats guessing and hindsight at the median, but doesn't guarantee success. Always picking Attention does have the better top end, because it saves the cost of experimenting and is right a third of the time.
 - Playing safe survives and achieves little.
-- Research and the products it opens are worth a lot. Which technique comes first matters much less, though the careful player and the one that knows the answer both start with tool use in every game.
-- Following the readings and holding back a launch each help, but only just. Those two choices are the weakest in the game.
-- Ordinary play is about as winnable as before Stage A: a median of about 6,500 and 17–19% ousted, against 6,036 and 18%.
-- Going broad is much better than selling in one market for a player that does everything else well. In ordinary play the two are within 3% of each other, so picking a market is only a real choice for a player who leaves much of the game alone.
-- Pushing through a spike is a gamble with a similar median and many more oustings. Killing poor runs no longer matters to the careful player, because its one big early run is nearly always ahead of its rivals.
+- Research and the products it opens are worth a lot. Which technique comes first hardly matters.
+- The second round is a matter of taste. Its managers find a use, but what they add doesn't quite repay the share of the company it costs: raising only once has a median about 1% higher.
+- **A third round is a gamble.** It has a median about 6% lower, and the board ousts 24–25% of those players. Someone already selling in both markets can't count on growing by half in four quarters.
+- Going broad is much better than selling in one market. For the careful player one market also means being ousted in 29–31% of games.
+- Ordinary play has a median of about 7,400 and is ousted in 15–17% of games, so the longer game is about as winnable for a beginner as the shorter one was.
+- Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs makes no real difference to the median.
 - A player that does everything well is almost never ousted or bankrupt. The danger is all in learning the game.
 
 What it doesn't show:
@@ -262,9 +290,25 @@ What it doesn't show:
 - Whether any of this is fun. Only people playing it can show that.
 - The value of hiring researchers. The careful player did no better when it hired some.
 
-**A known shortcut:** the family that does worst in a $50k experiment is almost always the scaler. A player who notices this from the end screen needs three cheap experiments, finds the scaler nearly every time, and has a median of about 38,700. This was already true before Stage A. No scripted player in the table uses it.
+**How many decisions a game takes:** the careful player makes about 115 actions in a full game, 69 of them gigs. With the pauses in training runs and ending each quarter, that's about 160 choices, or 90 without the gigs. Ordinary play makes about 80.
+
+**A known shortcut:** the family that does worst in a $50k experiment is almost always the scaler. A player who notices this from the end screen needs three cheap experiments, finds the scaler nearly every time, and has a median of about 129,000. This was already true before Stage A. No scripted player in the table uses it.
 
 ### What tuning changed
+
+For the longer game:
+
+| Setting | Was | Now | Why |
+|---|---|---|---|
+| Length of the game | 16 quarters | 32 quarters | The longer game itself |
+| Second takeoff | None | Q1 2022 to Q4 2023 | The longer game itself |
+| Growth of the frontier | 2 a quarter | 1.5 a quarter | At 2 it reached 78 by Q4 2024, which took a run of about $14M to match while a product level with its rival earned about $1.2M a quarter. Ordinary play was ousted in more than half its games. At 1.5 matching it takes about $4.2M |
+| Revenue the board expects after a raise (`boardGrowth`) | 2 times | 1.5 times | A company selling in both markets can hardly ever double in four quarters, whenever it raises. A third round got 53% of those players ousted, with a median of 0. The cost is that the careful player now fails a little less, down from about 0.6% of games |
+| Largest training run on the slider | $6.4M | $32M | Later runs need it, and a rich player should have something to spend on at the end |
+
+Market growth, the size of a takeoff and training costs didn't need to change.
+
+For Stage A:
 
 | Setting | Was | Now | Why |
 |---|---|---|---|
@@ -288,7 +332,7 @@ One page, no scrolling between decisions:
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
-- **Centre:** available actions and remaining focus. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise after the third round, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
+- **Centre:** available actions and remaining focus. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for four products at 1366×768.
 - **Overlay:** the training run.
 
@@ -334,7 +378,7 @@ A **modality** is a kind of thing a model can make: text, image, audio or video.
 | **Video** | Q1 2023 | Video studio | Enterprise | 1.5 | 3 times |
 
 - **What you learned about text doesn't carry over.** The three architecture profiles are shuffled again for each modality. The family that won at text may be the plateau for images, so experimenting matters again.
-- Each modality has its own rival frontier. It starts at 10 when the modality opens and rises 3 a quarter, so arriving early is cheap and arriving late is not.
+- Each modality has its own rival frontier. It starts at 10 when the modality opens and rises 3 a quarter, so arriving early is cheap and arriving late is not. That was guessed when text's frontier rose 2 a quarter rather than 1.5.
 - Experiment and Train ask which modality first. The evidence board shows one modality at a time.
 - **Modalities feed each other.** An image model that is level with its rivals adds 3 points to Chat and GUI coding. An audio model adds 3 to Chat. Video gives nothing back, but has the most demand.
 - Techniques apply to text only at first. Efficient serving is the exception and helps everything.
@@ -343,18 +387,9 @@ The settings for this already exist: `MODALITIES` in `src/sim/config.ts` gives e
 
 Doing all three well shouldn't be affordable. Skipping all of them should be a respectable way to play.
 
-## A longer game
-
-Modalities need room, so the game grows to 32 quarters. This can't be done by changing the number of turns. If the frontier kept rising 2 a quarter, it would reach 78 by Q4 2024. Matching that would take a run of about $14M even with the best architecture, while a product level with its rival would earn about $1.2M a quarter after takeoff.
-
-Later funding rounds and the fourth focus are already built, as Part 1 describes. The longer game also needs:
-
-- **A second takeoff.** The market that didn't take off by 2020 does so between Q1 2022 and Q4 2023.
-- **A new balance** of frontier growth, market growth and training cost, so that the largest sensible run is always a bet and never impossible.
-
 ## Screen changes
 
-The page still fits without scrolling between decisions.
+The page still fits without scrolling between decisions. Four products already fill it at 1366×768, so new ones need the room to come from somewhere.
 
 - **Left, below:** the evidence board gains a switch between modalities.
 - **Experiment** leaves the "Less useful now" group when a new modality opens.

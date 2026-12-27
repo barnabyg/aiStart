@@ -1,6 +1,6 @@
 # AI Start
 
-A turn-based strategy game about running an AI start-up from 2017. The years 2017–2020 are playable; see the [design](docs/design/game-design.md) for the whole game and the [plan](docs/design/plan.md) for what comes next.
+A turn-based strategy game about running an AI start-up from 2017 to 2024. See the [design](docs/design/game-design.md) for the whole game and the [plan](docs/design/plan.md) for what comes next.
 
 ```bash
 npm install

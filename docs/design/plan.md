@@ -1,6 +1,6 @@
 # Plan: research, products and modalities
 
-How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 4 are built, and slice 5 has begun.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
+How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 5 are built.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
 
 ## The order, and why
 
@@ -72,22 +72,26 @@ The largest slice in A. If it gets too big, split it after the second bullet.
 
 Run the playtest in the design's "How we'll judge it". The rule was to **go on to B only if most players hesitate over a choice made after their first launch**, and otherwise to fix that first, because modalities would add more of the same. The maintainer waived it on 27 December 2026, so Stage B began before the playtest. The playtest is still worth running, and that risk stands until it has been.
 
-Scripted players leave four things to watch for:
+Scripted players leave five things to watch for:
 
-- **A flat late game.** The careful player finds real work for about 1.9 focus a quarter after launch, just short of the target of 2, and only 1.1 to 1.6 from Q3 2019 to Q3 2020. It fills the rest with consulting gigs. Do people run out of things to do by then, or consult only because nothing else is left?
-- **Selling in both markets.** Ordinary play does about as well with one market as with both, but the careful player does about 1.5 times as well with both. Does anyone who plays well see picking a market as a real choice?
-- **Tool use first.** Starting with another technique costs only a few percent, but the careful player and the one that knows the answer start with tool use in every game. Do people all do the same, and does it feel like a decision?
+- **A flat late game.** The careful player finds real work for 1.4 to 2.5 focus a quarter from 2018 to 2021, then almost none: 87% of its quarters in 2023 are nothing but consulting gigs, and 78% in 2024. Do people run out of things to do by then, or consult only because nothing else is left?
+- **Selling in both markets.** Now that both markets take off, ordinary play does about 4 times as well with both as with one, and the careful player 2.3 times. Does anyone see picking a market as a real choice?
+- **Tool use first.** Starting with another technique makes almost no difference over 32 quarters, but the careful player and the one that knows the answer start with tool use in every game. Do people all do the same, and does it feel like a decision?
 - **The known shortcut.** The family that does worst in a cheap experiment is nearly always the scaler. Does anyone notice, and does it spoil their second game?
+- **A third round.** The board ousts about a quarter of the scripted players who raise one. Do people see the risk before they take it?
 
 ### 5. The longer game
 
-- Let the player raise up to three rounds, and add the fourth focus. **Built.**
-- Extend to 32 quarters, with the second takeoff.
-- Rebalance frontier growth, market growth and training budgets. The budget slider needs larger steps.
-- Make the text that names 2020 or "the other won't take off" follow the rules.
-- Decide whether saving is needed. A game twice as long may not fit in one sitting.
+**Built.**
 
-**Done when:** the careful scripted player can afford a run that matches the frontier at some point in every year, and still fails sometimes.
+- Let the player raise up to three rounds, and add the fourth focus.
+- Extend to 32 quarters, with the second takeoff.
+- Rebalance frontier growth, market growth and training budgets. In the end only the frontier's growth and the board's target after a raise had to change. The budget slider needs larger steps.
+- Make the text that names 2020 or "the other won't take off" follow the rules.
+
+**Still to decide: saving.** A full game takes a careful scripted player about 160 choices, or 90 without consulting gigs, and ordinary play about 80. Whether that fits in one sitting is for the playtest to show.
+
+**Done when:** the careful scripted player can afford a run that matches the frontier at some point in every year, and still fails sometimes. It can, in 54–55% of games in 2018 and 73% or more in every other year. It fails in only 0.3–0.5% of games, so that half is met only just.
 
 ### 6. Image
 
@@ -104,28 +108,28 @@ Scripted players leave four things to watch for:
 
 **Done when:** trying everything has a lower median score than the best focused strategy.
 
-## Scripted checks for A
+## Scripted checks
 
-Two of these are missed, and two are met only just. The figures and how they were measured are in the design's [balance check](game-design.md#balance-check).
+These were set for Stage A and still apply over 32 quarters. Five are missed now, against two when the game ended in 2020. The figures and how they were measured are in the design's [balance check](game-design.md#balance-check), with the checks added since.
 
-| Check | Before Stage A | Target | Now |
+| Check | Target | When the game ended in 2020 | Now |
 |---|---|---|---|
-| Focus used per quarter after launch, careful player | 1.1 of 3 | At least 2 | **Missed**, narrowly: 1.9 without gigs, and less late in the game. 3.0 with them |
-| Quarters after launch with no action, careful player | 21% | 5% or less | 0%, or 0–1% counting those with nothing but gigs |
-| Quarters after launch with no action, player who knows the best architecture | 65% | 10% or less | 0%, with or without those |
-| Selling in both markets and in one are both worth doing | n/a | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: both are worth about 1.5 times as much |
-| Researching beats only retraining | n/a | Higher median score | 44–45% higher |
-| Starting with the wrong technique isn't ruinous | n/a | Best and worst within 25% on median score | Within 5%, but tool use is the first choice of the careful player and the one that knows the answer in every game |
-| Following the readings beats any fixed order | n/a | Higher median score | 0.7–1.4% higher |
-| Launching everything as soon as possible isn't best | n/a | Lower median score than the careful player | 0.4–1.4% lower |
-| Part 1's claims about experimenting still hold | Pass | `tests/balance.test.ts` passes | Pass |
+| Focus used per quarter after launch without gigs, careful player | At least 2 | **Missed**, narrowly: 1.9 | **Missed**: 1.2. It's 1.5 to 2.5 a year up to 2020, then falls away |
+| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 0–1% | **Missed**: 29%, nearly all of it after 2021 |
+| The same, player who knows the best architecture | 10% or less | 0% | **Missed**: 38% |
+| Selling in both markets and in one are both worth doing | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: 1.5 times | **Missed** by both: 4.1–4.2 times in ordinary play, 2.3 times for the careful player |
+| Researching beats only retraining | Higher median score | 44–45% higher | 65–66% higher |
+| Starting with the wrong technique isn't ruinous | Best and worst within 25% on median score | Within 5% | Within 2% |
+| Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.4–0.7% lower, so they are level |
+| Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | 0.1–0.5% lower, only just met |
+| Part 1's claims about experimenting still hold | `tests/balance.test.ts` passes | Pass | Pass |
 
 A scripted player only does what it's told, so these can show that the game offers choices, not that they're fun.
 
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
-- **Research is too slow to matter.** The careful player launches around Q6, leaving about ten quarters. If techniques arrive too late to pay off, cut their cost or length.
+- **An empty last two years.** Until image, audio and video arrive, there's little left to do from 2022. If the modalities don't fill those years, shorten the game or give late techniques.
 - **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.
 - **The training bet gets lost.** If techniques outweigh training, the heart of the game goes. A breakthrough is worth about as much as doubling a run's budget with the best architecture, and should never be worth much more.
