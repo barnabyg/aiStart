@@ -4,7 +4,7 @@
  */
 import { CONFIG as C, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { ProductId, TechniqueId } from "../sim/config.ts";
-import { baseServingCost, bestModel, estimate, fullShare, isFinished, offeredTechniques, projectOf, servingCostAt } from "../sim/game.ts";
+import { baseServingCost, bestModel, estimate, fullShare, isFinished, offeredTechniques, projectOf, rivalsHave, servingCostAt } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { listed, percent, pips, quarterName, score } from "./format.ts";
 
@@ -68,12 +68,19 @@ export function techniqueChoice(g: Game, t: TechniqueId): string {
   return `<b>${TECHNIQUES[t].name}</b>${progress(g, t)}<small>${latest ? reading(latest) : "Unknown"}</small>`;
 }
 
-function status(g: Game, t: TechniqueId): string {
+function yourStatus(g: Game, t: TechniqueId): string {
   if (!isFinished(g, t)) return "";
   const inModel = bestModel(g)?.techniques.includes(t);
   if (t === "reasoning" && inModel && !g.products.some((p) => p.effort === "high")) return "Ready to turn up";
   return !TECHNIQUES[t].inModels ? "Working" : inModel ? "In use" : "Not in a model yet";
 }
+
+const status = (g: Game, t: TechniqueId) =>
+  [yourStatus(g, t), rivalsHave(g, t) ? "Rivals have it" : ""].filter(Boolean).join(" · ");
+
+/** Whether a rival's quality for a product rests on a technique you have no reading of. */
+export const rivalIsGuess = (g: Game, id: ProductId) =>
+  g.rivalTechniques.some((t) => fullShare(t, id) > 0 && estimate(g, t).margin === null);
 
 // The scale runs a little past the possible strengths, as readings can.
 const [LOW, HIGH] = [-3, 14];

@@ -82,7 +82,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     game = apply(game, a);
     const twist = (g: Game): Game => ({
       ...g,
-      secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, capabilities: [-99], run: null },
+      secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
     });
     const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
     assert.deepEqual(show(before, game), show(twist(before), twist(game)));

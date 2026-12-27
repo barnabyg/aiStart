@@ -132,6 +132,14 @@ export const CONFIG = {
   researchersPerProject: 2,
   updateCost: 100,
 
+  /** The quarters in which rivals can adopt a technique: Q2 2018 to Q4 2020. */
+  adoptionEarliest: 6,
+  adoptionLatest: 16,
+  /** How much of a product's share of a technique rivals get, next to what yours could. */
+  rivalShare: 0.5,
+  /** How much of the usual price a step costs once rivals have the technique. */
+  adoptedStepCost: 0.5,
+
   launchCost: 60,
   scoutCost: 20,
   scoutAccuracy: 0.75,

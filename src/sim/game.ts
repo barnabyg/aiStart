@@ -7,7 +7,7 @@
 import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
-import { headlineFor } from "./headlines.ts";
+import { adoptionHeadline, headlineFor } from "./headlines.ts";
 
 export type Role = "researcher" | "engineer";
 export type Outcome = "finished" | "bankrupt" | "ousted";
@@ -99,6 +99,8 @@ export interface Game {
   /** Every model you have finished, oldest first, including any that scored worse than the last. */
   models: Model[];
   projects: Project[];
+  /** The techniques rivals are known to have, oldest first. */
+  rivalTechniques: TechniqueId[];
   /** What is on sale now. */
   products: Product[];
   /** Revenue in the quarter that has just ended. */
@@ -118,6 +120,8 @@ export interface Game {
     hotMarket: Market;
     takeoff: number;
     strengths: Record<TechniqueId, Strength>;
+    /** The quarter in which rivals adopt each technique, whether or not it's in the game yet. */
+    adoptions: Record<TechniqueId, number>;
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
@@ -164,6 +168,12 @@ function dealStrengths(seed: number): Record<TechniqueId, Strength> {
   return Object.fromEntries(TECHNIQUE_IDS.map((t, i) => [t, dealt[i]!])) as Record<TechniqueId, Strength>;
 }
 
+/** Kept apart from the other dice for the same reason. */
+function dateAdoptions(seed: number): Record<TechniqueId, number> {
+  const rng = new Rng(seed ^ 0x3c6ef372);
+  return Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, rng.int(C.adoptionEarliest, C.adoptionLatest)])) as Record<TechniqueId, number>;
+}
+
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const roles = rng.shuffle(Object.keys(PROFILES) as Profile[]);
@@ -185,6 +195,7 @@ export function newGame(seed: number): Game {
     evidence: [],
     models: [],
     projects: [],
+    rivalTechniques: [],
     products: [],
     revenue: 0,
     scouting: [],
@@ -195,7 +206,7 @@ export function newGame(seed: number): Game {
     lastRun: null,
     history: [],
     outcome: null,
-    secret: { profiles, hotMarket, takeoff, strengths: dealStrengths(seed), capabilities: [], run: null },
+    secret: { profiles, hotMarket, takeoff, strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null },
   };
 }
 
@@ -271,8 +282,11 @@ export const projectLimit = (g: Game) => Math.floor(g.researchers / C.researcher
 
 export const projectsThisQuarter = (g: Game) => g.projects.filter((p) => p.worked === g.quarter).length;
 
+export const rivalsHave = (g: Game, technique: TechniqueId) => g.rivalTechniques.includes(technique);
+
 /** What the next step of a project costs in cash. */
-export const stepCost = (_: Game, __: TechniqueId): number => C.researchCost;
+export const stepCost = (g: Game, technique: TechniqueId): number =>
+  C.researchCost * (rivalsHave(g, technique) ? C.adoptedStepCost : 1);
 
 /**
  * A technique's points as far as anyone can see: the latest reading, kept within what is possible.
@@ -355,8 +369,12 @@ function trueQuality(g: Game, id: ProductId): number {
   return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) : 0;
 }
 
-/** The quality of the best rival's version of a product, counting each technique at the given points. */
-const rivalQualityBy = (g: Game, _: ProductId, __: Points) => frontierAt(g.quarter);
+/**
+ * The quality of the best rival's version of a product, counting each technique at the given points.
+ * It goes by `fullShare`, as what you've finished or how you run your products is nothing to them.
+ */
+const rivalQualityBy = (g: Game, id: ProductId, points: Points) =>
+  g.rivalTechniques.reduce((sum, t) => sum + points(g, t) * fullShare(t, id) * C.rivalShare, frontierAt(g.quarter));
 
 /** The best rival's quality as far as anyone can see. */
 export const rivalQuality = (g: Game, id: ProductId) => rivalQualityBy(g, id, seenPoints);
@@ -590,6 +608,7 @@ function copy(g: Game): Game {
     evidence: [...g.evidence],
     models: [...g.models],
     projects: [...g.projects],
+    rivalTechniques: [...g.rivalTechniques],
     products: [...g.products],
     scouting: [...g.scouting],
     headlines: [...g.headlines],
@@ -671,4 +690,8 @@ function endQuarter(g: Game, rng: Rng) {
   g.engineers += g.arriving.engineer;
   g.arriving = { researcher: 0, engineer: 0 };
   g.headlines.unshift({ quarter: g.quarter, text: headlineFor(g.quarter, rng) });
+  for (const t of offeredTechniques().filter((t) => g.secret.adoptions[t] === g.quarter)) {
+    g.rivalTechniques.push(t);
+    g.headlines.unshift({ quarter: g.quarter, text: adoptionHeadline(t) });
+  }
 }

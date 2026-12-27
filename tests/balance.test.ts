@@ -40,7 +40,7 @@ test("a player that researches also builds what it learns into its models", () =
 });
 
 test("how busy a player is counts only the quarters that begin with a product on sale", () => {
-  // Launches in Q1, then does two gigs in each even quarter and nothing in the odd ones,
+  // Launches in Q1, then does three gigs in each even quarter and nothing in the odd ones,
   // apart from a retirement in Q15, which costs no focus and so doesn't count.
   const everyOtherQuarter: Player = {
     name: "Every other quarter",
@@ -49,16 +49,15 @@ test("how busy a player is counts only the quarters that begin with a product on
         t.try({ type: "train", family: "Attention", budget: 200 });
         t.try({ type: "launch", product: "api" });
       } else if (t.g.quarter % 2 === 0) {
-        t.try({ type: "consult" });
-        t.try({ type: "consult" });
+        for (let gig = 0; gig < 3; gig++) t.try({ type: "consult" });
       } else if (t.g.quarter === 15) assert.ok(t.try({ type: "retire", product: "api" }));
     },
   };
   const s = summarise(everyOtherQuarter, 1);
   assert.equal(s.bankrupt, 0, "the game should run its full 16 quarters");
-  // Q2 to Q15: 7 busy quarters of 2 focus and 7 idle ones. Q1's 3 focus came before the launch,
+  // Q2 to Q15: 7 busy quarters of 3 focus and 7 idle ones. Q1's 3 focus came before the launch,
   // and by Q16 nothing is on sale.
-  assert.equal(s.focusAfterLaunch, 14 / 14);
+  assert.equal(s.focusAfterLaunch, 21 / 14);
   assert.equal(s.idleAfterLaunch, 7 / 14);
 });
 
@@ -88,6 +87,12 @@ test("a player that goes for coding products usually gets to sell them, alongsid
   assert.ok(survived > games / 2, `finished ${survived}`);
   assert.ok(coded > survived * 0.6, `${coded} of ${survived} sold one`);
   assert.ok(both > survived * 0.3, `${both} of ${survived} sold both`);
+});
+
+test("a player that never researches does worse than one that researches and updates its model", () => {
+  const median = (name: string) => summarise(PLAYERS.find((p) => p.name.endsWith(name))!, 1500).median;
+  const [never, researches] = [median("Experiments at two sizes"), median("researches and updates")];
+  assert.ok(researches > never, `medians: ${researches} and ${never}`);
 });
 
 test("a scripted player updates the model it has instead of retraining for a technique", () => {
