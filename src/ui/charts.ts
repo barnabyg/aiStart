@@ -20,7 +20,7 @@ export const legend = () =>
   ).join("")}<li><svg width="18" height="14" aria-hidden="true"><circle class="run-ring" cx="9" cy="7" r="6"/></svg>Full run</li></ul>`;
 
 const describe = (e: Evidence) =>
-  `${e.family}, ${e.kind === "run" ? "full run" : "test"} at ${money(e.effective)}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
+  `${e.family}, ${e.kind === "run" ? "full run" : "experiment"} at ${money(e.effective)}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
 
 export interface BoardOptions {
   /** Drawn at its size on screen, so that text stays readable on a phone. */
@@ -96,7 +96,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, plan = null, revea
       <g class="point">${e.kind === "run" ? `<circle class="run-ring" cx="${cx}" cy="${cy}" r="10"/>` : ""}${marker(e.family, cx, cy)}</g>
       <circle class="hit" cx="${cx}" cy="${cy}" r="14"/></g>`).join("");
 
-  const empty = !blank ? "" : `<text class="empty" x="${middle}" y="${y(38)}" text-anchor="middle">No evidence yet.<tspan x="${middle}" dy="20">Run a test to plot your first reading.</tspan></text>`;
+  const empty = !blank ? "" : `<text class="empty" x="${middle}" y="${y(38)}" text-anchor="middle">No evidence yet.<tspan x="${middle}" dy="20">Experiment to plot your first reading.</tspan></text>`;
 
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Capability by budget for each architecture">
     ${grid}${frontier}${planned}${truth}${marks}${empty}
@@ -108,7 +108,7 @@ export function evidenceTable(g: Game): string {
   if (!g.evidence.length) return `<p class="quiet">No evidence yet.</p>`;
   const rows = [...g.evidence].sort((a, b) => a.family.localeCompare(b.family) || a.effective - b.effective);
   return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>Budget</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
-    .map((e) => `<tr><td>${e.family}</td><td>${e.kind === "run" ? "Full run" : "Test"}</td><td>${money(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
+    .map((e) => `<tr><td>${e.family}</td><td>${e.kind === "run" ? "Full run" : "Experiment"}</td><td>${money(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
     .join("")}</tbody></table></div>`;
 }
 

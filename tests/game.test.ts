@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES } from "../src/sim/config.ts";
 import {
-  apply, blocked, burn, consultIncome, finalScore, frontierAt, maxRaise, newGame, quarterRevenue, runway, trueCapability,
-  valuation,
+  apply, blocked, burn, consultIncome, finalScore, FOCUS_COST, frontierAt, maxRaise, newGame, pastItsUse, quarterRevenue, runway,
+  trueCapability, valuation,
 } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
@@ -222,6 +222,16 @@ test("raising dilutes, can only happen once, and is capped at half the valuation
   assert.equal(after.cash, 2500);
   assert.deepEqual(after.board, { target: 150, due: 5, confidence: 3 });
   assert.ok(blocked(apply(after, end), { type: "raise", amount: 1 }));
+});
+
+test("experiments are past their use after a launch but stay allowed; raising is once it's done", () => {
+  const past = (g: Game) => (Object.keys(FOCUS_COST) as (keyof typeof FOCUS_COST)[]).filter((a) => pastItsUse(g, a));
+  const g = withModel(30);
+  assert.deepEqual(past(g), [], "holding a model isn't enough");
+  const launched = apply(g, { type: "launch", market: "Consumer" });
+  assert.deepEqual(past(launched), ["test"]);
+  assert.equal(blocked(launched, { type: "test", family: "Recurrent", budget: 30 }), null);
+  assert.deepEqual(past(apply(g, { type: "raise", amount: 1000 })), ["raise"]);
 });
 
 test("the board waits four quarters, then ousts after three misses", () => {

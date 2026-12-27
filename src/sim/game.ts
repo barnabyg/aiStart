@@ -111,6 +111,10 @@ export const FOCUS_COST = {
   test: 1, train: 2, launch: 1, scout: 1, consult: 1, hire: 1, raise: 2,
 } as const;
 
+/** Whether an action has had its day. Experiments stay legal after a launch; a second raise doesn't. */
+export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
+  (type === "test" && g.product !== null) || (type === "raise" && g.raised !== null);
+
 export const FORECAST_STAGES = C.forecastMargins.length;
 
 // --- Derived values -------------------------------------------------------------------
@@ -215,7 +219,7 @@ export function blocked(g: Game, a: Action): string | null {
   const afford = (cost: number) => (g.cash < cost ? "Not enough cash." : null);
   switch (a.type) {
     case "test":
-      return !(a.budget >= C.testMinBudget) ? `The smallest test is $${C.testMinBudget}k.` : afford(a.budget);
+      return !(a.budget >= C.testMinBudget) ? `The smallest experiment is $${C.testMinBudget}k.` : afford(a.budget);
     case "train":
       return !(a.budget >= C.trainMinBudget) ? `The smallest run is $${C.trainMinBudget}k.` : afford(a.budget);
     case "launch":
