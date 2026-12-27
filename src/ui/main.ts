@@ -442,7 +442,7 @@ function productRow({ id, since, effort }: Product) {
   // The setting appears once there's something to set.
   const dial = !isFinished(game, "reasoning") ? "" : ` <button class="link" id="effort-${id}" data-tune="${id}" aria-expanded="${tuning}" aria-label="${effortName(effort)} for ${name}">${effortName(effort)}</button>`;
   return `<li class="${open || tuning ? "open" : ""}"><div class="product"><b>${name} <small>for ${market}</small></b>
-      <span class="earned">${since === game.quarter ? "<small>No sales yet</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>
+      <span class="earned">${since === game.quarter ? "<small>New</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>
       <button class="link" id="retire-${id}" data-retire="${id}" aria-expanded="${open}" aria-label="Retire ${name}">Retire</button>
       <span class="quality"><span>Quality ${score(ours)}, best rival ${score(theirs)}${rivalIsGuess(game, id) ? `<span aria-hidden="true">?</span><span class="sr">, a guess</span>` : ""}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
     ${tuning ? effortDetail(id, effort) : ""}
@@ -476,7 +476,7 @@ function side(from: Game) {
     <section class="sheet"><div class="head"><h2>Against the best rival</h2><small>+${MODALITIES.text.frontierGrowth} a quarter</small></div>
       ${bar("theirs", rival, frontierAt(from.quarter), "Rival")}
       ${model ? bar("yours", model.score, bestModel(from)?.score ?? 0, "You") : ""}
-      <p class="quiet">${model ? `Yours: ${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : "You have no model yet."}</p></section>
+      <p class="quiet">${model ? `${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : "You have no model yet."}</p></section>
     <section class="sheet selling"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
       ${everSold(game) ? revenueChart(game, from) : ""}

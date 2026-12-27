@@ -34,7 +34,7 @@ export function takeoffNote({ quarter, tookOff }: Game): string {
 export function takeoffBrief({ quarter, tookOff }: Game): string {
   if (tookOff.length === MARKETS.length || quarter >= C.secondTakeoffLatest) return `Both markets have taken off, to ${size} their old size.`;
   const early = quarter < C.secondTakeoffEarliest;
-  if (tookOff.length) return `${tookOff[0]} has taken off. ${otherThan(tookOff[0]!)} ${early ? `will between ${second[0]} and ${second[1]}` : `will have by ${second[1]}`}.`;
+  if (tookOff.length) return `${tookOff[0]} has taken off. ${otherThan(tookOff[0]!)} will ${early ? `between ${second[0]} and ${second[1]}` : `have by ${second[1]}`}.`;
   if (quarter < C.takeoffEarliest) return `One market will jump to ${size} its size between ${first[0]} and ${first[1]}, and the other between ${second[0]} and ${second[1]}.`;
   if (quarter < C.takeoffLatest) return `One market will be ${size} its size by ${first[1]}, and the other by ${second[1]}.`;
   return `One market is now ${size} its old size. The other will be by ${second[1]}.`;
