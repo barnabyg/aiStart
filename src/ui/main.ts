@@ -219,7 +219,7 @@ function nextStep(t: TechniqueId): string {
 }
 
 function finishedNote(t: TechniqueId) {
-  if (TECHNIQUES[t].inModels) return `Every new ${modelWord(game, "text")} you train will have it.${game.models.length ? " Update adds it to the one you have." : ""}${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
+  if (TECHNIQUES[t].inModels) return `Every new ${modelWord(game, "text")} you train will have it.${bestModel(game) ? " Update adds it to the one you have." : ""}${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
   return isFinished(game, t) ? `Serving customers now costs ${percent(baseServingCost(game))} of revenue instead of ${percent(C.servingCost)}.` : "It then works for everything you sell, straight away.";
 }
 

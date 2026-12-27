@@ -743,7 +743,10 @@ test("a model of another modality can't run a text product or count as the best 
   const updated = apply({ ...g, projects: [{ technique: "feedback", steps: 3, readings: [], worked: 0 }] }, update);
   assert.deepEqual(updated.models.map((m) => m.techniques), [["feedback"], ["tools"]]);
   const without = { ...g, models: [g.models[1]!] };
-  for (const a of [launch("api"), update]) assert.equal(blocked(without, a), "Train a model first.");
+  for (const a of [launch("api"), update]) {
+    assert.equal(blocked(without, a), "Train a text model first.", "it has a model, but not one that will do");
+    assert.equal(blocked({ ...without, models: [] }, a), "Train a model first.");
+  }
 });
 
 test("a locked product says what it's missing", () => {

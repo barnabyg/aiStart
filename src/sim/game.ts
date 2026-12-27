@@ -411,12 +411,16 @@ const lift = (g: Game, id: ProductId, rate: (model: Model) => number) =>
 export const modelFor = (g: Game, id: ProductId) =>
   topModel(g.models.filter((m) => canRun(m, id)), (m) => visibleQuality(g, m, id));
 
+/** What to tell a company with no model of a modality. While it has none at all, text goes without saying. */
+const trainFirst = (g: Game, modality: Modality) =>
+  modality === "text" && !g.models.length ? "Train a model first." : `Train ${modelOf(modality)} first.`;
+
 /** What has to happen before a product can be launched at all, in words for the player, or null if nothing does. */
 export function missingFor(g: Game, id: ProductId): string | null {
   if (modelFor(g, id)) return null;
   const modality = modalityOf(id);
   const needs = NEEDS[id];
-  if (!needs) return notOpen(g, modality) ?? (modality === "text" ? "Train a model first." : `Train ${modelOf(modality)} first.`);
+  if (!needs) return notOpen(g, modality) ?? trainFirst(g, modality);
   const technique = TECHNIQUES[needs.technique].name.toLowerCase();
   const models = g.models.filter((m) => m.modality === modality);
   const skilled = models.some((m) => m.techniques.includes(needs.technique));
@@ -573,7 +577,7 @@ export function blocked(g: Game, a: Action): string | null {
       return afford(stepCost(g, a.technique));
     }
     case "update":
-      if (!bestModel(g)) return "Train a model first.";
+      if (!bestModel(g)) return trainFirst(g, "text");
       if (!modelTechniques(g).length) return "You haven't finished a technique to add.";
       return updateAdds(g).length ? afford(C.updateCost) : "Your best model already has everything you can add.";
     case "launch": {
