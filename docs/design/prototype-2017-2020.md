@@ -30,7 +30,7 @@ The families are Recurrent, Convolutional and Attention. Each secretly gets one 
 | **Steady** | 14 | 26 | 32 | 38 | 44 |
 | **Plateau** | 22 | 28 | 31 | 34 | 37 |
 
-This is the heart of the game: **the family that looks best in a cheap test is the worst at scale.** One test misleads you. Two tests at different sizes show the slope, but cost cash and time.
+This is the heart of the game: **the family that looks best in a cheap experiment is the worst at scale.** One experiment misleads you. Two at different sizes show the slope, but cost cash and time.
 
 ### 2. Which market takes off, and when
 
@@ -44,7 +44,7 @@ Takeoff is announced at the end of the first quarter the player sells in that ma
 
 | Action | Focus | Cash | Effect |
 |---|---|---|---|
-| **Test** | 1 | You choose, from $30k | Noisy capability reading (±2) for one family at that size |
+| **Experiment** | 1 | You choose, from $30k | Noisy capability reading (±2) for one family at that size |
 | **Train** | 2 | You choose, from $200k | Produces a model; see below |
 | **Launch** | 1 | $60k | Puts your best model into one market, replacing any current product |
 | **Scout** | 1 | $20k | Names the market that will take off; right 75% of the time |
@@ -89,26 +89,26 @@ Every ± is a typical error: about two readings in three land inside it.
 
 ## Balance check
 
-`npm run balance` plays scripted strategies against the real rules, 5,000 games each. The two "…" rows are variations on testing at two sizes.
+`npm run balance` plays scripted strategies against the real rules, 5,000 games each. The two "…" rows are variations on experimenting at two sizes.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler |
 |---|---|---|---|---|---|
 | Only consults | 0% | 0% | 3,760 | 3,760 | n/a |
-| Trusts cheap tests | 0% | 55% | 0 | 4,660 | 0% |
+| Trusts cheap experiments | 0% | 55% | 0 | 4,660 | 0% |
 | All in, no reserve | 25% | 15% | 4,523 | 12,511 | 33% |
 | Always picks Attention | 0% | 27% | 4,976 | 14,838 | 34% |
-| Tests at two sizes | 0% | 18% | 6,036 | 15,065 | 63% |
+| Experiments at two sizes | 0% | 18% | 6,036 | 15,065 | 63% |
 |   … and pushes through spikes | 0% | 24% | 6,107 | 15,476 | 63% |
 |   … and kills poor runs | 0% | 18% | 6,571 | 15,373 | 63% |
 | Knows the answer | 0% | 6% | 11,668 | 18,111 | 100% |
 
 What it shows:
 
-- Careful testing beats guessing and hindsight, but doesn't guarantee success.
+- Careful experimenting beats guessing and hindsight, but doesn't guarantee success.
 - Playing safe survives and achieves little.
 - Killing poor runs early is worth doing.
 - Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
-- An earlier version gave the plateau family a sudden hard ceiling. Testing then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
+- An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
 
 What it doesn't show:
 
@@ -122,8 +122,8 @@ One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
-- **Left, below:** the evidence board, plotting every test and run by size and capability for each family. The player judges the slopes by eye.
-- **Centre:** available actions and remaining focus.
+- **Left, below:** the evidence board, plotting every experiment and run by size and capability for each family. The player judges the slopes by eye.
+- **Centre:** available actions and remaining focus. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise once it's done. Experiment can still be used from there.
 - **Right:** headlines, product revenue and your model against the frontier.
 - **Overlay:** the training run.
 
@@ -142,7 +142,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | Scene | Plays when |
 |---|---|
 | Day one in the garage | The player starts from the opening letter |
-| First GPU rack | First test or training run |
+| First GPU rack | First experiment or training run |
 | First model in training | First training run starts; shows the chosen architecture reading, with more racks for a bigger budget |
 | First model says hello | First run to finish; what it says depends on its benchmark score |
 | First launch | First launch; offices or homes light up, depending on the market |

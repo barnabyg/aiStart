@@ -114,12 +114,17 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .actions ul { border-top: 1px solid var(--rule); min-height: 0; overflow: auto; }
 .row:focus-visible { outline-offset: -3px; }
 .actions li { border-bottom: 1px solid var(--rule); }
-.row { width: 100%; display: grid; grid-template-columns: 68px 1fr auto; gap: 8px; align-items: center; text-align: left; background: none; border: 0; padding: 9px 8px; }
+.row { width: 100%; display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; text-align: left; background: none; border: 0; padding: 9px 8px; }
 .row b { font-size: 16px; font-stretch: 85%; }
 .row span { font-size: 14px; color: var(--ink-2); line-height: 1.25; }
 .row .pips { color: var(--ink); }
 .row:hover, .open { background: var(--wash); }
 .dim .row b, .dim .pips { opacity: 0.5; }
+.past > .row { grid-template-columns: auto 1fr auto; }
+.past > .row b { font-size: 14px; color: var(--ink-2); }
+.past > .row svg { fill: none; stroke: var(--ink-2); stroke-width: 2; }
+.past > .row[aria-expanded="true"] svg { transform: rotate(180deg); }
+.past li:last-child { border-bottom: 0; }
 .detail { padding: 2px 8px 12px; display: grid; gap: 10px; }
 .detail p { font-size: 14px; }
 .why { color: var(--bad); font-weight: 600; }
@@ -137,6 +142,7 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .end { margin-top: auto; background: none; color: var(--press); }
 .actions ul + .end { margin-top: auto; }
 .actions ul { margin-bottom: 12px; }
+.actions .past ul { margin-bottom: 0; }
 .end:hover { background: var(--wash); }
 .end.ready { background: var(--press); color: var(--press-ink); }
 

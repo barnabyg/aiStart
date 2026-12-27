@@ -3,7 +3,7 @@ import { CONFIG as C, FAMILIES, MARKETS } from "../sim/config.ts";
 import type { Family, Market } from "../sim/config.ts";
 import {
   apply, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, finalScore, FOCUS_COST,
-  frontierAt, maxRaise, newGame, runway, stakeAfterRaise, valuation,
+  frontierAt, maxRaise, newGame, pastItsUse, runway, stakeAfterRaise, valuation,
 } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
@@ -21,7 +21,7 @@ type Pick = keyof typeof FOCUS_COST;
 const BUDGETS = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400];
 
 const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
-  { id: "test", name: "Test", blurb: "Read an architecture's capability at one size" },
+  { id: "test", name: "Experiment", blurb: "Try an architecture small before you bet on it" },
   { id: "train", name: "Train", blurb: "Commit to a full run and get a model" },
   { id: "launch", name: "Launch", blurb: "Sell your best model in one market" },
   { id: "scout", name: "Scout", blurb: "Ask which market is going to take off" },
@@ -56,6 +56,8 @@ let ui: {
   role: Role;
   raise: number;
   table: boolean;
+  /** Whether the group of actions that are past their use is unfolded. */
+  past: boolean;
   notice: string;
 };
 
@@ -68,7 +70,7 @@ function start(seed: number) {
   else office = new Office(game);
   seen = new Set();
   queue = [];
-  ui = { open: null, family: "Recurrent", test: 50, train: 400, market: "Enterprise", role: "engineer", raise: 1000, table: false, notice: "" };
+  ui = { open: null, family: "Recurrent", test: 50, train: 400, market: "Enterprise", role: "engineer", raise: 1000, table: false, past: false, notice: "" };
   render();
 }
 
@@ -113,7 +115,7 @@ function budgetSlider(kind: "test" | "train") {
 function consequence(id: Pick): string {
   const after = (cost: number) => `Leaves ${money(game.cash - cost)}: ${quarters(runway(game, game.cash - cost)).toLowerCase()}${runway(game) === Infinity ? "" : " of runway"}.`;
   switch (id) {
-    case "test": return `Reads capability to about ±${C.testMargin}. ${after(chosenBudget("test"))}`;
+    case "test": return `Reads capability to about ±${C.testMargin}. ${game.model ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
     case "train": return after(chosenBudget("train"));
     case "launch": {
       const live = game.product ? `Moves your product out of ${game.product.market}. ` : "";
@@ -122,10 +124,10 @@ function consequence(id: Pick): string {
     case "scout": return `Costs ${money(C.scoutCost)}. The answer is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
     case "hire": return ui.role === "researcher"
-      ? `${money(C.researcherSalary)} a quarter. Makes every test and training budget go 10% further.`
+      ? `${money(C.researcherSalary)} a quarter. Makes every experiment and training budget go 10% further.`
       : `${money(C.engineerSalary)} a quarter. Adds 25% to product revenue, up to two extra engineers.`;
     case "raise": {
-      if (game.raised) return "";
+      if (game.raised) return `You raised ${money(game.raised.amount)} in ${quarterName(game.raised.quarter)}, which left you with ${percent(game.stake)} of the company. You can only raise once.`;
       const amount = chosenRaise();
       return `Investors value you at ${money(valuation(game))}. You'd keep ${percent(stakeAfterRaise(game, amount))} of the company.
         From ${quarterName(game.quarter + C.boardGrace)}, the board expects ${money(boardTargetIfRaised(game))} revenue a quarter. Three misses in a row and you're out.`;
@@ -169,7 +171,7 @@ function scoutNotes() {
 
 function confirmLabel(id: Pick): string {
   switch (id) {
-    case "test": return `Test ${ui.family} at ${money(chosenBudget("test"))}`;
+    case "test": return `Experiment with ${ui.family} at ${money(chosenBudget("test"))}`;
     case "train": return `Train ${ui.family} for ${money(chosenBudget("train"))}`;
     case "launch": return `Launch in ${ui.market}`;
     case "scout": return "Scout the markets";
@@ -197,6 +199,11 @@ function act(a: Action) {
   ui.notice = describe(a, before);
   place = a.type === "endQuarter" ? "end" : `act-${a.type}`;
   if (a.type === "endQuarter" || !game.focus) ui.open = null;
+  if (a.type === "raise" && !ui.past) {
+    // It has just been folded away, so the keyboard goes to the group it's now in.
+    ui.open = null;
+    place = "past";
+  }
   playScenes(() => {
     if (a.type === "train") theatre = new Theatre(game, before, paintTheatre);
     render();
@@ -223,7 +230,7 @@ function describe(a: Action, before: Game): string {
       const takeoff = game.tookOff && !before.tookOff ? ` <b class="takeoff">${game.tookOff} has taken off! Demand there is now ${C.takeoffMultiplier} times higher.</b>` : "";
       const net = h.cash - before.cash + burn(before);
       const gigs = consultIncome(before);
-      // Running costs only: tests, training, launches and scouting are one-off spending.
+      // Running costs only: experiments, training, launches and scouting are one-off spending.
       const profit = net + gigs - burn(before);
       return `<b>${quarterName(h.quarter)} closed.</b> <span class="ledger"><span class="down">${signed(-burn(before))} costs</span>
         ${h.revenue ? `<span class="up">${signed(net)} net sales</span>` : ""}
@@ -262,7 +269,7 @@ function header(from: Game) {
 function plan() {
   if (ui.open !== "test" && ui.open !== "train") return null;
   const budget = chosenBudget(ui.open);
-  return { effective: effectiveBudget(game, budget), label: `This ${ui.open === "test" ? "test" : "run"}` };
+  return { effective: effectiveBudget(game, budget), label: `This ${ui.open === "test" ? "experiment" : "run"}` };
 }
 
 function evidence() {
@@ -281,16 +288,22 @@ function drawBoards(from = game) {
 }
 
 function actions(from: Game) {
-  const rows = ACTIONS.map(({ id, name, blurb }) => {
+  const row = ({ id, name, blurb }: (typeof ACTIONS)[number]) => {
     const open = ui.open === id;
     const cost = FOCUS_COST[id];
     const dim = game.focus < cost || (id === "raise" && game.raised) || (id === "launch" && !game.model);
+    const done = id === "raise" && game.raised;
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
-      <button class="row" id="act-${id}" data-open="${id}" aria-expanded="${open}"><b>${name}</b><span>${blurb}</span>${pips(cost, cost)}<span class="sr">${cost} focus</span></button>
+      <button class="row" id="act-${id}" data-open="${id}" aria-expanded="${open}"><b>${name}</b><span>${blurb}</span>${done ? `<span>Done</span>` : `${pips(cost, cost)}<span class="sr">${cost} focus</span>`}</button>
       ${open ? `<div class="detail">${id === "test" || id === "train" ? `<div class="board inline" data-board="inline"></div>` : ""}${controls(id)}<p id="consequence">${consequence(id)}</p>
-        <button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why ? `<p class="why">${why}</p>` : ""}</div>` : ""}</li>`;
-  }).join("");
+        ${done ? "" : `<button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why ? `<p class="why">${why}</p>` : ""}`}</div>` : ""}</li>`;
+  };
+  const past = ACTIONS.filter(({ id }) => pastItsUse(game, id));
+  const group = !past.length ? "" : `<li class="past">
+    <button class="row" id="past" data-toggle="past" aria-expanded="${ui.past}"><b>Less useful now</b><span>${past.map((a) => a.name).join(", ")}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
+    ${ui.past ? `<ul>${past.map(row).join("")}</ul>` : ""}</li>`;
+  const rows = ACTIONS.filter((a) => !past.includes(a)).map(row).join("") + group;
   return `<section class="sheet actions"><div class="head"><h2>This quarter</h2><span class="focus">${pips(game.focus, C.focus, from.focus)} ${game.focus} focus left</span></div>
     <div class="notice ${ui.notice ? "news-flash" : ""} ${from === game ? "" : "new"}" role="status"><p>${ui.notice || "Spend your focus, then end the quarter."}</p></div>
     <ul>${rows}</ul>
@@ -480,7 +493,7 @@ function openIntro() {
 const PROFILE_WORDS = {
   scaler: "Weak when small, unbeatable at scale",
   steady: "Solid at every size, best at none",
-  plateau: "Impressive in cheap tests, then flattens out",
+  plateau: "Impressive in cheap experiments, then flattens out",
 };
 
 function openEnding() {
@@ -515,8 +528,12 @@ document.addEventListener("click", (e) => {
   else if (d.do) act(chosenAction(d.do as Pick));
   else if (d.toggle) {
     if (d.toggle === "scenes") setScenes(!scenesOn);
-    else ui.table = !ui.table;
+    else if (d.toggle === "past") {
+      ui.past = !ui.past;
+      if (ui.open && pastItsUse(game, ui.open)) ui.open = null;
+    } else ui.table = !ui.table;
     render();
+    if (d.toggle === "past") app.querySelector(".past")?.scrollIntoView({ block: "nearest" });
   } else if (d.scene) {
     if (d.scene === "off") setScenes(false);
     nextScene();

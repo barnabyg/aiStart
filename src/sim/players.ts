@@ -96,7 +96,7 @@ const TWO_SIZES = [30, 120];
 
 export const PLAYERS: Player[] = [
   { name: "Only consults", quarter: (t) => { t.try({ type: "consult" }); t.try({ type: "consult" }); } },
-  { name: "Trusts cheap tests", quarter: lab([50], byCheapest) },
+  { name: "Trusts cheap experiments", quarter: lab([50], byCheapest) },
   {
     name: "All in, no reserve",
     quarter: (t) => {
@@ -111,7 +111,7 @@ export const PLAYERS: Player[] = [
     },
   },
   { name: "Always picks Attention", quarter: lab([], () => "Attention") },
-  { name: "Tests at two sizes", quarter: lab(TWO_SIZES, bySlope) },
+  { name: "Experiments at two sizes", quarter: lab(TWO_SIZES, bySlope) },
   { name: "  … and pushes through spikes", quarter: lab(TWO_SIZES, bySlope), onRun: pushOn },
   { name: "  … and kills poor runs", quarter: lab(TWO_SIZES, bySlope), onRun: killBad },
   { name: "Knows the answer", quarter: lab([], (t) => FAMILIES.find((f) => t.g.secret.profiles[f] === "scaler")!) },
