@@ -181,7 +181,7 @@ What it shows:
 - Playing safe survives and achieves little.
 - Killing poor runs early is worth doing.
 - Selling in both markets and picking one are both worth doing: the medians are within 5% of each other, and going broad has the higher top end.
-- Research keeps the player busy but doesn't pay on average yet: the median is 3% lower and the top end 12% higher. The scripted player takes techniques in a fixed order, so the game ends before it finishes efficient serving. It carries on whatever the readings say, and pays for a full training run to use them.
+- Research keeps the player busy but doesn't pay on average yet: the median is 3% lower and the top end 12% higher. The scripted player takes techniques in a fixed order, so the game ends before it finishes efficient serving. It carries on whatever the readings say, and pays for a full training run to use what it learns.
 - There is too little to do after launch without research. Careful experimenting uses about 1.1 of 3 focus a quarter, and knowing the answer uses about half that. Part 2 is meant to fix this.
 - Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
 - An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
