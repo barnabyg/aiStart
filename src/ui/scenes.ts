@@ -586,16 +586,18 @@ function coding(product: ProductId): Scene {
       const asleep = t > 4.2;
       if (seated) {
         s.ctx.save();
-        s.ctx.translate(0, -0.5 * UNIT);
-        s.person(7.95, 3.4, CUSTOMER, { sit: true, size: 1.15, gaze: -0.8, asleep, hop: asleep ? 0.02 + Math.sin(t * 2.2) * 0.02 : 0 });
+        // A sitting figure stops at the waist, so bring that down to the cushion and give them a lap.
+        s.ctx.translate(0, 15 - 0.5 * UNIT);
+        s.person(7.95, 3.2, CUSTOMER, { sit: true, size: 1.15, gaze: -0.8, asleep, hop: asleep ? 0.02 + Math.sin(t * 2.2) * 0.02 : 0 });
         s.ctx.restore();
+        s.box(7.67, 3.2, 0.5, 0.56, 0.75, 0.22, "#33443c");
       }
       s.box(8.55, 2.8, 0.5, 0.35, 1.1, 0.35, "#a9626a");
 
       desk(s, 2.6, 3.2, t < 1.7 ? CUSTOMER : null, { size: 1.15, hop: Math.abs(Math.sin(t * 14)) * (t > 0.5 && t < 1.4 ? 0.04 : 0) });
       s.glow(4, 3.6, 1.2, 55, typed ? LIME : "#cfe0ff", 0.35);
       if (t >= 1.7 && !seated) s.person(3.6 + 4.3 * walked, 3.05 + 0.85 * walked, CUSTOMER, { size: 1.15, walk: t * 9, gaze: 0.8 });
-      s.say(7.95, 3.4, "Zzz", spring(t, 4.4, 0.35), 2.65);
+      s.say(7.95, 3.2, "Zzz", spring(t, 4.4, 0.35), 2.15);
     },
   };
 }

@@ -102,7 +102,7 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .techniques .key { font-size: 13px; line-height: 1.3; color: var(--ink-2); padding-bottom: 6px; }
 .key .scale { height: 16px; align-self: end; }
 .key .scale span { position: absolute; transform: translateX(-50%); font-size: 12px; }
-.techniques ul { flex: 1; display: grid; grid-auto-rows: minmax(46px, 90px); }
+.techniques ul { flex: 1; display: grid; grid-auto-rows: minmax(min-content, 1fr); }
 .techniques li { border-top: 1px solid var(--rule); }
 .about { display: grid; grid-template-columns: auto auto 1fr; gap: 0 8px; align-items: center; padding: 4px 0; line-height: 1.25; }
 .about small { color: var(--ink-2); }
@@ -161,7 +161,8 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .radios.product { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0; }
 .radios.product label > span { flex-wrap: wrap; gap: 0 5px; padding: 4px 9px; }
 .radios.product b { font-weight: inherit; }
-.radios.product .missing { flex-basis: 100%; color: var(--bad); }
+.radios.product .missing { flex-basis: 100%; color: var(--ink-2); }
+.radios.product input:checked + span .missing { color: var(--bad); }
 .slider { display: grid; grid-template-columns: auto 1fr 62px; gap: 10px; align-items: center; font-size: 14px; }
 .slider input { width: 100%; accent-color: var(--press); height: 24px; }
 .slider output { font-weight: 700; text-align: right; font-size: 16px; }
@@ -188,6 +189,7 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .products { border-top: 1px solid var(--rule); margin-bottom: 6px; }
 .products li { border-bottom: 1px solid var(--rule); }
 .product { display: grid; grid-template-columns: 1fr auto auto; gap: 0 12px; align-items: baseline; padding: 4px 0; }
+.products .product > b { font-stretch: 85%; }
 .product b small { font-weight: 400; color: var(--ink-2); }
 .product .link { font-size: 13px; padding: 0; }
 .products .detail { grid-template-columns: 1fr auto; align-items: center; padding: 2px 8px 8px; }

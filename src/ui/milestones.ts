@@ -67,7 +67,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };
     case "coding": return {
       title: "Your first coding product", text: cue.product === "cli"
-        ? "It found the bug, fixed the bug and wrote a longer apology than you would have."
+        ? "It fixed the bug, then wrote a longer apology than you would have."
         : "Someone who has never written a line of code has shipped an app. It's for their cat." };
     case "board": return {
       title: `${money(cue.amount)} in the bank`, text: "The money comes with three new colleagues. You can't fire them." };

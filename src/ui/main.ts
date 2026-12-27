@@ -1,5 +1,5 @@
 import "./styles.css";
-import { CODING, CONFIG as C, FAMILIES, MARKETS, PRODUCT_IDS, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
+import { CODING, CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
@@ -148,7 +148,8 @@ function consequence(id: Pick): string {
       const spare = spareEngineers(game);
       const [now, then] = [engineerBoost(spare), engineerBoost(spare - 1)];
       const less = game.products.length && spare > 0 && then < now ? ` Using a spare engineer cuts the boost to all your revenue from ${percent(now)} to ${percent(then)}.` : "";
-      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} Better models you train later go live automatically.`;
+      const needs = NEEDS[chosenProduct()];
+      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} Better models you train later go live automatically${needs ? `, as long as they have ${TECHNIQUES[needs.technique].name.toLowerCase()} too` : ""}.`;
     }
     case "scout": return `Costs ${money(C.scoutCost)}. The answer is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
@@ -409,7 +410,7 @@ function productRow({ id, since, effort }: Product) {
       <span class="quality"><span>Quality ${score(ours)}, best rival ${score(theirs)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
     ${tuning ? effortDetail(id, effort) : ""}
     ${open ? `<div class="detail"><p>Frees its engineer. Relaunching costs ${money(C.launchCost)}.</p>
-      <button class="primary" id="confirm-retire" data-do="retire" data-product="${id}">Retire ${name}</button></div>` : ""}</li>`;
+      <button class="primary" id="confirm-retire" data-do="retire" data-product="${id}">Retire<span class="sr"> ${name}</span></button></div>` : ""}</li>`;
 }
 
 /** What serving costs, with the figure for high effort while anything runs at it. */
@@ -421,8 +422,10 @@ const servingNote = () => {
 function products() {
   if (!game.products.length) return `<p class="quiet">Nothing on sale${game.history.some((h) => h.revenue) ? "" : " yet"}.</p>`;
   const spare = spareEngineers(game);
+  // With a product's effort open, its own serving cost is on show and the room is needed.
+  const serving = ui.tuning ? "" : servingNote();
   return `<ul class="products">${game.products.map(productRow).join("")}</ul>
-    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${servingNote()}</p>`;
+    <p class="quiet">${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${serving}</p>`;
 }
 
 function side(from: Game) {
