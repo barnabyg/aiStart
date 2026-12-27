@@ -5,6 +5,7 @@ import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
   newGame, nextProject, pastItsUse, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
+import { adoptionHeadline, RIVALS } from "../src/sim/headlines.ts";
 import type { Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
@@ -301,38 +302,106 @@ test("each product runs on the model with the best visible quality for it, whate
   assert.deepEqual([modelFor(newGame(1), "api"), quality(newGame(1), "api")], [null, null]);
 });
 
-test("matching the frontier earns a quarter of the market, and only the hot market takes off", () => {
+test("the second market takes off at a random quarter from Q1 2022 to Q4 2023", () => {
+  const seen = new Set(Array.from({ length: 300 }, (_, seed) => newGame(seed).secret.secondTakeoff));
+  assert.deepEqual([...seen].sort((a, b) => a - b), [21, 22, 23, 24, 25, 26, 27, 28]);
+});
+
+test("matching the frontier earns a quarter of the market, and each market triples when it takes off", () => {
   for (const id of ["api", "chat"] as const) {
     near(quarterRevenue(apply(withModel(frontierAt(1)), { type: "launch", product: id })), 350 * 0.25);
   }
-  const { takeoff } = newGame(1).secret;
-  const g = { ...withModel(frontierAt(takeoff)), quarter: takeoff };
-  const [hot, cold] = hotAndCold(g).map((product) => quarterRevenue(apply(g, { type: "launch", product })));
-  near(hot! / cold!, 3);
+  const { takeoff, secondTakeoff } = newGame(1).secret;
+  const compare = (quarter: number) => {
+    const g = { ...withModel(frontierAt(quarter)), quarter };
+    const [hot, cold] = hotAndCold(g).map((product) => quarterRevenue(apply(g, { type: "launch", product })));
+    return hot! / cold!;
+  };
+  for (const [quarter, ratio] of [[takeoff - 1, 1], [takeoff, 3], [secondTakeoff - 1, 3], [secondTakeoff, 1]] as const) near(compare(quarter), ratio);
 });
 
-test("takeoff is announced once any product has sold in that market, and never if none does", () => {
+test("a takeoff is announced once any product has sold in that market, and never if none does", () => {
   const start = { ...withModel(60), cash: 1e5, engineers: 2 };
-  const { hotMarket, takeoff } = start.secret;
+  const { hotMarket, takeoff, secondTakeoff } = start.secret;
   const [hot, cold] = hotAndCold(start);
+  const other = PRODUCTS[cold].market;
   const sell = (product: ProductId, quarter: number): Game => apply({ ...start, quarter }, { type: "launch", product });
 
   const early = apply(sell(hot, takeoff - 1), end);
-  assert.equal(early.tookOff, null);
-  assert.equal(apply(early, end).tookOff, hotMarket);
+  assert.deepEqual(early.tookOff, []);
+  assert.deepEqual(apply(early, end).tookOff, [hotMarket]);
 
   let g = sell(cold, takeoff);
-  while (!g.outcome) {
+  while (g.quarter < secondTakeoff) {
     g = apply(g, end);
-    assert.equal(g.tookOff, null);
+    assert.deepEqual(g.tookOff, []);
   }
+  g = apply(g, end);
+  assert.deepEqual(g.tookOff, [other], "the second is announced the same way, even to someone who missed the first");
+  while (!g.outcome) g = apply(g, end);
+  assert.deepEqual(g.tookOff, [other], "nobody says a word about the market it never sold in");
 
   const both = play(sell(cold, takeoff), end, { type: "launch", product: hot });
-  assert.equal(both.tookOff, null, "launching alone shouldn't give it away");
-  assert.equal(play(both, { type: "retire", product: hot }, end).tookOff, null, "it has to have sold something");
-  const seen = apply(both, end);
-  assert.equal(seen.tookOff, hotMarket);
-  assert.equal(play(seen, { type: "retire", product: hot }, end).tookOff, hotMarket, "it isn't forgotten");
+  assert.deepEqual(both.tookOff, [], "launching alone shouldn't give it away");
+  assert.deepEqual(play(both, { type: "retire", product: hot }, end).tookOff, [], "it has to have sold something");
+  let seen = apply(both, end);
+  assert.deepEqual(seen.tookOff, [hotMarket]);
+  assert.deepEqual(play(seen, { type: "retire", product: hot }, end).tookOff, [hotMarket], "it isn't forgotten");
+  while (seen.quarter <= secondTakeoff) seen = apply(seen, end);
+  assert.deepEqual(seen.tookOff, [hotMarket, other]);
+});
+
+test("until the player sells in it, nothing they can see gives away when a market takes off", () => {
+  const seen = (takeoff: number, secondTakeoff: number) => {
+    const start = { ...withModel(60), cash: 1e5, quarter: 7 };
+    start.secret = { ...start.secret, takeoff, secondTakeoff };
+    const [hot, cold] = hotAndCold(start);
+    const shown = (product: ProductId, quarters: number) => {
+      const { secret: _, ...rest } = play(start, { type: "launch", product }, ...wait(quarters));
+      return { ...rest, scout: blocked({ ...start, ...rest }, scout) };
+    };
+    // In the first market until just before the second can take off, and in the second until just before it does.
+    return [shown(hot, 1), shown(cold, 14)];
+  };
+  assert.deepEqual(seen(8, 21), seen(14, 28));
+});
+
+const scout: Action = { type: "scout" };
+
+test("a scout says which market takes off first, and is right about three times in four", () => {
+  let right = 0;
+  for (let seed = 0; seed < 1000; seed++) {
+    const g = apply(newGame(seed), scout);
+    if (g.scouting[0]!.market === g.secret.hotMarket) right++;
+  }
+  assert.ok(right > 710 && right < 790, `right ${right} times`);
+});
+
+test("scouting folds away once there's nothing left to learn from it, and says why", () => {
+  const start = { ...withModel(60), cash: 1e5 };
+  const [hot, cold] = hotAndCold(start);
+  const { takeoff } = start.secret;
+  const useful = (g: Game) => {
+    assert.equal(pastItsUse(g, "scout"), blocked(g, scout) !== null);
+    return !pastItsUse(g, "scout");
+  };
+  const from = (product: ProductId, quarter: number) => apply({ ...start, quarter }, { type: "launch", product });
+
+  assert.ok(useful(start));
+  const before = from(hot, takeoff - 1);
+  assert.ok(useful(apply(before, end)), "it has sold there, but only before the takeoff");
+  const saw = play(before, end, end);
+  assert.ok(!useful(saw));
+  assert.equal(blocked(saw, scout), "You've seen a market take off, and scouts can't say when the other will.");
+
+  const waiting = play(from(cold, 13), end);
+  assert.ok(useful(waiting), "Q2 2020 isn't over, so the takeoff could still come where it sells");
+  const passed = apply(waiting, end);
+  assert.ok(!useful(passed));
+  assert.equal(blocked(passed, scout), "One market had taken off by Q2 2020, and your sales since show it wasn't the one you were in.");
+
+  assert.ok(useful({ ...start, quarter: 27 }), "it still says which has already taken off");
+  assert.equal(blocked({ ...start, quarter: 28 }, scout), "Both markets have taken off by now.");
 });
 
 test("raising dilutes, brings in a board, and is capped at half the valuation", () => {
@@ -366,7 +435,7 @@ test("rounds are at least six quarters apart, and until then you're told when th
 
 test("a round too late for another says so instead of naming a quarter after the end", () => {
   const raisedIn = (quarter: number) => blocked(apply({ ...withModel(90), quarter }, raise()), raise());
-  assert.match(raisedIn(C.quarters - 6)!, /raise again from Q4 2020/);
+  assert.match(raisedIn(C.quarters - 6)!, /raise again from Q4 2024/);
   assert.equal(raisedIn(C.quarters - 5), "Investors want six quarters between rounds, and the game ends before then.");
 });
 
@@ -396,6 +465,22 @@ test("every round dilutes, sets a target from today's revenue, and restores the 
   // It never sells twice as much again, so the target is lowered to something it can meet.
   const third = raiseAgain(play({ ...second, board: { ...second.board!, target: 150 } }, ...wait(6)), 3);
   assert.equal(blocked(third, raise()), "You've raised all three rounds.");
+});
+
+test("the board can oust you over the target of any of the three rounds", () => {
+  let g = apply(withModel(90), { type: "launch", product: "api" });
+  for (const quarter of [1, 7, 13]) {
+    while (g.quarter < quarter) g = apply(g, end);
+    // The target it has been set is lowered to one it meets, so that it gets as far as the next round.
+    if (g.board) g.board = { ...g.board, target: 150 };
+    g = play({ ...g, focus: 3 }, raise());
+    let failing = play(g, { type: "retire", product: "api" });
+    while (!failing.outcome) failing = apply({ ...failing, cash: 1e5 }, end);
+    assert.deepEqual([failing.outcome, failing.quarter], ["ousted", quarter + 6], `after a round in quarter ${quarter}`);
+  }
+  assert.equal(g.rounds.length, C.rounds);
+  // Four quarters' grace and three misses take a round until Q2 2023 to bite.
+  assert.ok(13 + 6 <= C.quarters);
 });
 
 test("the fourth focus arrives in the quarter after the second round, and stays", () => {
@@ -437,13 +522,13 @@ test("doing nothing goes bankrupt in quarter 7", () => {
   assert.deepEqual([g.outcome, g.quarter, finalScore(g)], ["bankrupt", 7, 0]);
 });
 
-test("the game ends after quarter 16 and scores true capability, not the benchmark", () => {
+test("the game ends after Q4 2024 and scores true capability, not the benchmark", () => {
   const g = withModel(60);
   g.quarter = C.quarters;
   g.models[0]!.score = 90;
   const over = apply(g, end);
-  assert.deepEqual([over.outcome, over.quarter], ["finished", 16]);
-  near(finalScore(over), 3000 + 250 * (60 - 46 + 8) + 850);
+  assert.deepEqual([over.outcome, over.quarter], ["finished", 32]);
+  near(finalScore(over), 3000 + 250 * (60 - 62.5 + 8) + 850);
 });
 
 test("strengths are one breakthrough, one dead end and three solid, and any technique can be either extreme", () => {
@@ -749,14 +834,17 @@ test("each coding product gets its share of every technique in the game", () => 
 });
 
 test("both products in a market rise when it takes off, and neither in the other does", () => {
-  const { hotMarket, takeoff } = newGame(1).secret;
-  const all = play({ ...withModels([60, "tools"]), quarter: takeoff - 1 }, launch("api"), launch("chat"), launch("cli"), launch("gui"));
-  const sales = (g: Game) => apply(g, end).history.at(-1)!.sales;
-  const [before, after] = [sales(all), sales(apply(all, end))];
-  for (const id of ["api", "chat", "cli", "gui"] as const) {
-    const rose = after[id]! / before[id]!;
-    if (PRODUCTS[id].market === hotMarket) assert.ok(rose > 2.7, `${id} rose ${rose}`);
-    else assert.ok(rose < 1.1, `${id} rose ${rose}`);
+  const { hotMarket, takeoff, secondTakeoff } = newGame(1).secret;
+  for (const [quarter, first] of [[takeoff, true], [secondTakeoff, false]] as const) {
+    const all = play({ ...withModels([60, "tools"]), quarter: quarter - 1 }, launch("api"), launch("chat"), launch("cli"), launch("gui"));
+    const sold = (g: Game): Partial<Record<ProductId, number>> => g.history.at(-1)!.sales;
+    const before = sold(play(all, end));
+    const after = sold(play(all, end, end));
+    for (const id of ["api", "chat", "cli", "gui"] as const) {
+      const rose = after[id]! / before[id]!;
+      if ((PRODUCTS[id].market === hotMarket) === first) assert.ok(rose > 2.7, `${id} rose ${rose}`);
+      else assert.ok(rose < 1.1, `${id} rose ${rose}`);
+    }
   }
 });
 
@@ -786,16 +874,26 @@ test("a headline names each technique the quarter rivals adopt it", () => {
 });
 
 test("adoption leaves the game's own dice and its other headlines as they were", () => {
-  // Recorded before rivals adopted anything.
+  // The dice were recorded before rivals adopted anything, and the headlines when more were written.
   for (const [seed, dice, last] of [
-    [1, 2143695499, "Mirrorlake beats last quarter's best and rents a larger office."],
-    [7, 2143695505, "Tessellate moves the frontier again. The founder posts a single rocket emoji."],
-    [42, 2143695540, "Tessellate publishes a better model, with a cartoon mascot."],
+    [1, 2143695499, "Mirrorlake ships a better model. The version number goes up by 0.01."],
+    [7, 2143695505, "Tessellate improves its best score while its own status page is down."],
+    [42, 2143695540, "Tessellate beats the old best score, which it had called unbeatable in spring."],
   ] as const) {
     let g: Game = { ...newGame(seed), cash: 1e5 };
     while (g.quarter < 16) g = apply(g, end);
     assert.equal(g.rng, dice);
-    assert.ok(g.headlines.some((h) => h.quarter === 16 && h.text === last));
+    assert.equal(g.headlines.find((h) => h.quarter === 16 && !TECHNIQUE_IDS.some((t) => h.text === adoptionHeadline(t)))!.text, last);
+  }
+});
+
+test("no headline is told twice in a game, whichever lab it's about", () => {
+  for (let seed = 0; seed < 50; seed++) {
+    let g: Game = { ...newGame(seed), cash: 1e5 };
+    while (!g.outcome) g = apply(g, end);
+    const told = g.headlines.map((h) => RIVALS.reduce((text, r) => text.replace(r, "A lab"), h.text));
+    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length);
+    assert.equal(new Set(told).size, told.length, `seed ${seed}`);
   }
 });
 

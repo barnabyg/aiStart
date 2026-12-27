@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Modality } from "../src/sim/config.ts";
+import { CONFIG } from "../src/sim/config.ts";
+import type { Market, Modality } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, revenueChart } from "../src/ui/charts.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
+import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
 /** Plays actions in order and returns every state along the way. */
@@ -107,7 +109,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -173,4 +175,45 @@ test("the board of techniques says what a reading of efficient serving means, an
   assert.match(techniqueBoard(start), /Serving customers costs 25% of revenue\./);
   assert.match(techniqueBoard(states.at(-3)!), /Efficient serving: [^"]*which would put serving at about \d+% of revenue/);
   assert.match(techniqueBoard(states.at(-1)!), /Serving customers costs (10|15|23)% of revenue\./);
+});
+
+/** What the note beside revenue and the one for launching say in some quarter, to someone who has seen these markets take off. */
+const notes = (quarter: number, ...tookOff: Market[]) => [takeoffNote, takeoffBrief].map((note) => note({ ...newGame(1), quarter, tookOff }));
+
+test("the takeoff notes give the rule and its dates, and name a market only once the player has seen it take off", () => {
+  for (const [quarter, says] of [
+    [7, /between Q4 2018 and Q2 2020.*3 times|3 times.*between Q4 2018 and Q2 2020/i],
+    [7, /between Q1 2022 and Q4 2023/],
+    [13, /by Q2 2020.*Q4 2023/i],
+    [14, /3 times its old size.*Q4 2023/],
+    [20, /3 times its old size.*Q4 2023/],
+    [21, /3 times its old size.*by Q4 2023/],
+    [28, /Both markets have (now )?taken off.*3 times/],
+  ] as const) for (const note of notes(quarter)) {
+    assert.match(note, says);
+    assert.doesNotMatch(note, /Enterprise|Consumer/);
+  }
+  for (const note of notes(12, "Consumer")) assert.match(note, /^Consumer has taken off.*Enterprise .*between Q1 2022 and Q4 2023/);
+  // Someone who has seen only one can't tell whether it was the first, so the date must hold for the other either way.
+  for (const note of notes(24, "Enterprise")) assert.match(note, /^Enterprise has taken off.*Consumer .*by Q4 2023/);
+  for (const note of [...notes(24, "Enterprise", "Consumer"), ...notes(30, "Consumer")]) assert.match(note, /^Both markets have (now )?taken off/);
+});
+
+test("the second takeoff is news in its own right", () => {
+  const seen = (...tookOff: Market[]): Game => ({ ...newGame(1), tookOff, history: Array.from({ length: tookOff.length }, (_, i) => ({ quarter: i + 1, revenue: 1, sales: {}, cash: 0 })) });
+  const [none, one, both] = [seen(), seen("Consumer"), seen("Consumer", "Enterprise")];
+  assert.equal(takeoffNews(none, none), "");
+  assert.match(takeoffNews(none, one), /^Consumer has taken off!/);
+  assert.match(takeoffNews(one, both), /^Enterprise has taken off!/);
+  assert.match(takeoffNews(none, both), /^Consumer and Enterprise have taken off!/);
+  assert.deepEqual([remarkFor(none, one)!.text, remarkFor(one, both)!.text], ["We've taken off!", "We've taken off again!"]);
+});
+
+test("the revenue chart has room for every quarter of the game", () => {
+  const history = Array.from({ length: CONFIG.quarters }, (_, i) => ({ quarter: i + 1, revenue: 100 + i, sales: {}, cash: 0 }));
+  const svg = revenueChart({ ...newGame(1), history });
+  const width = Number(/viewBox="0 0 (\d+)/.exec(svg)![1]);
+  const bars = [...svg.matchAll(/class="rev [^"]*" x="([\d.]+)"[^>]* width="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+  assert.equal(bars.length, CONFIG.quarters);
+  bars.forEach(([x, wide], i) => assert.ok(wide > 4 && x + wide <= (bars[i + 1]?.[0] ?? width), `bar ${i + 1} at ${x}`));
 });

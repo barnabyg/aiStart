@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PRODUCT_IDS } from "../src/sim/config.ts";
+import { CONFIG, PRODUCT_IDS } from "../src/sim/config.ts";
 import type { ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
@@ -70,7 +70,7 @@ test("each way the game can end has its scene, and nothing else plays alongside 
   const end: Action = { type: "endQuarter" };
   const joining = { arriving: { researcher: 1, engineer: 0 } };
   assert.deepEqual(play({ ...newGame(1), cash: 10, ...joining }, [end]).earned, [["bankrupt"]]);
-  assert.deepEqual(play({ ...newGame(1), quarter: 16, ...joining }, [end]).earned, [["finished"]]);
+  assert.deepEqual(play({ ...newGame(1), quarter: CONFIG.quarters, ...joining }, [end]).earned, [["finished"]]);
   assert.deepEqual(play({ ...newGame(1), quarter: 8, board: { target: 500, due: 5, confidence: 1 } }, [end]).earned, [["ousted"]]);
 });
 
@@ -85,7 +85,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     game = apply(game, a);
     const twist = (g: Game): Game => ({
       ...g,
-      secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+      secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
     });
     const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
     assert.deepEqual(show(before, game), show(twist(before), twist(game)));

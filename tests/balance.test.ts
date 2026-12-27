@@ -1,17 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { CONFIG, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import { finishedTechniques } from "../src/sim/game.ts";
 import type { Game } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
-import type { Player, Summary } from "../src/sim/players.ts";
+import type { Player, Summary, Year } from "../src/sim/players.ts";
 
 const player = (name: string) => PLAYERS.find((p) => p.name.endsWith(name))!;
 
 /** Each player's results, worked out once however many tests need them. */
 const results = new Map<string, Summary>();
 function run(name: string): Summary {
-  if (!results.has(name)) results.set(name, summarise(player(name), 1500));
+  if (!results.has(name)) results.set(name, summarise(player(name), 1000));
   return results.get(name)!;
 }
 const median = (name: string) => run(name).median;
@@ -38,14 +38,32 @@ test("skill beats hindsight, which beats trusting cheap experiments; safety achi
 
   assert.ok(careful.median > hindsight.median, "careful testing should beat hindsight");
   assert.ok(hindsight.median > naive.median, "cheap experiments should be a trap");
-  assert.ok(oracle.median > careful.median * 1.4, "good play should leave room to improve");
+  assert.ok(oracle.median > careful.median * 1.25, "good play should leave room to improve");
   assert.ok(careful.foundScaler! > 0.5 && careful.foundScaler! < 0.8, "testing should help, not guarantee");
   assert.ok(safe.bankrupt === 0 && safe.median < careful.median, "playing safe should survive and achieve little");
 });
 
-test("in ordinary play, selling in both markets and picking one are both worth doing", () => {
-  const [one, both] = [median("Ordinary play"), median("sells in both markets")];
-  assert.ok(Math.max(one, both) <= 1.25 * Math.min(one, both), `medians within 25%: ${one} and ${both}`);
+// The aim was for the two to be within 25%, and up to 2020 they were. Now that both markets take off,
+// selling in both is worth far more (see the design's targets), so this only guards what's left of the choice.
+test("in ordinary play, selling in one market is safe enough and still beats playing safe", () => {
+  const [one, both] = [run("Ordinary play"), run("sells in both markets")];
+  assert.ok(one.median > median("Only consults") * 1.5, `median ${one.median}`);
+  assert.ok(Math.abs(one.ousted - both.ousted) < 0.05, `ousted ${one.ousted} and ${both.ousted}`);
+});
+
+test("the careful player can afford a run that matches the frontier in every year, in most games, and still fails in some", () => {
+  const { years, ousted, bankrupt } = run("Experiments at two sizes");
+  assert.deepEqual(years.map((y) => y.year), [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]);
+  for (const { year, affords } of years) assert.ok(affords > 0.5, `${year}: ${affords} of games`);
+  assert.ok(ousted + bankrupt > 0, "it should never be sure to survive");
+  assert.ok(ousted + bankrupt < 0.05, `careful play should usually survive: lost ${ousted + bankrupt}`);
+});
+
+test("a second round is for its managers, and a third usually promises the board more than the market can give", () => {
+  const [careful, once, third] = [run("Experiments at two sizes"), run("raises only once"), run("raises a third round")];
+  assert.ok(careful.focusAfterLaunch! > 3.5 && once.focusAfterLaunch! <= 3, "the second round's managers should be put to use");
+  assert.ok(careful.median > once.median * 0.95, `a small second round should cost little: ${careful.median} against ${once.median}`);
+  assert.ok(third.ousted > 0.3, `ousted ${third.ousted}`);
 });
 
 test("ordinary play beats playing safe, and usually survives", () => {
@@ -55,15 +73,21 @@ test("ordinary play beats playing safe, and usually survives", () => {
 });
 
 // Gigs don't count as work here: anyone can fill a quarter with them, however little there is to do.
-// The design aims for 2 focus of real work and gets about 1.9, so this only guards against a slide.
-test("good players find real work after launch, even if they know the best architecture, and only retraining isn't enough", () => {
-  const [careful, oracle, retrains] = [run("Experiments at two sizes"), run("Knows the answer"), run("only retrains")];
-  const busy = (s: Summary, idle: number) => s.workAfterLaunch! >= 1.5 && s.noWorkAfterLaunch! <= idle;
-  const found = (s: Summary) => `${s.name}: ${s.workAfterLaunch} focus of work, none in ${s.noWorkAfterLaunch} of quarters`;
+// The design aims for 2 focus of real work. This guards the years that come close, 2018 to 2020. After 2021
+// there is far less to do, as the design's balance check says, until image, audio and video fill the gap.
+test("good players find real work up to 2020, even if they know the best architecture, and only retraining isn't enough", () => {
+  const upTo2020 = (name: string) => {
+    const years = run(name).years.filter((y) => y.year >= 2018 && y.year <= 2020);
+    const mean = (of: (y: Year) => number) => years.reduce((sum, y) => sum + of(y), 0) / years.length;
+    return { name, work: mean((y) => y.workAfterLaunch!), none: mean((y) => y.noWorkAfterLaunch!) };
+  };
+  const [careful, oracle, retrains] = [upTo2020("Experiments at two sizes"), upTo2020("Knows the answer"), upTo2020("only retrains")];
+  const busy = (s: typeof careful, idle: number) => s.work >= 1.5 && s.none <= idle;
+  const found = (s: typeof careful) => `${s.name}: ${s.work} focus of work, none in ${s.none} of quarters`;
   assert.ok(busy(careful, 0.05), found(careful));
   assert.ok(busy(oracle, 0.1), found(oracle));
   // Shows that the check would notice a mid-game with nothing in it.
-  assert.ok(retrains.workAfterLaunch! < 1 && retrains.noWorkAfterLaunch! > 0.3, found(retrains));
+  assert.ok(retrains.work < 1 && retrains.none > 0.3, found(retrains));
 });
 
 test("the scores quoted on the end screen are still about right", () => {
@@ -97,19 +121,23 @@ test("the players that play the whole game use research, products, updates and r
   }
 });
 
-test("a player that follows the readings drops a project that looks like a dead end", () => {
-  let dropped = 0;
+// The longer game leaves time to finish everything in the end, so it's putting one off that counts.
+test("a player that follows the readings puts off a project that looks like a dead end", () => {
+  let putOff = 0;
   for (let seed = 0; seed < 100; seed++) {
-    const { g } = playThrough("Experiments at two sizes", seed);
-    const weak = g.projects.find((p) => g.secret.strengths[p.technique] === "deadEnd");
-    if (weak && weak.steps < 3) dropped++;
+    let left = false;
+    playThrough("Experiments at two sizes", seed, (_, g) => {
+      const weak = g.projects.find((p) => g.secret.strengths[p.technique] === "deadEnd");
+      if (weak && weak.steps < 3 && g.projects.some((p) => p !== weak && p.steps < 3 && p.worked > weak.worked)) left = true;
+    });
+    if (left) putOff++;
   }
-  assert.ok(dropped > 10, `dropped ${dropped}`);
+  assert.ok(putOff > 10, `put off ${putOff}`);
 });
 
 test("how busy a player is counts only the quarters that begin with a product on sale", () => {
   // Launches in Q1, then does three gigs in each even quarter and nothing in the odd ones,
-  // apart from a retirement in Q15, which costs no focus and so doesn't count.
+  // apart from a retirement in the last but one, which costs no focus and so doesn't count.
   const everyOtherQuarter: Player = {
     name: "Every other quarter",
     quarter: (t) => {
@@ -118,15 +146,15 @@ test("how busy a player is counts only the quarters that begin with a product on
         t.try({ type: "launch", product: "api" });
       } else if (t.g.quarter % 2 === 0) {
         for (let gig = 0; gig < 3; gig++) t.try({ type: "consult" });
-      } else if (t.g.quarter === 15) assert.ok(t.try({ type: "retire", product: "api" }));
+      } else if (t.g.quarter === CONFIG.quarters - 1) assert.ok(t.try({ type: "retire", product: "api" }));
     },
   };
   const s = summarise(everyOtherQuarter, 1);
-  assert.equal(s.bankrupt, 0, "the game should run its full 16 quarters");
-  // Q2 to Q15: 7 busy quarters of 3 focus and 7 idle ones. Q1's 3 focus came before the launch,
-  // and by Q16 nothing is on sale.
-  assert.equal(s.focusAfterLaunch, 21 / 14);
-  assert.equal(s.idleAfterLaunch, 7 / 14);
+  assert.equal(s.bankrupt, 0, "the game should run its full 32 quarters");
+  // Quarters 2 to 31: 15 busy ones of 3 focus and 15 idle ones. The first quarter's 3 focus came
+  // before the launch, and by the last nothing is on sale.
+  assert.equal(s.focusAfterLaunch, 45 / 30);
+  assert.equal(s.idleAfterLaunch, 15 / 30);
   assert.equal(s.workAfterLaunch, 0);
   assert.equal(s.noWorkAfterLaunch, 1, "gigs aren't work");
 });

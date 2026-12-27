@@ -7,7 +7,7 @@ import type { Family, Market, ProductId, Strength, TechniqueId } from "./config.
 import {
   apply, baseServingCost, bestModel, blocked, burn, effectiveBudget, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
   isFinished, marketSize, maxRaise, missingFor, modalityOf, newGame, onSale, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
-  shareAt, spareNextQuarter, stepCost,
+  shareAt, spareNextQuarter, stepCost, trueCapability,
 } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
@@ -69,19 +69,46 @@ function expected(g: Game, family: Family, effective: number): number {
   return y + slope * (Math.log2(effective) - x);
 }
 
+/** The budget at which a family should reach a score, going by the same line. Infinite if it hardly improves with size. */
+function budgetFor(g: Game, family: Family, score: number): number {
+  const at = expected(g, family, effectiveBudget(g, 1000));
+  const slope = expected(g, family, effectiveBudget(g, 2000)) - at;
+  return slope < 0.5 ? Infinity : 1000 * 2 ** ((score - at) / slope);
+}
+
 const byCheapest: Pick = ({ g }) => bestBy((f) => evidenceOf(g, f)[0]!.reading);
 const bySlope: Pick = ({ g }) => bestBy((f) => expected(g, f, 1000));
 const theScaler: Pick = ({ g }) => FAMILIES.find((f) => g.secret.profiles.text[f] === "scaler")!;
 
 // --- Judging what a product or a technique is worth, from what the player can see ---------
 
-/** How much a market matters next to one that never takes off. */
-const promise = (g: Game, market: Market) =>
-  g.tookOff ? (g.tookOff === market ? C.takeoffMultiplier : 1) : (1 + C.takeoffMultiplier) / 2;
+/** How likely a takeoff due between two quarters is to have come by another. */
+const dueBy = (quarter: number, earliest: number, latest: number) =>
+  Math.min(1, Math.max(0, (quarter - earliest + 1) / (latest - earliest + 1)));
+
+/** How many times its old size a market should be in some quarter, as far as the player can tell. */
+function timesSize(g: Game, market: Market, quarter: number): number {
+  if (g.tookOff.includes(market)) return C.takeoffMultiplier;
+  const goesFirst = g.tookOff.length ? 0 : 0.5;
+  const chance = goesFirst * dueBy(quarter, C.takeoffEarliest, C.takeoffLatest)
+    + (1 - goesFirst) * dueBy(quarter, C.secondTakeoffEarliest, C.secondTakeoffLatest);
+  return 1 + chance * (C.takeoffMultiplier - 1);
+}
+
+/** The same on average over the rest of the game. */
+function promise(g: Game, market: Market): number {
+  let sum = 0;
+  for (let q = g.quarter; q <= C.quarters; q++) sum += timesSize(g, market, q);
+  return sum / (C.quarters - g.quarter + 1);
+}
+
+/** How big the markets for everything on sale should be together in some quarter. */
+const demandIn = (g: Game, quarter: number) =>
+  g.products.reduce((sum, { id }) => sum + marketSize({ ...g, quarter }, id, false) * timesSize(g, PRODUCTS[id].market, quarter), 0);
 
 /** What a product would earn this quarter after serving its customers and paying its engineer. */
 function income(g: Game, id: ProductId): number {
-  const size = marketSize(g, id, g.tookOff === PRODUCTS[id].market);
+  const size = marketSize(g, id, g.tookOff.includes(PRODUCTS[id].market));
   return size * shareAt(quality(g, id)! - rivalQuality(g, id)) * (1 - servingCost(g, id)) - C.engineerSalary;
 }
 
@@ -95,8 +122,10 @@ const DEALS: Record<TechniqueId, Strength>[] = (function deal(left: TechniqueId[
 
 /** The average strength of each technique over every deal, counting a deal for more the better it fits the readings. */
 function beliefs(g: Game): Record<TechniqueId, number> {
-  const fit = (deal: Record<TechniqueId, Strength>) => Math.exp(-g.projects.flatMap((p) =>
-    p.readings.map((r) => ((r.value - STRENGTHS[deal[p.technique]].points) / r.margin) ** 2 / 2)).reduce((a, b) => a + b, 0));
+  /** How badly each strength would fit the readings of a technique. Worked out once, as every deal reuses them. */
+  const misfits = g.projects.map((p) => [p.technique, Object.fromEntries((Object.keys(STRENGTHS) as Strength[]).map((s) =>
+    [s, p.readings.reduce((sum, r) => sum + ((r.value - STRENGTHS[s].points) / r.margin) ** 2 / 2, 0)])) as Record<Strength, number>] as const);
+  const fit = (deal: Record<TechniqueId, Strength>) => Math.exp(-misfits.reduce((sum, [t, misfit]) => sum + misfit[deal[t]], 0));
   const fits = DEALS.map(fit);
   const total = fits.reduce((a, b) => a + b, 0);
   return Object.fromEntries(TECHNIQUE_IDS.map((t) =>
@@ -158,8 +187,9 @@ interface Plan {
   /** The sizes at which it tests each family before anything else. */
   sizes: number[];
   pick: Pick;
-  /** When it raises: once its experiments are done, once it has a model to show investors, or never. */
-  raise: "early" | "withModel" | "never";
+  /** How many rounds it raises, the first of them as soon as its experiments are done. None if it does better without. */
+  rounds: number;
+  /** The most it asks for in the first. */
   raiseUpTo: number;
   /** Null never researches. */
   study: Study | null;
@@ -169,16 +199,25 @@ interface Plan {
   rush?: boolean;
 }
 
-const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, raise: "early", raiseUpTo: 2000, study: byReadings };
+const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, rounds: 2, raiseUpTo: 650, study: byReadings };
 
-/** Raises a first round and never another, so none of these players shows what later rounds are worth. */
+/** Raises a first round and never another. */
 const raiseOnce = (t: Table, upTo: number) =>
   !t.g.rounds.length && t.try({ type: "raise", amount: Math.min(upTo, maxRaise(t.g)) });
 
-/** The most it spends on a run: on the first, on one in mid-game, and in the last quarter. */
-const BUDGETS = { first: 1600, later: 800, last: 6400 };
+/** The most it spends on its first run, and on any. It does worse if it spends more in the last quarter. */
+const BUDGETS = { first: 1600, any: 32000 };
 
-/** How likely a market is to be the one that takes off, next to the other: a quarter selling there without a takeoff counts against it. */
+/** How far ahead of the best rival it aims with any other run, cash allowing. Big runs a few years apart beat small ones often. */
+const AIM = 32;
+
+/** What it asks for in a later round. It wants the managers, and its shares are worth more to it than the cash. */
+const LATER_ROUND = 250;
+
+/** The cash it could put into a run and still pay the bills until its products bring in more. */
+const spendable = (g: Game) => g.cash - Math.max(0, burn(g) - g.revenue * 0.6);
+
+/** How likely a market is to be the first to take off, next to the other: a quarter selling there without a takeoff counts against it. */
 function chanceOfTakeoff(g: Game, market: Market): number {
   const lastSold = g.history.filter(({ sales }) => PRODUCT_IDS.some((id) => sales[id] !== undefined && PRODUCTS[id].market === market)).at(-1)?.quarter ?? 0;
   const datesLeft = Math.min(1, (C.takeoffLatest - lastSold) / (C.takeoffLatest - C.takeoffEarliest + 1));
@@ -186,7 +225,7 @@ function chanceOfTakeoff(g: Game, market: Market): number {
 }
 
 /**
- * Plays every part of the game: experiments, one raise, training, products, engineers, research,
+ * Plays every part of the game: experiments, raising, training, products, engineers, research,
  * updates and reasoning effort. Its settings are the best found by trying alternatives to each.
  */
 const wholeGame = (plan: Plan) => (t: Table) => {
@@ -202,7 +241,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   }
   t.family ??= plan.pick(t);
 
-  if (plan.raise === "early" || (plan.raise === "withModel" && t.g.models.length)) raiseOnce(t, plan.raiseUpTo);
+  if (!last) raise();
   if (last) research();
   // A run in the last quarter is worth more than an early launch, and takes the techniques with it.
   if (plan.rush && !last) launch();
@@ -217,12 +256,25 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   setEfforts();
   while (t.try({ type: "consult" }));
 
+  /**
+   * Raises a second round only while the first takeoff should double what it sells by the time the
+   * board expects that. A second takeoff can't do as much for a company that sells in both markets,
+   * so a plan with a third round takes its chances.
+   */
+  function raise() {
+    const { g } = t;
+    if (g.rounds.length >= plan.rounds) return;
+    if (!g.rounds.length) return void raiseOnce(t, plan.raiseUpTo);
+    const grows = demandIn(g, g.quarter + C.boardGrace) / demandIn(g, g.quarter - 1);
+    if (g.rounds.length > 1 || grows >= 2) t.try({ type: "raise", amount: LATER_ROUND });
+  }
+
   function train() {
     const { g } = t;
     const model = bestModel(g);
+    const most = !model ? BUDGETS.first : last ? BUDGETS.any : Math.min(BUDGETS.any, budgetFor(g, t.family!, frontierAt(g.quarter, model.modality) + AIM));
     // Until something sells, it keeps enough back to launch.
-    const reserve = Math.max(0, burn(g) - g.revenue * 0.6) + (g.products.length ? 0 : C.launchCost);
-    const budget = Math.floor(Math.min(last ? BUDGETS.last : model ? BUDGETS.later : BUDGETS.first, g.cash - reserve));
+    const budget = Math.floor(Math.min(most, spendable(g) - (g.products.length ? 0 : C.launchCost)));
     if (budget < C.trainMinBudget) return;
     if (model) {
       if (expected(g, t.family!, effectiveBudget(g, budget, model.modality)) < model.score + 3) return;
@@ -260,10 +312,10 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     if (!last) afford({ type: "hire", role: "engineer" }, C.engineerSalary * 2, quarters);
   }
 
-  /** Moves once the other market is at least twice as likely to be the one still to take off, going by the scout and by what it has seen while selling. */
+  /** Moves once the other market is at least twice as likely to be the first to take off, going by the scout and by what it has seen while selling. */
   function changeMarket() {
     const { g } = t;
-    if (!g.products.length || g.tookOff || g.cash < burn(g) + C.launchCost || g.focus < FOCUS_COST.launch) return;
+    if (!g.products.length || g.tookOff.length || g.cash < burn(g) + C.launchCost || g.focus < FOCUS_COST.launch) return;
     const { market } = PRODUCTS[g.products[0]!.id];
     const other = MARKETS.find((m) => m !== market)!;
     if (2 * chanceOfTakeoff(g, market) > chanceOfTakeoff(g, other)) return;
@@ -311,7 +363,7 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
     t.try({ type: "consult" });
     return;
   }
-  const budget = Math.min(1600, Math.floor(t.g.cash - burn(t.g) * 3));
+  const budget = Math.floor(Math.min(Math.max(1600, t.g.cash / 2), t.g.cash - burn(t.g) * 3));
   const model = bestModel(t.g);
   const behind = !model || model.score < frontierAt(t.g.quarter, model.modality) + 3;
   if (behind && budget >= C.trainMinBudget && t.g.quarter - t.lastTrained >= 3) {
@@ -329,8 +381,8 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
 
 const CAREFULLY = wholeGame(CAREFUL);
 
-/** The best of all 120 orders, from 1,500 games in each and then 15,000 in the leaders. */
-const BEST_ORDER: TechniqueId[] = ["tools", "feedback", "serving", "reasoning", "context"];
+/** The best of all 120 orders, from 800 games in each and then 12,000 in the leaders. */
+const BEST_ORDER: TechniqueId[] = ["serving", "tools", "feedback", "context", "reasoning"];
 
 export const PLAYERS: Player[] = [
   { name: "Only consults", quarter: (t) => { t.try({ type: "consult" }); t.try({ type: "consult" }); } },
@@ -350,19 +402,36 @@ export const PLAYERS: Player[] = [
   { name: "Ordinary play", quarter: ordinary() },
   { name: "  … and sells in both markets", quarter: ordinary(true) },
   { name: "Trusts cheap experiments", quarter: wholeGame({ ...CAREFUL, sizes: [50], pick: byCheapest }) },
-  { name: "Always picks Attention", quarter: wholeGame({ ...CAREFUL, sizes: [], pick: () => "Attention", raise: "withModel", raiseUpTo: 800 }) },
+  { name: "Always picks Attention", quarter: wholeGame({ ...CAREFUL, sizes: [], pick: () => "Attention", rounds: 0 }) },
   { name: "Experiments at two sizes", quarter: CAREFULLY },
   { name: "  … and pushes through spikes", quarter: CAREFULLY, onRun: pushOn },
   { name: "  … and kills poor runs", quarter: CAREFULLY, onRun: killBad },
   { name: "  … and sells in one market", quarter: wholeGame({ ...CAREFUL, oneMarket: true }) },
   { name: "  … and only retrains", quarter: wholeGame({ ...CAREFUL, study: null }) },
+  { name: "  … and raises only once", quarter: wholeGame({ ...CAREFUL, rounds: 1 }) },
+  { name: "  … and raises a third round", quarter: wholeGame({ ...CAREFUL, rounds: 3 }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },
-  { name: "Knows the answer", quarter: wholeGame({ ...CAREFUL, sizes: [], pick: theScaler, raise: "never" }) },
+  { name: "Knows the answer", quarter: wholeGame({ ...CAREFUL, sizes: [], pick: theScaler, rounds: 0 }) },
 ];
 
+/** Whether a company could pay for a run that should match the best rival, with the architecture it has picked. */
+const affordsMatch = (g: Game, family: Family) =>
+  spendable(g) >= C.trainMinBudget && trueCapability(g.secret.profiles.text[family], effectiveBudget(g, spendable(g))) >= frontierAt(g.quarter);
+
 const selling = (g: Game) => g.products.length > 0;
+
+export interface Year {
+  year: number;
+  /** The share of the games still going in which some quarter began with enough cash for a run that should match the best rival. */
+  affords: number;
+  /** The share of all games lost during it. */
+  lost: number;
+  /** As in `Summary`, for this year alone. */
+  workAfterLaunch: number | null;
+  noWorkAfterLaunch: number | null;
+}
 
 export interface Summary {
   name: string;
@@ -379,6 +448,7 @@ export interface Summary {
   idleAfterLaunch: number | null;
   /** The share in which they used none except on gigs. */
   noWorkAfterLaunch: number | null;
+  years: Year[];
 }
 
 export function summarise(player: Player, games: number, from = 0): Summary {
@@ -387,11 +457,19 @@ export function summarise(player: Player, games: number, from = 0): Summary {
   let chose = 0;
   let right = 0;
   const launched = { quarters: 0, focus: 0, gigs: 0, idle: 0, noWork: 0 };
+  const years = Array.from({ length: Math.ceil(C.quarters / 4) }, () => ({ playing: 0, affords: 0, lost: 0, quarters: 0, work: 0, noWork: 0 }));
   for (let seed = from; seed < from + games; seed++) {
     const t = new Table(seed, player.onRun ?? rollBack);
+    let afforded = 0;
     while (!t.g.outcome) {
       const start = t.g;
+      const year = years[Math.floor((start.quarter - 1) / 4)]!;
+      if (start.quarter % 4 === 1) year.playing++;
       player.quarter(t);
+      if (afforded < start.quarter - ((start.quarter - 1) % 4) && t.family && affordsMatch(start, t.family)) {
+        afforded = start.quarter;
+        year.affords++;
+      }
       if (selling(start)) {
         launched.quarters++;
         const spent = start.focus - t.g.focus;
@@ -400,8 +478,12 @@ export function summarise(player: Player, games: number, from = 0): Summary {
         // Free actions, such as retiring a product, don't count as doing something.
         if (!spent) launched.idle++;
         if (spent === t.g.gigs) launched.noWork++;
+        year.quarters++;
+        year.work += spent - t.g.gigs;
+        if (spent === t.g.gigs) year.noWork++;
       }
       t.try({ type: "endQuarter" });
+      if (t.g.outcome && t.g.outcome !== "finished") year.lost++;
     }
     count[t.g.outcome]++;
     scores.push(finalScore(t.g));
@@ -422,5 +504,12 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     workAfterLaunch: launched.quarters ? (launched.focus - launched.gigs) / launched.quarters : null,
     idleAfterLaunch: launched.quarters ? launched.idle / launched.quarters : null,
     noWorkAfterLaunch: launched.quarters ? launched.noWork / launched.quarters : null,
+    years: years.map((y, i) => ({
+      year: 2017 + i,
+      affords: y.playing ? y.affords / y.playing : 0,
+      lost: y.lost / games,
+      workAfterLaunch: y.quarters ? y.work / y.quarters : null,
+      noWorkAfterLaunch: y.quarters ? y.noWork / y.quarters : null,
+    })),
   };
 }
