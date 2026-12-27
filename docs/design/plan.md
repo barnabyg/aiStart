@@ -1,6 +1,6 @@
 # Plan: research, products and modalities
 
-How to build the rest of the [game design](game-design.md). The rules live there. **Slices 1 to 6 are built.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
+How the [game design](game-design.md) was built. The rules live there. **All seven slices are built.** The playtest hasn't been done: on 27 December 2026 the maintainer decided to start Stage B before it. The full spec is [issue 9](https://github.com/barnabyg/aiStart/issues/9). This file covers the order, the size of each step and how we know it worked.
 
 ## The order, and why
 
@@ -72,12 +72,13 @@ The largest slice in A. If it gets too big, split it after the second bullet.
 
 Run the playtest in the design's "How we'll judge it". The rule was to **go on to B only if most players hesitate over a choice made after their first launch**, and otherwise to fix that first, because modalities would add more of the same. The maintainer waived it on 27 December 2026, so Stage B began before the playtest. The playtest is still worth running, and that risk stands until it has been.
 
-Scripted players leave five things to watch for:
+Scripted players leave six things to watch for:
 
 - **A flat late game.** The careful player finds real work for 1.4 to 2.5 focus a quarter from 2018 to 2021, then almost none: 87% of its quarters in 2023 are nothing but consulting gigs, and 78% in 2024. Do people run out of things to do by then, or consult only because nothing else is left?
 - **Selling in both markets.** Now that both markets take off, ordinary play does about 4 times as well with both as with one, and the careful player 2.3 times. Does anyone see picking a market as a real choice?
 - **Tool use first.** Starting with another technique makes almost no difference over 32 quarters, but the careful player and the one that knows the answer start with tool use in every game. Do people all do the same, and does it feel like a decision?
 - **The known shortcut.** The family that does worst in a cheap experiment is nearly always the scaler. Does anyone notice, and does it spoil their second game?
+- **Video.** It pays far better than images or audio. Does everyone end up there, and does saving for it from 2021 feel like a plan or a wait?
 - **A third round.** The board ousts about a quarter of the scripted players who raise one. Do people see the risk before they take it?
 
 ### 5. The longer game
@@ -105,14 +106,17 @@ Scripted players leave five things to watch for:
 
 ### 7. Audio and video
 
-- Add both from the same table of settings as image. Little new code should be needed apart from cut-scenes.
-- Add a scripted player that tries every modality.
+**Built.**
 
-**Done when:** trying everything has a lower median score than the best focused strategy.
+- Add both from the same table of settings as image. They needed little new code apart from their cut-scenes, the note on what a video budget counts as, and a list of products that fits seven.
+- Add scripted players that add audio, add video, add images and video, and try every modality.
+- Make trying everything cost something. As first planned it scored about 14% more than the best focused player, because the revenue from each product simply added up. So selling in more than two modalities now takes 6 points of quality off everything for each one past the second.
+
+**Done when:** trying everything has a lower median score than the best focused strategy. It does: 11–12% lower than adding video alone.
 
 ## Scripted checks
 
-These were set for Stage A and still apply over 32 quarters. Five are missed now, against two when the game ended in 2020. The figures and how they were measured are in the design's [balance check](game-design.md#balance-check), with the checks added since.
+These were set for Stage A, apart from the one about modalities, and still apply over 32 quarters. Five are missed now, against two when the game ended in 2020. The figures and how they were measured are in the design's [balance check](game-design.md#balance-check), with the checks added since.
 
 | Check | Target | When the game ended in 2020 | Now |
 |---|---|---|---|
@@ -124,6 +128,7 @@ These were set for Stage A and still apply over 32 quarters. Five are missed now
 | Starting with the wrong technique isn't ruinous | Best and worst within 25% on median score | Within 5% | Within 2% |
 | Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.4–0.7% lower, so they are level |
 | Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | 0.1–0.5% lower, only just met |
+| Trying every modality isn't best | Lower median score than the best focused strategy | n/a | 11–12% lower |
 | Part 1's claims about experimenting still hold | `tests/balance.test.ts` passes | Pass | Pass |
 
 A scripted player only does what it's told, so these can show that the game offers choices, not that they're fun.
@@ -131,7 +136,8 @@ A scripted player only does what it's told, so these can show that the game offe
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
-- **An empty last two years.** There's little left to do from 2022 for a company that stays with text. One that goes into images still has nothing but gigs in about half the quarters of 2023 and 2024. If the modalities don't fill those years, shorten the game or give late techniques.
+- **An empty last two years.** There's little left to do from 2022 for a company that stays with text. One that adds a single modality still has nothing but gigs in 14–61% of the quarters of 2023 and more than half of those of 2024. Only one that goes into three or four stays busy. If people find that dull, shorten the game or give late techniques.
+- **Video is the obvious choice.** It scores about 40% more than staying with text, where images and audio score 12–16% more. If people all go for it, lower the video studio's demand first: at 1 instead of 1.5 it's worth about 23% more than text, and at 0.75 about the same as images.
 - **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.
 - **The training bet gets lost.** If techniques outweigh training, the heart of the game goes. A breakthrough is worth about as much as doubling a run's budget with the best architecture, and should never be worth much more.

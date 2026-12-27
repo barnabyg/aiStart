@@ -13,6 +13,7 @@ import type { Scene } from "./props.ts";
 /** What the first customer across town has to say, and which building they say it from. */
 const FIRST_ORDER: Record<ProductId, string> = {
   api: "Who approved this?", chat: "Say something rude.", cli: "Who installed this?", gui: "I made a list!", image: "That's my dog!",
+  voice: "Set a timer for eggs.", studio: "Make the logo bigger.",
 };
 
 export function launch(product: ProductId): Scene {

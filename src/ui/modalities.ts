@@ -2,11 +2,12 @@
  * How the kinds of model are described once there's more than one. While text is the only one that has
  * opened, nothing here names it. Only `profileTruths` tells the player anything hidden, for when the game is over.
  */
-import { FAMILIES, MODALITIES, PRODUCTS } from "../sim/config.ts";
+import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS } from "../sim/config.ts";
 import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../sim/config.ts";
-import { matchesRival, openModalities } from "../sim/game.ts";
+import { bestModel, effectiveBudget, matchesRival, modalityOf, openModalities, soldModalities, spreadThin } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
-import { listed } from "./format.ts";
+import { inWords } from "../sim/words.ts";
+import { listed, money } from "./format.ts";
 
 const several = (g: Game) => openModalities(g).length > 1;
 
@@ -38,6 +39,34 @@ export function liftLine(g: Game, m: Modality): string {
   return matchesRival(g, m) ? `While it keeps up with the best rival, it adds ${listed(gains)}.` : `A model that matches the best rival also adds ${listed(gains)}.`;
 }
 
+/** What a budget comes to in a modality that takes more than text to get as far. Empty for one that doesn't. */
+export function dearLine(g: Game, m: Modality, budget: number): string {
+  const { name, trainingCost } = MODALITIES[m] as ModalitySettings;
+  return trainingCost === 1 ? "" : `${name} takes ${inWords(trainingCost)} times text's budget to get as far, so this counts as ${money(effectiveBudget(g, budget, m))}.`;
+}
+
+/** What selling in too many modalities is costing, or an empty string if it costs nothing. */
+export const spreadLine = (g: Game) =>
+  spreadThin(g) ? `Selling in ${inWords(soldModalities(g).length)} modalities takes ${spreadThin(g)} points off everything.` : "";
+
+/** What launching a product would do to a company that would then be spread too thin, or an empty string. */
+export function spreadWarning(g: Game, id: ProductId): string {
+  const sold = soldModalities(g);
+  if (sold.includes(modalityOf(id)) || sold.length < C.easyModalities) return "";
+  return `You'd then sell in ${inWords(sold.length + 1)} modalities. Each one past ${inWords(C.easyModalities)} spreads you thin and takes ${C.spreadCost} points off the quality of everything you sell.`;
+}
+
+/** What the best rivals have just gained, in text and wherever else you have a model, as in "+1.5, or +3 on images and audio". */
+export function rivalGains(g: Game): string {
+  const others = new Map<number, string[]>();
+  for (const m of choices(g)) {
+    if (m === "text" || !bestModel(g, m)) continue;
+    const { frontierGrowth } = MODALITIES[m];
+    others.set(frontierGrowth, [...(others.get(frontierGrowth) ?? []), named(m)]);
+  }
+  return `+${MODALITIES.text.frontierGrowth}${[...others].map(([growth, names]) => `, or +${growth} on ${listed(names)}`).join("")}`;
+}
+
 /** What to announce when a quarter opens a modality, or an empty string if it doesn't. */
 export function openingNews(before: Game, after: Game): string {
   const fresh = openModalities(after).filter((m) => !openModalities(before).includes(m));
@@ -50,9 +79,14 @@ const PROFILE_WORDS: Record<Profile, string> = {
   plateau: "Impressive in cheap experiments, then flattens out",
 };
 
+/** The same in a word or two, for the table that several modalities need. */
+const PROFILE_BRIEF: Record<Profile, string> = { scaler: "Best at scale", steady: "Steady", plateau: "Flattens out" };
+
 /** How each architecture really scaled at everything that had opened. Only for when the game is over. */
-export const profileTruths = (g: Game, label: (f: Family) => string) =>
-  FAMILIES.map((f) => {
-    const words = openModalities(g).map((m) => `${several(g) ? `<b>${MODALITIES[m].name}:</b> ` : ""}${PROFILE_WORDS[g.secret.profiles[m][f]]}`);
-    return `<div><dt>${label(f)}</dt><dd>${words.join("<br/>")}</dd></div>`;
-  }).join("");
+export function profileTruths(g: Game, label: (f: Family) => string): string {
+  const { profiles } = g.secret;
+  if (!several(g)) return `<dl class="truths">${FAMILIES.map((f) => `<div><dt>${label(f)}</dt><dd>${PROFILE_WORDS[profiles.text[f]]}</dd></div>`).join("")}</dl>`;
+  const kinds = openModalities(g);
+  return `<table class="profiles"><thead><tr><th>Architecture</th>${kinds.map((m) => `<th>${MODALITIES[m].name}</th>`).join("")}</tr></thead>
+    <tbody>${FAMILIES.map((f) => `<tr><th scope="row"><span>${label(f)}</span></th>${kinds.map((m) => `<td class="${profiles[m][f]}">${PROFILE_BRIEF[profiles[m][f]]}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}

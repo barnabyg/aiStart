@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES } from "../src/sim/config.ts";
-import type { Market } from "../src/sim/config.ts";
+import type { Market, ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, revenueChart } from "../src/ui/charts.ts";
-import { boardViews, choices, liftLine, modelWord, openingNews, profileTruths } from "../src/ui/modalities.ts";
+import { boardViews, choices, dearLine, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
@@ -110,7 +110,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -248,9 +248,43 @@ test("what an image model does for other products is told as it stands, by its b
 
 test("the end reveals how each architecture scaled at images too, unless the game ended before they opened", () => {
   const truths = (g: Game) => profileTruths(g, (f) => f);
-  assert.equal(truths(at(IMAGES_OPEN)).match(/<b>Images:<\/b>/g)!.length, 3);
+  const heads = (g: Game) => [...truths(g).matchAll(/<th>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads(at(IMAGES_OPEN)), ["Architecture", "Text", "Images"]);
+  assert.deepEqual(heads(at(CONFIG.quarters)), ["Architecture", "Text", "Images", "Audio", "Video"]);
   assert.doesNotMatch(truths(at(IMAGES_OPEN - 1)), /Images|Text/);
   const g = at(IMAGES_OPEN);
   const other: Game = { ...g, secret: { ...g.secret, profiles: { ...g.secret.profiles, image: { Recurrent: "scaler", Convolutional: "plateau", Attention: "steady" } } } };
-  assert.match(truths(other), /Recurrent[\s\S]*Images:<\/b> Weak when small[\s\S]*Convolutional[\s\S]*Images:<\/b> Impressive in cheap/);
+  const cells = [...truths(other).matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]);
+  assert.deepEqual(cells.filter((_, i) => i % 2), ["Best at scale", "Flattens out", "Steady"]);
+});
+
+test("the player is told what a video budget counts as before committing to it, and nothing of the kind about the rest", () => {
+  const g = at(MODALITIES.video.opens);
+  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's budget to get as far, so this counts as $400k.");
+  for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 1200), "");
+});
+
+test("a cheap video experiment stays on the evidence board, though it counts for less than the usual smallest budget", () => {
+  const cheap = { kind: "test", modality: "video", family: "Recurrent", effective: 10, cost: 30, reading: 15, margin: 2, quarter: 25 } as const;
+  const svg = evidenceBoard(at(MODALITIES.video.opens, { evidence: [cheap] }), { width: 400, height: 300, modality: "video", plan: { effective: 10, label: "This experiment" } });
+  assert.match(svg, /at \$10k, for \$30k:/, "both what it counts as and what it cost");
+  assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [cheap] }), "video"), /<th>What the budget counts as<\/th>/);
+  assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [{ ...cheap, modality: "audio" }] }), "audio"), /<th>Budget<\/th>/);
+  const left = Number(/class="frontier" x1="(\d+)"/.exec(svg)![1]);
+  for (const mark of [/class="hit" cx="([\d.]+)"/, /class="plan" x1="([\d.]+)"/]) assert.ok(Number(mark.exec(svg)![1]) >= left, "right of the axis");
+});
+
+test("the player is warned before a launch spreads the company thin, and reminded while it is", () => {
+  const selling = (...ids: ProductId[]) => at(CONFIG.quarters, { products: ids.map((id) => ({ id, since: 20, effort: "normal" as const })) });
+  assert.equal(spreadWarning(selling("api"), "image"), "", "two are easy");
+  assert.equal(spreadWarning(selling("api", "image"), "chat"), "", "it's already in text");
+  assert.match(spreadWarning(selling("api", "image"), "voice"), /^You'd then sell in three modalities\. .* takes 6 points off/);
+  assert.equal(spreadLine(selling("api", "image")), "");
+  assert.equal(spreadLine(selling("api", "image", "voice", "studio")), "Selling in four modalities takes 12 points off everything.");
+});
+
+test("what rivals gained in a quarter covers only text and what you have a model for", () => {
+  const model = (modality: Model["modality"]): Model => ({ modality, family: "Attention", score: 20, margin: 2, quarter: 25, techniques: [] });
+  assert.equal(rivalGains(at(CONFIG.quarters)), "+1.5");
+  assert.equal(rivalGains(at(CONFIG.quarters, { models: [model("audio"), model("image")] })), "+1.5, or +3 on images and audio");
 });

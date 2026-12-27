@@ -198,8 +198,8 @@ interface Plan {
   study: Study | null;
   /** Sells in one market at a time, chosen by scouting, instead of in both. */
   oneMarket?: boolean;
-  /** Goes into images as soon as they open. */
-  images?: boolean;
+  /** What it goes into besides text, each as soon as it opens. */
+  adds?: AddedModality[];
   /** Puts launching ahead of everything else, and never waits for a product to pay its way. */
   rush?: boolean;
 }
@@ -219,8 +219,14 @@ const AIM = 32;
 /** What it asks for in a later round. It wants the managers, and its shares are worth more to it than the cash. */
 const LATER_ROUND = 250;
 
-/** How it goes about images: the sizes it tests at, how far ahead of the best rival it aims, and how much of its spare cash goes into a run. */
-const IMAGES = { sizes: [50, 800], aim: 20, share: 0.3 };
+type AddedModality = Exclude<Modality, "text">;
+
+/** How it goes about another modality: the sizes it tests at, how far ahead of the best rival it aims, and how much of its spare cash goes into a run. */
+const ADDING: Record<AddedModality, { sizes: number[]; aim: number; share: number }> = {
+  image: { sizes: [50, 800], aim: 20, share: 0.3 },
+  audio: { sizes: [30, 300], aim: 30, share: 0.3 },
+  video: { sizes: [60, 1200], aim: 30, share: 0.3 },
+};
 
 /** The cash it could put into a run and still pay the bills until its products bring in more. */
 const spendable = (g: Game) => g.cash - Math.max(0, burn(g) - g.revenue * 0.6);
@@ -254,7 +260,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   // A run in the last quarter is worth more than an early launch, and takes the techniques with it.
   if (plan.rush && !last) launch();
   train();
-  if (plan.images) workOnImages();
+  for (const modality of plan.adds ?? []) workOn(modality);
   if (plan.oneMarket) changeMarket();
   launch();
   afford({ type: "update" }, C.updateCost, 2);
@@ -294,13 +300,13 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   }
 
   /** Starts again from scratch: two sizes of experiment, then a run that should stay ahead for a while, and another once rivals catch up. */
-  function workOnImages() {
-    const modality = "image";
+  function workOn(modality: AddedModality) {
+    const { sizes, aim, share } = ADDING[modality];
     if (!openModalities(t.g).includes(modality)) return;
     if (!t.family[modality]) {
-      const tests = FAMILIES.flatMap((family) => IMAGES.sizes.map((budget): Action => ({ type: "test", modality, family, budget })));
+      const tests = FAMILIES.flatMap((family) => sizes.map((budget): Action => ({ type: "test", modality, family, budget })));
       const done = t.g.evidence.filter((e) => e.modality === modality).length;
-      for (const test of tests.slice(done)) if (!afford(test, IMAGES.sizes.at(-1)!, 2)) return;
+      for (const test of tests.slice(done)) if (!afford(test, sizes.at(-1)!, 2)) return;
       t.family[modality] = plan.pick(t, modality);
     }
     const { g } = t;
@@ -308,7 +314,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const model = bestModel(g, modality);
     const rival = frontierAt(g.quarter, modality);
     if (model && !last && model.score >= rival + 3) return;
-    const budget = Math.floor(Math.min(BUDGETS.any, budgetFor(g, family, rival + IMAGES.aim, modality), spendable(g) * IMAGES.share));
+    const budget = Math.floor(Math.min(BUDGETS.any, budgetFor(g, family, rival + aim, modality), spendable(g) * share));
     if (budget < C.trainMinBudget) return;
     if (model && expected(g, family, effectiveBudget(g, budget, modality), modality) < model.score + 3) return;
     if (t.try({ type: "train", modality, family, budget })) t.lastTrained[modality] = g.quarter;
@@ -441,7 +447,11 @@ export const PLAYERS: Player[] = [
   { name: "  … and only retrains", quarter: wholeGame({ ...CAREFUL, study: null }) },
   { name: "  … and raises only once", quarter: wholeGame({ ...CAREFUL, rounds: 1 }) },
   { name: "  … and raises a third round", quarter: wholeGame({ ...CAREFUL, rounds: 3 }) },
-  { name: "  … and adds images", quarter: wholeGame({ ...CAREFUL, images: true }) },
+  { name: "  … and adds images", quarter: wholeGame({ ...CAREFUL, adds: ["image"] }) },
+  { name: "  … and adds audio", quarter: wholeGame({ ...CAREFUL, adds: ["audio"] }) },
+  { name: "  … and adds video", quarter: wholeGame({ ...CAREFUL, adds: ["video"] }) },
+  { name: "  … and adds images and video", quarter: wholeGame({ ...CAREFUL, adds: ["image", "video"] }) },
+  { name: "  … and tries everything", quarter: wholeGame({ ...CAREFUL, adds: ["image", "audio", "video"] }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },

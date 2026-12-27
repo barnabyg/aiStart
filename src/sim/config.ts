@@ -21,6 +21,8 @@ export const PRODUCTS = {
   cli: { name: "Command line coding", market: "Enterprise", demand: 0.4 },
   gui: { name: "GUI coding", market: "Consumer", demand: 0.4 },
   image: { name: "Image generator", market: "Consumer", demand: 0.7 },
+  voice: { name: "Voice assistant", market: "Consumer", demand: 0.5 },
+  studio: { name: "Video studio", market: "Enterprise", demand: 1.5 },
 } as const satisfies Record<string, { name: string; market: Market; demand: number }>;
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
@@ -44,6 +46,8 @@ export interface ModalitySettings {
 export const MODALITIES = {
   text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui"], lifts: {} },
   image: { name: "Images", opens: 17, frontierStart: 10, frontierGrowth: 3, trainingCost: 1, products: ["image"], lifts: { chat: 3, gui: 3 } },
+  audio: { name: "Audio", opens: 21, frontierStart: 10, frontierGrowth: 3, trainingCost: 1, products: ["voice"], lifts: { chat: 3 } },
+  video: { name: "Video", opens: 25, frontierStart: 10, frontierGrowth: 3, trainingCost: 3, products: ["studio"], lifts: {} },
 } as const satisfies Record<string, ModalitySettings>;
 export type Modality = keyof typeof MODALITIES;
 export const MODALITY_IDS = Object.keys(MODALITIES) as Modality[];
@@ -163,6 +167,10 @@ export const CONFIG = {
   rivalShare: 0.5,
   /** How much of the usual price a step costs once rivals have the technique. */
   adoptedStepCost: 0.5,
+
+  /** How many modalities a company can sell in before it's spread thin, and the quality that each one beyond them costs everything it sells. */
+  easyModalities: 2,
+  spreadCost: 6,
 
   launchCost: 60,
   scoutCost: 20,
