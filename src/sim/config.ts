@@ -37,8 +37,8 @@ export interface TechniqueSettings {
   /** The share of its points each product gets. A product left out gets none. */
   helps: Partial<Record<ProductId, number>>;
   blurb: string;
-  /** Whether it's built and can be researched. Strengths are dealt to all of them either way. */
-  offered: boolean;
+  /** Whether your products get its points only while they run at high reasoning effort. */
+  highEffortOnly: boolean;
   /** Whether it has to be trained into a model, or works for the whole company once it's finished. */
   inModels: boolean;
 }
@@ -52,35 +52,35 @@ export const TECHNIQUES = {
     name: "Learning from feedback",
     helps: { api: 0.5, chat: 1, gui: 0.5 },
     blurb: "People mark its answers. It learns to want the marks.",
-    offered: true,
+    highEffortOnly: false,
     inModels: true,
   },
   context: {
     name: "Longer context",
     helps: { api: 0.5, cli: 1, gui: 0.5 },
     blurb: "It remembers the start of the document by the time it reaches the end.",
-    offered: true,
+    highEffortOnly: false,
     inModels: true,
   },
   reasoning: {
     name: "Reasoning effort",
     helps: { api: 0.5, chat: 0.5, cli: 1, gui: 0.5 },
     blurb: "It thinks before it speaks. Few of us can say the same.",
-    offered: true,
+    highEffortOnly: true,
     inModels: true,
   },
   tools: {
     name: "Tool use",
     helps: { cli: 0.5, gui: 1 },
     blurb: "It can press the buttons itself.",
-    offered: true,
+    highEffortOnly: false,
     inModels: true,
   },
   serving: {
     name: "Efficient serving",
     helps: {},
     blurb: "The same answers from fewer machines.",
-    offered: true,
+    highEffortOnly: false,
     inModels: false,
   },
 } as const satisfies Record<string, TechniqueSettings>;
@@ -169,4 +169,17 @@ export const CONFIG = {
   boardGrace: 4,
   boardMinTarget: 150,
   boardConfidence: 3,
+};
+
+/**
+ * Median scores that the end screen measures the player against, from `npm run balance`.
+ * Refresh them after any tuning; the balance tests fail if they drift.
+ */
+export const SCORES_TO_BEAT = {
+  /** "Only consults" */
+  safe: 3760,
+  /** "Experiments at two sizes" */
+  careful: 28881,
+  /** "Knows the answer" */
+  knowing: 44048,
 };

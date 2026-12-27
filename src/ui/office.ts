@@ -3,7 +3,7 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { bestModel, frontierAt, isFinished, runway } from "../sim/game.ts";
+import { bestModel, everSold, frontierAt, isFinished, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
@@ -25,8 +25,6 @@ export interface OfficeView {
   confidence: number | null;
   mood: "fine" | "low" | "critical";
 }
-
-const everSold = (g: Game) => g.history.some((h) => h.revenue > 0);
 
 /** One rack for a $200k run, and another each time the budget doubles, up to three. */
 export const racksFor = (budget: number) => clamp(Math.floor(Math.log2(budget / 100)), 1, 3);

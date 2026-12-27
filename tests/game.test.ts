@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
-  newGame, nextProject, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
+  newGame, nextProject, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
 import type { ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
@@ -456,12 +456,6 @@ test("a paused project keeps its progress", () => {
   assert.deepEqual([projectOf(g, "feedback")!.steps, projectOf(g, "context")!.steps], [2, 1]);
 });
 
-test("a technique that isn't in the game yet can't be researched", () => {
-  for (const technique of TECHNIQUE_IDS.filter((t) => !offeredTechniques().includes(t))) {
-    assert.equal(blocked(newGame(1), research(technique)), "Nobody knows how to do that yet.");
-  }
-});
-
 test("models trained after a technique is finished include it, but not a run already under way", () => {
   const rich = { ...newGame(1), cash: 1e5 };
   assert.deepEqual(bestModel(trainOut(play(rich, research("feedback"))))!.techniques, [], "an unfinished one adds nothing");
@@ -531,9 +525,9 @@ test("until the end, a hidden strength changes nothing a player can see except r
   assert.deepEqual(play_({ feedback: "breakthrough", context: "deadEnd" }), play_({ feedback: "deadEnd", context: "solid" }));
 });
 
-test("research is past its use once every technique on offer is finished", () => {
+test("research is past its use once every technique is finished", () => {
   let g: Game = { ...newGame(1), cash: 1e5 };
-  for (const technique of offeredTechniques()) {
+  for (const technique of TECHNIQUE_IDS) {
     assert.equal(pastItsUse(g, "research"), false);
     g = apply(finish(g, technique), end);
   }
@@ -652,7 +646,7 @@ test("each coding product gets its share of every technique in the game", () => 
     const selling = apply(g, launch(id));
     return quarterRevenue(techniques.includes("reasoning") ? apply(selling, { type: "setEffort", product: id, effort: "high" }) : selling);
   };
-  for (const technique of offeredTechniques()) {
+  for (const technique of TECHNIQUE_IDS) {
     (["cli", "gui"] as const).forEach((id, i) => {
       if (technique === "tools") assert.equal(quality(withModels([30, "tools"]), id), 30 + 5 * shares.tools[i]!);
       else if (TECHNIQUES[technique].inModels) near(sells(id, 0, technique), sells(id, 10 * shares[technique][i]!));
@@ -687,13 +681,13 @@ const withAdoptions = (g: Game, adoptions: Partial<Record<TechniqueId, number>>)
   return { ...g, secret: { ...g.secret, adoptions: { ...never, ...adoptions } } };
 };
 
-test("a headline names each technique the quarter rivals adopt it, unless it isn't in the game yet", () => {
+test("a headline names each technique the quarter rivals adopt it", () => {
   const dates = { feedback: 6, context: 8, reasoning: 7, tools: 9, serving: 8 };
   let g: Game = withAdoptions({ ...newGame(1), cash: 1e5 }, dates);
   while (g.quarter < 16) g = apply(g, end);
   for (const t of TECHNIQUE_IDS) {
     const naming = g.headlines.filter((h) => h.text.toLowerCase().includes(TECHNIQUES[t].name.toLowerCase()));
-    assert.deepEqual(naming.map((h) => h.quarter), offeredTechniques().includes(t) ? [dates[t]] : [], t);
+    assert.deepEqual(naming.map((h) => h.quarter), [dates[t]], t);
   }
 });
 
@@ -815,7 +809,7 @@ test("live products gain from an update in the same quarter", () => {
 });
 
 test("updating is past its use once there is nothing left to learn or add", () => {
-  const all = knowing(withModel(30), ...offeredTechniques());
+  const all = knowing(withModel(30), ...TECHNIQUE_IDS);
   assert.equal(pastItsUse(all, "update"), false);
   const updated = apply(all, update);
   assert.equal(pastItsUse(updated, "update"), true);

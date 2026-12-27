@@ -1,10 +1,10 @@
 import "./styles.css";
-import { CODING, CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
+import { CODING, CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
-  apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
-  FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, nextProject, offeredTechniques, onSale, pastItsUse, projectLimit,
-  projectOf, quality, rivalQuality, rivalsHave, runway, servingCost, spareEngineers, stakeAfterRaise, stepCost, updateAdds, valuation,
+  apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, everSold, finalScore,
+  FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, nextProject, onSale, pastItsUse, projectLimit,
+  projectOf, quality, rivalQuality, rivalsHave, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise, stepCost, updateAdds, valuation,
 } from "../sim/game.ts";
 import type { Action, Effort, Game, Model, Product, Role } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
@@ -218,7 +218,7 @@ function researcherUse() {
 
 /** What one more engineer would do, once everyone already hired has started. */
 function engineerUse() {
-  const spare = spareEngineers(game) + game.arriving.engineer;
+  const spare = spareNextQuarter(game);
   if (engineerBoost(spare + 1) === engineerBoost(spare)) return "Only useful for another launch: more spare engineers won't add revenue.";
   if (!moreToLaunch(game)) return `Adds ${percent(C.engineerBoost)} to the revenue of everything you sell.`;
   return `Can staff another launch. Until then, adds ${percent(C.engineerBoost)} to the revenue of everything you sell.`;
@@ -229,7 +229,7 @@ function controls(id: Pick): string {
     case "test": case "train": return radios("family", FAMILIES, ui.family, familyLabel) + budgetSlider(id);
     case "launch": return (unsold().length ? radios("product", unsold(), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote()}</p>` + scoutNotes();
     case "research": return `<p class="quiet">${dealLine()} Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
-      + radios("technique", offeredTechniques(), ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
+      + radios("technique", TECHNIQUE_IDS, ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
       + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
     case "scout": return scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
@@ -300,7 +300,7 @@ function act(a: Action) {
   ui.retiring = ui.tuning = null;
   place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products" }[a.type as string] ?? `act-${a.type}`;
   if (a.type === "endQuarter" || !game.focus) ui.open = null;
-  if (a.type === "research" && isFinished(game, a.technique)) ui.technique = offeredTechniques().find((t) => !isFinished(game, t)) ?? a.technique;
+  if (a.type === "research" && isFinished(game, a.technique)) ui.technique = TECHNIQUE_IDS.find((t) => !isFinished(game, t)) ?? a.technique;
   if (a.type in FOCUS_COST && a.type !== "test" && pastItsUse(game, a.type as Pick) && !ui.past) {
     // It has just been folded away, so the keyboard goes to the group it's now in.
     ui.open = null;
@@ -405,8 +405,9 @@ function actions(from: Game) {
     const open = ui.open === id;
     const cost = FOCUS_COST[id];
     const nothingToSell = id === "launch" && !unsold().length;
-    const dim = game.focus < cost || (id === "raise" && game.raised) || nothingToSell || (id === "launch" && (unsold().every((product) => missingFor(game, product)) || spareEngineers(game) < 1))
-      || (id === "research" && offeredTechniques().every((technique) => blocked(game, { type: "research", technique })))
+    const dim = game.focus < cost || (id === "raise" && game.raised) 
+      || (id === "launch" && unsold().every((product) => blocked(game, { type: "launch", product })))
+      || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
       || (id === "update" && blocked(game, { type: "update" }));
     const done = (id === "raise" && game.raised) || ((id === "research" || id === "update") && pastItsUse(game, id));
     const why = open ? blocked(game, chosenAction(id)) : null;
@@ -463,7 +464,7 @@ const servingNote = () => {
 };
 
 function products() {
-  if (!game.products.length) return `<p class="quiet">Nothing on sale${game.history.some((h) => h.revenue) ? "" : " yet"}.</p>`;
+  if (!game.products.length) return `<p class="quiet">Nothing on sale${everSold(game) ? "" : " yet"}.</p>`;
   const spare = spareEngineers(game);
   // With a product's effort open, its own serving cost is on show and the room is needed.
   const serving = ui.tuning ? "" : servingNote();
@@ -485,7 +486,7 @@ function side(from: Game) {
       <p class="quiet">${model ? `Yours: ${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : "You have no model yet."}</p></section>
     <section class="sheet selling"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
-      ${game.history.some((h) => h.revenue) ? revenueChart(game, from) : ""}
+      ${everSold(game) ? revenueChart(game, from) : ""}
       ${ui.retiring || ui.tuning ? "" : `<p class="quiet">${takeoffNote(true)}</p>`}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
@@ -658,12 +659,15 @@ const PROFILE_WORDS = {
   plateau: "Impressive in cheap experiments, then flattens out",
 };
 
+/** Money to two figures, as in "$3.8M" and "$29M". */
+const roughly = (k: number) => `$${Number((k / 1000).toPrecision(2))}M`;
+
 function openEnding() {
   const { profiles, hotMarket, takeoff } = game.secret;
   const title = { finished: "You made it to the end of 2020", bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
-    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about $3.8M, and one that does everything well reaches about $29M. Knowing the answers from the start is worth about $44M.`,
+    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that does everything well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
     bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have. Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];

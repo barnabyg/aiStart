@@ -6,8 +6,8 @@ import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS
 import type { Family, Market, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, burn, effectiveBudget, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  isFinished, maxRaise, missingFor, newGame, offeredTechniques, onSale, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
-  spareEngineers, stepCost,
+  isFinished, marketSize, maxRaise, missingFor, newGame, onSale, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
+  shareAt, spareNextQuarter, stepCost,
 } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
@@ -72,17 +72,13 @@ const theScaler: Pick = ({ g }) => FAMILIES.find((f) => g.secret.profiles[f] ===
 
 // --- Judging what a product or a technique is worth, from what the player can see ---------
 
-/** The share of a market won by a product this many points ahead of its best rival. */
-const shareAt = (lead: number) => C.maxShare / (1 + Math.exp(-lead / C.shareWidth));
-
 /** How much a market matters next to one that never takes off. */
 const promise = (g: Game, market: Market) =>
   g.tookOff ? (g.tookOff === market ? C.takeoffMultiplier : 1) : (1 + C.takeoffMultiplier) / 2;
 
 /** What a product would earn this quarter after serving its customers and paying its engineer. */
 function income(g: Game, id: ProductId): number {
-  const { market, demand } = PRODUCTS[id];
-  const size = C.marketStart * C.marketGrowth ** (g.quarter - 1) * demand * (g.tookOff === market ? C.takeoffMultiplier : 1);
+  const size = marketSize(g, id, g.tookOff === PRODUCTS[id].market);
   return size * shareAt(quality(g, id)! - rivalQuality(g, id)) * (1 - servingCost(g, id)) - C.engineerSalary;
 }
 
@@ -119,7 +115,7 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
   const value = (ahead: number, cost: number) => shareAt(ahead) * (CASH_VALUE * quarters * (1 - cost) + C.valuationPerRevenue);
   const total = PRODUCT_IDS.reduce((sum, id) => {
     const share = (t: TechniqueId) => belief[t] * fullShare(t, id);
-    const own = finishedTechniques(g).filter((t) => t !== "reasoning").reduce((points, t) => points + share(t), 0);
+    const own = finishedTechniques(g).filter((t) => !TECHNIQUES[t].highEffortOnly).reduce((points, t) => points + share(t), 0);
     const ahead = lead + own - g.rivalTechniques.reduce((points, t) => points + share(t) * C.rivalShare, 0);
     const opens = technique === "tools" && !!NEEDS[id];
     const without = opens ? 0 : value(ahead, serving);
@@ -150,11 +146,11 @@ const byReadings: Study = (g, unfinished) => {
 const first = (technique: TechniqueId): Study => (g, unfinished) =>
   (unfinished.includes(technique) ? [technique] : byReadings(g, unfinished));
 /** Finishes every technique in a set order, whatever the readings say. */
-export const inOrder = (order: TechniqueId[]): Study => (_, unfinished) => order.filter((t) => unfinished.includes(t));
+const inOrder = (order: TechniqueId[]): Study => (_, unfinished) => order.filter((t) => unfinished.includes(t));
 
 // --- Playing the whole game ---------------------------------------------------------------
 
-export interface Plan {
+interface Plan {
   /** The sizes at which it tests each family before anything else. */
   sizes: number[];
   pick: Pick;
@@ -169,7 +165,7 @@ export interface Plan {
   rush?: boolean;
 }
 
-export const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, raise: "early", raiseUpTo: 2000, study: byReadings };
+const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, raise: "early", raiseUpTo: 2000, study: byReadings };
 
 /** The most it spends on a run: on the first, on one in mid-game, and in the last quarter. */
 const BUDGETS = { first: 1600, later: 800, last: 6400 };
@@ -178,7 +174,7 @@ const BUDGETS = { first: 1600, later: 800, last: 6400 };
  * Plays every part of the game: experiments, one raise, training, products, engineers, research,
  * updates and reasoning effort. Its settings are the best found by trying alternatives to each.
  */
-export const wholeGame = (plan: Plan) => (t: Table) => {
+const wholeGame = (plan: Plan) => (t: Table) => {
   const last = t.g.quarter === C.quarters;
   /** Takes an action if there would still be this many quarters of cash. */
   const afford = (a: Action, cost: number, quarters: number) =>
@@ -199,10 +195,10 @@ export const wholeGame = (plan: Plan) => (t: Table) => {
   if (plan.oneMarket) changeMarket();
   launch();
   afford({ type: "update" }, C.updateCost, 2);
-  if (waiting().length > spareEngineers(t.g) + t.g.arriving.engineer) hireEngineer(1);
+  if (waiting().length > spareNextQuarter(t.g)) hireEngineer(1);
   research();
   const kept = waiting().length ? 1 : 0;
-  if (t.g.products.length && engineerBoost(spareEngineers(t.g) + t.g.arriving.engineer - kept) < C.engineerBoostCap) hireEngineer(4);
+  if (t.g.products.length && engineerBoost(spareNextQuarter(t.g) - kept) < C.engineerBoostCap) hireEngineer(4);
   setEfforts();
   while (t.try({ type: "consult" }));
 
@@ -242,7 +238,7 @@ export const wholeGame = (plan: Plan) => (t: Table) => {
     if (!plan.rush) return;
     afford({ type: "update" }, C.updateCost, 1);
     for (const product of waiting()) afford({ type: "launch", product }, C.launchCost, 1);
-    if (waiting().length > spareEngineers(t.g) + t.g.arriving.engineer) hireEngineer(1);
+    if (waiting().length > spareNextQuarter(t.g)) hireEngineer(1);
   }
 
   function hireEngineer(quarters: number) {
@@ -264,7 +260,7 @@ export const wholeGame = (plan: Plan) => (t: Table) => {
   function research() {
     for (let project = 0; plan.study && project < projectLimit(t.g); project++) {
       const { g } = t;
-      const unfinished = offeredTechniques().filter((id) =>
+      const unfinished = TECHNIQUE_IDS.filter((id) =>
         !isFinished(g, id) && projectOf(g, id)?.worked !== g.quarter && stepsLeft(g, id) <= C.quarters - g.quarter + 1);
       const [technique] = plan.study(g, unfinished);
       if (!technique || !afford({ type: "research", technique }, stepCost(g, technique), 1)) return;

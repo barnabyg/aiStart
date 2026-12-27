@@ -8,6 +8,7 @@ import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES,
 import type { Family, Market, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
 import { adoptionHeadline, headlineFor } from "./headlines.ts";
+import { inWords } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
 export type Outcome = "finished" | "bankrupt" | "ousted";
@@ -120,7 +121,7 @@ export interface Game {
     hotMarket: Market;
     takeoff: number;
     strengths: Record<TechniqueId, Strength>;
-    /** The quarter in which rivals adopt each technique, whether or not it's in the game yet. */
+    /** The quarter in which rivals adopt each technique. */
     adoptions: Record<TechniqueId, number>;
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
@@ -150,7 +151,7 @@ export const FOCUS_COST = {
   test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, raise: 2,
 } as const;
 
-const nothingToResearch = (g: Game) => offeredTechniques().every((t) => isFinished(g, t));
+const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
 
 /** Whether an action has had its day. Experiments stay legal after a launch; the others are over. */
 export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
@@ -263,8 +264,6 @@ function valuationFor(g: Game, capability: number): number {
 
 // Research
 
-export const offeredTechniques = () => TECHNIQUE_IDS.filter((t) => TECHNIQUES[t].offered);
-
 export const projectOf = (g: Game, technique: TechniqueId) => g.projects.find((p) => p.technique === technique) ?? null;
 
 export const isFinished = (g: Game, technique: TechniqueId) => projectOf(g, technique)?.steps === C.researchSteps;
@@ -291,7 +290,7 @@ export function nextProject(g: Game): { hires: number; projects: number } | null
   return projects > left ? null : { hires: projects * C.researchersPerProject - researchers, projects };
 }
 
-export const projectsThisQuarter = (g: Game) => g.projects.filter((p) => p.worked === g.quarter).length;
+const projectsThisQuarter = (g: Game) => g.projects.filter((p) => p.worked === g.quarter).length;
 
 export const rivalsHave = (g: Game, technique: TechniqueId) => g.rivalTechniques.includes(technique);
 
@@ -299,12 +298,14 @@ export const rivalsHave = (g: Game, technique: TechniqueId) => g.rivalTechniques
 export const stepCost = (g: Game, technique: TechniqueId): number =>
   C.researchCost * (rivalsHave(g, technique) ? C.adoptedStepCost : 1);
 
+export const latestReading = (g: Game, technique: TechniqueId) => projectOf(g, technique)?.readings.at(-1);
+
 /**
  * A technique's points as far as anyone can see: the latest reading, kept within what is possible.
  * Without a reading it counts as solid, and `margin` is null to say that this is a guess.
  */
 export function estimate(g: Game, technique: TechniqueId): { points: number; margin: number | null } {
-  const reading = projectOf(g, technique)?.readings.at(-1);
+  const reading = latestReading(g, technique);
   if (!reading) return { points: STRENGTHS.solid.points, margin: null };
   const points = Math.min(STRENGTHS.breakthrough.points, Math.max(STRENGTHS.deadEnd.points, reading.value));
   return { points, margin: reading.margin };
@@ -329,8 +330,8 @@ const truePoints: Points = (g, t) => STRENGTHS[g.secret.strengths[t]].points;
 export const fullShare = (technique: TechniqueId, id: ProductId) => (TECHNIQUES[technique] as TechniqueSettings).helps[id] ?? 0;
 
 /** The share that your version of a product gets, if its model has the technique. */
-export const yourShare = (g: Game, technique: TechniqueId, id: ProductId) =>
-  technique === "reasoning" && effortOf(g, id) !== "high" ? 0 : fullShare(technique, id);
+const yourShare = (g: Game, technique: TechniqueId, id: ProductId) =>
+  TECHNIQUES[technique].highEffortOnly && effortOf(g, id) !== "high" ? 0 : fullShare(technique, id);
 
 /** What a model's techniques add to a product. */
 const gains = (g: Game, model: Model, id: ProductId, points: Points) =>
@@ -404,8 +405,14 @@ const withEffort = (g: Game, id: ProductId, effort: Effort): Game =>
 /** Engineers left over once every product on sale has one. */
 export const spareEngineers = (g: Game) => g.engineers - g.products.length;
 
+/** The same for next quarter, when everyone already hired will have started. */
+export const spareNextQuarter = (g: Game) => spareEngineers(g) + g.arriving.engineer;
+
 /** How much spare engineers add to the revenue of every product, as a share of it. */
 export const engineerBoost = (spare: number) => Math.min(C.engineerBoostCap, C.engineerBoost * spare);
+
+/** Whether anything you've sold has ever brought in money. */
+export const everSold = (g: Game) => g.history.some((h) => h.revenue > 0);
 
 /** Whether there's anything left to launch. */
 export const moreToLaunch = (g: Game) => g.products.length < PRODUCT_IDS.length;
@@ -464,11 +471,10 @@ export function blocked(g: Game, a: Action): string | null {
     case "train":
       return !(a.budget >= C.trainMinBudget) ? `The smallest run is $${C.trainMinBudget}k.` : afford(a.budget);
     case "research": {
-      const { name, offered } = TECHNIQUES[a.technique];
-      if (!offered) return "Nobody knows how to do that yet.";
+      const { name } = TECHNIQUES[a.technique];
       if (isFinished(g, a.technique)) return `You've already finished ${name.toLowerCase()}.`;
       if (projectOf(g, a.technique)?.worked === g.quarter) return `One step a quarter. ${name} has had this quarter's.`;
-      if (projectsThisQuarter(g) >= projectLimit(g)) return "Each project keeps two researchers busy for the quarter, and nobody is free.";
+      if (projectsThisQuarter(g) >= projectLimit(g)) return `Each project keeps ${inWords(C.researchersPerProject)} researchers busy for the quarter, and nobody is free.`;
       return afford(stepCost(g, a.technique));
     }
     case "update":
@@ -668,10 +674,16 @@ function endRun(g: Game, result: Omit<RunResult, "run">) {
 
 const hasTakenOff = (g: Game, market: Market) => market === g.secret.hotMarket && g.quarter >= g.secret.takeoff;
 
-export function productRevenue(g: Game, product: Product): number {
-  const { market, demand } = PRODUCTS[product.id];
-  const size = C.marketStart * C.marketGrowth ** (g.quarter - 1) * (hasTakenOff(g, market) ? C.takeoffMultiplier : 1) * demand;
-  const share = C.maxShare / (1 + Math.exp(-(trueQuality(g, product.id) - trueRivalQuality(g, product.id)) / C.shareWidth));
+/** What there is to be earned from a product this quarter, by every company that sells one. */
+export const marketSize = (g: Game, id: ProductId, takenOff: boolean) =>
+  C.marketStart * C.marketGrowth ** (g.quarter - 1) * (takenOff ? C.takeoffMultiplier : 1) * PRODUCTS[id].demand;
+
+/** The share of a market won by a product this many points ahead of its best rival. */
+export const shareAt = (lead: number) => C.maxShare / (1 + Math.exp(-lead / C.shareWidth));
+
+export function productRevenue(g: Game, { id }: Product): number {
+  const size = marketSize(g, id, hasTakenOff(g, PRODUCTS[id].market));
+  const share = shareAt(trueQuality(g, id) - trueRivalQuality(g, id));
   return size * share * (1 + engineerBoost(spareEngineers(g)));
 }
 
@@ -701,7 +713,7 @@ function endQuarter(g: Game, rng: Rng) {
   g.engineers += g.arriving.engineer;
   g.arriving = { researcher: 0, engineer: 0 };
   g.headlines.unshift({ quarter: g.quarter, text: headlineFor(g.quarter, rng) });
-  for (const t of offeredTechniques().filter((t) => g.secret.adoptions[t] === g.quarter)) {
+  for (const t of TECHNIQUE_IDS.filter((t) => g.secret.adoptions[t] === g.quarter)) {
     g.rivalTechniques.push(t);
     g.headlines.unshift({ quarter: g.quarter, text: adoptionHeadline(t) });
   }

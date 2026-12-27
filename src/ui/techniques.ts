@@ -4,7 +4,7 @@
  */
 import { CONFIG as C, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { ProductId, TechniqueId } from "../sim/config.ts";
-import { baseServingCost, bestModel, estimate, fullShare, isFinished, offeredTechniques, projectOf, rivalsHave, servingCostAt } from "../sim/game.ts";
+import { baseServingCost, bestModel, estimate, fullShare, isFinished, latestReading, projectOf, rivalsHave, servingCostAt } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { listed, percent, pips, quarterName, score } from "./format.ts";
@@ -13,11 +13,14 @@ const helped = (t: TechniqueId) => PRODUCT_IDS.filter((id) => fullShare(t, id) >
 
 const names = (ids: ProductId[]) => ids.map((id) => PRODUCTS[id].name);
 
+const shareName = (share: number) => (share === 1 ? "Full" : share === 0.5 ? "Half" : percent(share));
+
 /** Which products a technique helps and by how much, as in "Full: Chat. Half: API.", or what serving costs now. */
 function helpsLine(g: Game, t: TechniqueId): string {
   if (t === "serving") return servingLine(g);
-  return ([["Full", 1], ["Half", 0.5]] as const).map(([label, share]) => [label, helped(t).filter((id) => fullShare(t, id) === share)] as const)
-    .filter(([, ids]) => ids.length).map(([label, ids]) => `${label}: ${names(ids).join(", ")}.`).join(" ") + (t === "reasoning" ? " Only at high effort." : "");
+  const shares = [...new Set(helped(t).map((id) => fullShare(t, id)))].sort((a, b) => b - a);
+  return shares.map((share) => `${shareName(share)}: ${names(helped(t).filter((id) => fullShare(t, id) === share)).join(", ")}.`).join(" ")
+    + (TECHNIQUES[t].highEffortOnly ? " Only at high effort." : "");
 }
 
 /** The products that no model can run without this technique, however weak it is. */
@@ -50,7 +53,7 @@ export function effectLine(g: Game, t: TechniqueId): string {
   }
   const adds = helped(t).sort((a, b) => fullShare(t, b) - fullShare(t, a)).map((id) => `${score(points * fullShare(t, id))} to ${PRODUCTS[id].name}`);
   if (!adds.length) return "";
-  const cost = t === "reasoning" ? ` Only at high effort, which you set for each product and which adds ${C.highEffortCost * 100} points to its serving cost.` : "";
+  const cost = TECHNIQUES[t].highEffortOnly ? ` Only at high effort, which you set for each product and which adds ${C.highEffortCost * 100} points to its serving cost.` : "";
   return `Adds ${listed(adds)}, ${margin === null ? "if it turns out solid" : "going by your latest reading"}.${cost}`;
 }
 
@@ -63,7 +66,7 @@ const progress = (g: Game, t: TechniqueId) => {
 
 /** One line for choosing a technique: its name, progress and latest reading. */
 export function techniqueChoice(g: Game, t: TechniqueId): string {
-  const latest = projectOf(g, t)?.readings.at(-1);
+  const latest = latestReading(g, t);
   return `<b>${TECHNIQUES[t].name}</b>${progress(g, t)}<small>${latest ? reading(latest) : "Unknown"}</small>`;
 }
 
@@ -102,15 +105,15 @@ export function techniqueBoard(g: Game): string {
   };
   const labels = Object.values(STRENGTHS).map(({ points }) => `<span style="left:${at(points)}%">${points}</span>`).join("");
   return `<div class="techniques"><div class="key"><p>${dealLine()}</p><div class="scale" aria-hidden="true">${labels}</div></div>
-    <ul>${offeredTechniques().map(row).join("")}</ul></div>`;
+    <ul>${TECHNIQUE_IDS.map(row).join("")}</ul></div>`;
 }
 
 const STRENGTH_WORDS = { breakthrough: "The breakthrough", solid: "Solid", deadEnd: "The dead end" };
 
 /** What each technique was really worth. Only for when the game is over. */
 export const techniqueTruths = (g: Game) =>
-  offeredTechniques().map((t) => {
+  TECHNIQUE_IDS.map((t) => {
     const strength = g.secret.strengths[t];
-    const latest = projectOf(g, t)?.readings.at(-1);
+    const latest = latestReading(g, t);
     return `<div><dt>${TECHNIQUES[t].name}</dt><dd>${STRENGTH_WORDS[strength]}, at ${STRENGTHS[strength].points}. ${latest ? `You read ${reading(latest)}` : "You never looked"}.</dd></div>`;
   }).join("");
