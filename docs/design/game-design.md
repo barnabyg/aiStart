@@ -19,7 +19,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | Area | Built | Planned (Part 2) | Later |
 |---|---|---|---|
 | **Time** | 16 quarters, 2017–2020 | 32 quarters, 2017–2024 | |
-| **Research** | Experiments with architectures; three techniques, and Update | Two more techniques | Data, open source |
+| **Research** | Experiments with architectures; four techniques, and Update | One more technique | Data, open source |
 | **Products** | The API and Chat, side by side | Command line coding and GUI coding | Pricing |
 | **Modalities** | Text | Image, audio, video | Robotics |
 | **Rivals** | A steadily rising frontier | Rivals that adopt techniques | Named rivals that act on their own |
@@ -74,7 +74,7 @@ There are five techniques. Each game secretly makes one a breakthrough, one a de
 | **Solid** | 5 | 15% |
 | **Dead end** | 1 | 23% |
 
-The player is told this rule but not which technique is which. Strengths are dealt to all five even though only three can be researched so far, and from their own random stream, so a seed keeps its architectures and takeoff.
+The player is told this rule but not which technique is which. Strengths are dealt to all five even though only four can be researched so far, and from their own random stream, so a seed keeps its architectures and takeoff.
 
 Level with the best rival, 5 points raises a product's revenue by about 39% and 10 points by about 68%.
 
@@ -88,6 +88,7 @@ Level with the best rival, 5 points raises a product's revenue by about 39% and 
 | **Update** | 1 | $100k | Adds every finished technique to your best-scoring model; see below |
 | **Launch** | 1 | $60k | Adds a product to what you sell, if an engineer is free; see below |
 | **Retire** | – | Free | Takes a product off sale and releases its engineer |
+| **Set effort** | – | Free | Turns a product's reasoning effort up or down; see below |
 | **Scout** | 1 | $20k | Names the market that will take off; right 75% of the time |
 | **Consult** | 1 | Earns $90k | Each further gig in the same quarter pays half as much |
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
@@ -115,6 +116,7 @@ Research gives you a way to compete besides a bigger training run. A **technique
 |---|---|---|---|
 | **Learning from feedback** | Half | Full | |
 | **Longer context** | Half | – | |
+| **Reasoning effort** | Half | Half | Only at high effort, which costs more to serve |
 | **Efficient serving** | – | – | Cuts serving cost for everything you sell |
 
 - A project takes three steps, with at most one step per project each quarter.
@@ -126,6 +128,15 @@ Research gives you a way to compete besides a bigger training run. A **technique
 - Efficient serving is the exception. It isn't part of a model: it applies to every product, present and future, from the quarter it's finished. It adds nothing to quality, for the player or for rivals.
 - Its readings are in points like any other, and the game says what serving cost each one stands for, reading between the figures for the three strengths. Once it's finished the player is told the true cost, because they pay it.
 - On screen, quality uses the latest reading. A technique without one counts as solid and is marked as unknown. A reading can fall outside the possible strengths, so for quality it's held between 1 and 10.
+
+**Reasoning effort is a dial.** Each product launches at normal effort, and can be switched between normal and high whenever you like once its model has the technique. High effort gives the points above but adds 15 percentage points to that product's serving cost, whatever the cost was before. Normal effort gives and costs nothing. Before switching, you see what it would do to the product's quality, by your latest reading, and to its serving cost.
+
+For a product level with its rival, at the normal 25% serving cost and at half effect:
+
+- a breakthrough raises income after serving by about 12%;
+- a solid technique lowers it by about 4%, and a dead end by more.
+
+So the right setting depends on the game, on how far ahead the product is, and on whether you've finished efficient serving. If a newer model with the technique would suit a product better at high effort than the one it runs on, switching moves the product to it.
 
 ## The training run
 
@@ -147,7 +158,7 @@ Every ± is a typical error: about two readings in three land inside it.
 - The **frontier** is the best rival model. It starts at 16 and rises 2.3 each quarter, reaching about 50 by the end.
 - Revenue depends on how your model compares with the frontier, so a product fades unless you retrain.
 - The base market is $350k a quarter, growing 5% a quarter. A share is capped at 50%, and level with the frontier earns 25%.
-- Serving customers costs 25% of revenue, or less once efficient serving is finished. Cash, runway and the quarter's summary all count what's left.
+- Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 15 points for a product at high effort. Cash, runway and the quarter's summary all count what's left.
 - Rivals appear only as headlines when the frontier moves. They don't act on their own yet.
 
 ## Funding and the board
@@ -184,7 +195,7 @@ What it shows:
 - Playing safe survives and achieves little.
 - Killing poor runs early is worth doing.
 - Selling in both markets and picking one are both worth doing: the medians are within 5% of each other, and going broad has the higher top end.
-- Research pays if you update the model you have with what you learn: the median is 35% higher than without research. Paying for a full training run to use each technique doesn't: the median is 3% lower and the top end 12% higher. Both scripted players take techniques in a fixed order, whatever the readings say, so the game ends before they finish efficient serving.
+- Research pays if you update the model you have with what you learn: the median is 35% higher than without research. Paying for a full training run to use each technique doesn't: the median is 3% lower and the top end 12% higher. Both scripted players take techniques in a fixed order, whatever the readings say, so the game ends before they finish reasoning effort or efficient serving.
 - There is too little to do after launch without research. Careful experimenting uses about 1.1 of 3 focus a quarter, and knowing the answer uses about half that. Part 2 is meant to fix this.
 - Pushing through a spike is a real gamble: a similar median and a higher top end, but more oustings. Rolling back originally cost 30%, which gave it the better median as well as the lower risk, so it now costs 40%.
 - An earlier version gave the plateau family a sudden hard ceiling. Experiments then found the scaler only 41% of the time, so good play went unrewarded. A visibly shallower slope fixed it.
@@ -203,7 +214,7 @@ One page, no scrolling between decisions:
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. The other shows each technique's progress, the products it helps and its readings. Opening an action turns the board to the view that bears on it.
 - **Centre:** available actions and remaining focus. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise once it's done, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
-- **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth) and a way to retire it. There's room for four products, each with a reasoning control, at 1366×768.
+- **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for four products at 1366×768.
 - **Overlay:** the training run.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
@@ -244,22 +255,17 @@ Projects, readings and strengths work as in Part 1. Still to come:
 
 ### The techniques
 
-Learning from feedback and longer context are built for the API and Chat, and efficient serving is built.
+Learning from feedback, longer context and reasoning effort are built for the API and Chat, and efficient serving is built.
 
 | Technique | API | Chat | Command line coding | GUI coding | Also |
 |---|---|---|---|---|---|
 | **Learning from feedback** | Half | Full | – | Half | |
 | **Longer context** | Half | – | Full | Half | |
-| **Reasoning effort** | Half | Half | Full | Half | Can be turned up or down for each product |
+| **Reasoning effort** | Half | Half | Full | Half | Only at high effort |
 | **Tool use** | – | – | Half | Full | Both coding products need it, even if it's a dead end |
 | **Efficient serving** | – | – | – | – | Cuts serving cost everywhere, with no update needed |
 
-**Reasoning effort is a dial.** Each product runs at normal or high effort, and changing it is free. High effort gives the points above but adds 15 percentage points to that product's serving cost. For a product level with its rival and otherwise at the normal 25% serving cost:
-
-- a solid technique at full effect raises income after serving by about 12%;
-- the same technique at half effect lowers it by about 4%.
-
-So the right setting depends on the product, and on whether you've researched efficient serving.
+Reasoning effort works as in Part 1. A solid technique at full effect, which only command line coding gets, raises income after serving by about 12% for a product level with its rival, so there high effort pays more often.
 
 ### Rivals research too
 
@@ -314,7 +320,6 @@ So the longer game also needs:
 The page still fits without scrolling between decisions.
 
 - **Centre:** Launch shows what each product needs.
-- **Right:** each product gains the reasoning dial once you have it.
 - **Left, below:** the evidence board gains a switch between modalities.
 - **Experiment** leaves the "Less useful now" group when a new modality opens.
 - **Cut-scenes:** first coding product, first image, first voice and first video. As now, they never hint at a hidden truth.
