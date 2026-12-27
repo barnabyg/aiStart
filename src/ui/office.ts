@@ -60,6 +60,7 @@ export interface Remark { who: "you" | "team" | "new" | "board"; text: string; c
 /** What someone says about what has just changed. */
 export function remarkFor(from: Game, to: Game): Remark | null {
   if (to.history.length > from.history.length) {
+    if (to.tookOff && !from.tookOff) return { who: "you", text: "We've taken off!", cheer: true };
     if (from.board && to.board && to.board.confidence < from.board.confidence) return { who: "board", text: "We expected more." };
     if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };

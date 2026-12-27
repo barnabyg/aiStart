@@ -36,6 +36,10 @@ This is the heart of the game: **the family that looks best in a cheap test is t
 
 Either Enterprise or Consumer demand quadruples at a random quarter from Q4 2018 to Q2 2020. The other never does.
 
+The player is told this rule, including the size of the jump and the range of dates, in the opening letter, beside revenue and when launching. Only which market and the exact quarter are secret. Without it, players take poor early revenue for the ceiling.
+
+Takeoff is announced at the end of the first quarter the player sells in that market after it happens. If they aren't in it, the game says nothing, so scouting still matters.
+
 ## Actions
 
 | Action | Focus | Cash | Effect |

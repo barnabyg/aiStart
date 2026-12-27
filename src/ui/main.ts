@@ -2,8 +2,8 @@ import "./styles.css";
 import { CONFIG as C, FAMILIES, MARKETS } from "../sim/config.ts";
 import type { Family, Market } from "../sim/config.ts";
 import {
-  apply, blocked, boardTargetIfRaised, burn, consultFee, effectiveBudget, finalScore, FOCUS_COST, frontierAt,
-  maxRaise, newGame, runway, stakeAfterRaise, valuation,
+  apply, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, finalScore, FOCUS_COST,
+  frontierAt, maxRaise, newGame, runway, stakeAfterRaise, valuation,
 } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
@@ -24,7 +24,7 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Test", blurb: "Read an architecture's capability at one size" },
   { id: "train", name: "Train", blurb: "Commit to a full run and get a model" },
   { id: "launch", name: "Launch", blurb: "Sell your best model in one market" },
-  { id: "scout", name: "Scout", blurb: "Ask which market is about to take off" },
+  { id: "scout", name: "Scout", blurb: "Ask which market is going to take off" },
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company. Once only" },
@@ -136,7 +136,7 @@ function consequence(id: Pick): string {
 function controls(id: Pick): string {
   switch (id) {
     case "test": case "train": return radios("family", FAMILIES, ui.family, familyLabel) + budgetSlider(id);
-    case "launch": return radios("market", MARKETS, ui.market) + scoutNotes();
+    case "launch": return radios("market", MARKETS, ui.market) + `<p class="quiet">${takeoffNote()}</p>` + scoutNotes();
     case "scout": return scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
     case "raise": {
@@ -145,6 +145,20 @@ function controls(id: Pick): string {
     }
     default: return "";
   }
+}
+
+/**
+ * The takeoff rule, so nobody takes early sales for the ceiling. It names the market only
+ * once the player has sold in it after takeoff; until then, which and when stay secret.
+ */
+function takeoffNote(): string {
+  const { quarter, tookOff } = game;
+  const [first, last] = [quarterName(C.takeoffEarliest), quarterName(C.takeoffLatest)];
+  const size = `${C.takeoffMultiplier} times`;
+  if (tookOff) return `${tookOff} has taken off, with demand at ${size} its old size. ${MARKETS.find((m) => m !== tookOff)} won't.`;
+  if (quarter < C.takeoffEarliest) return `Early markets are small. Between ${first} and ${last}, demand in one of the two will jump to ${size} its size. The other won't take off.`;
+  if (quarter < C.takeoffLatest) return `By ${last}, demand in one of the two markets will have jumped to ${size} its size. It may have happened already. The other won't take off.`;
+  return `One of the two markets has now taken off, with demand at ${size} its old size. The other won't.`;
 }
 
 function scoutNotes() {
@@ -206,10 +220,16 @@ function describe(a: Action, before: Game): string {
     case "endQuarter": {
       const h = game.history.at(-1)!;
       const board = game.board && before.board && game.board.confidence < before.board.confidence ? " The board is unhappy: revenue missed its target." : "";
+      const takeoff = game.tookOff && !before.tookOff ? ` <b class="takeoff">${game.tookOff} has taken off! Demand there is now ${C.takeoffMultiplier} times higher.</b>` : "";
       const net = h.cash - before.cash + burn(before);
+      const gigs = consultIncome(before);
+      // Running costs only: tests, training, launches and scouting are one-off spending.
+      const profit = net + gigs - burn(before);
       return `<b>${quarterName(h.quarter)} closed.</b> <span class="ledger"><span class="down">${signed(-burn(before))} costs</span>
         ${h.revenue ? `<span class="up">${signed(net)} net sales</span>` : ""}
-        ${game.outcome ? "" : `<span>Best rival +${C.frontierGrowth}</span>`}</span>${board}`;
+        ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
+        <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
+        ${game.outcome ? "" : `<span>Best rival +${C.frontierGrowth}</span>`}</span>${takeoff}${board}`;
     }
     default: return "";
   }
@@ -291,7 +311,8 @@ function side(from: Game) {
     <section class="sheet"><h2>Revenue</h2>
       ${game.product ? `<p class="big">${money(game.revenue)} <small>last quarter, in ${game.product.market}</small></p>` : `<p class="quiet">Nothing on sale yet.</p>`}
       ${game.history.some((h) => h.revenue) ? revenueChart(game, from) : ""}
-      ${game.product && game.board ? `<p class="quiet">Dashed line: the board's ${money(game.board.target)} target.</p>` : ""}</section>
+      ${game.product && game.board ? `<p class="quiet">Dashed line: the board's ${money(game.board.target)} target.</p>` : ""}
+      <p class="quiet">${takeoffNote()}</p></section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
 
@@ -449,7 +470,7 @@ function openIntro() {
     <ul>
       <li><b>Find what works.</b> Three architectures compete. Each improves with budget at its own rate, and nobody knows which goes furthest. History won't help: it's different every game.</li>
       <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through.</li>
-      <li><b>Sell it.</b> One of two markets will take off. Rivals improve every quarter, so any lead fades.</li>
+      <li><b>Sell it.</b> Early sales are small, but between ${quarterName(C.takeoffEarliest)} and ${quarterName(C.takeoffLatest)} demand in one of two markets will jump to ${C.takeoffMultiplier} times its size. Rivals improve every quarter, so any lead fades.</li>
       <li><b>Stay alive.</b> Run out of cash, or lose your board's confidence, and it's over.</li>
     </ul>
     <p>You get three focus a quarter. At the end, your score is what your share of the company is worth.</p>

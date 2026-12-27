@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES } from "../src/sim/config.ts";
 import {
-  apply, blocked, burn, finalScore, frontierAt, maxRaise, newGame, quarterRevenue, runway, trueCapability, valuation,
+  apply, blocked, burn, consultIncome, finalScore, frontierAt, maxRaise, newGame, quarterRevenue, runway, trueCapability,
+  valuation,
 } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
@@ -98,7 +99,9 @@ test("focus limits a quarter and resets with the next", () => {
 test("each consulting gig in a quarter pays half the last, and the fee resets", () => {
   let g = play(newGame(1), { type: "consult" }, { type: "consult" });
   assert.equal(g.cash, 1000 + 90 + 45);
+  assert.equal(consultIncome(g), 90 + 45);
   g = apply(g, end);
+  assert.equal(consultIncome(g), 0);
   assert.equal(apply(g, { type: "consult" }).cash - g.cash, 90);
 });
 
@@ -184,6 +187,29 @@ test("matching the frontier earns a quarter of the market, and only the hot mark
   const hot = quarterRevenue(g);
   g.product.market = g.secret.hotMarket === "Consumer" ? "Enterprise" : "Consumer";
   near(hot / quarterRevenue(g), 4);
+});
+
+test("takeoff is announced once you sell in that market, and never if you don't", () => {
+  const start = withModel(60);
+  const { hotMarket: hot, takeoff } = start.secret;
+  const cold = hot === "Consumer" ? "Enterprise" : "Consumer";
+  const sell = (market: typeof hot, quarter: number): Game => ({ ...start, cash: 1e5, quarter, product: { market, since: 1 } });
+
+  const early = apply(sell(hot, takeoff - 1), end);
+  assert.equal(early.tookOff, null);
+  assert.equal(apply(early, end).tookOff, hot);
+
+  let g = sell(cold, takeoff);
+  while (!g.outcome) {
+    g = apply(g, end);
+    assert.equal(g.tookOff, null);
+  }
+
+  const late = play(sell(cold, takeoff), end, { type: "launch", market: hot });
+  assert.equal(late.tookOff, null, "launching alone shouldn't give it away");
+  const seen = apply(late, end);
+  assert.equal(seen.tookOff, hot);
+  assert.equal(play(seen, { type: "launch", market: cold }, end).tookOff, hot, "it isn't forgotten");
 });
 
 test("raising dilutes, can only happen once, and is capped at half the valuation", () => {
