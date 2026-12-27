@@ -4,7 +4,7 @@ You run an AI start-up from a garage in 2017 to the end of 2024. You decide what
 
 Money is in thousands of dollars unless stated.
 
-**Status:** Part 1 is built and covers 2017–2020. That includes all of Stage A of the [plan](plan.md): several products at once, research, updates, rivals that adopt techniques, reasoning effort, efficient serving and the coding products. Its numbers have been tuned with scripted players. Next comes a playtest with people, because the first informal playthrough found that the game went flat after the first launch. Part 2 is designed but not built.
+**Status:** Part 1 is built and covers 2017–2020. That includes all of Stage A of the [plan](plan.md): several products at once, research, updates, rivals that adopt techniques, reasoning effort, efficient serving and the coding products. Its numbers have been tuned with scripted players. It still needs a playtest with people, because the first informal playthrough found that the game went flat after the first launch. Stage B has begun ahead of that playtest: later funding rounds and the fourth focus are built, and the rest of Part 2 isn't.
 
 ## The questions the game asks
 
@@ -23,7 +23,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | **Products** | The API, Chat, command line coding and GUI coding, side by side | | Pricing |
 | **Modalities** | Text | Image, audio, video | Robotics |
 | **Rivals** | A steadily rising frontier; rivals that adopt techniques | – | Named rivals that act on their own |
-| **Money** | One funding round | Up to three rounds | Buying hardware |
+| **Money** | Up to three funding rounds | – | Buying hardware |
 | **Team** | Researchers and engineers | Both limit how much you can run at once | Named staff, founder backgrounds |
 | **World** | Headlines, including about techniques | Headlines about modalities | Events, safety and trust, regulation |
 | **App** | Cut-scenes, live office | Scenes for new firsts | Saving, sound |
@@ -36,7 +36,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 - 16 turns, one per quarter, Q1 2017 to Q4 2020.
 - You start with $1,000k, 2 researchers, 1 engineer and 100% ownership.
-- You have **3 focus** per quarter: the founder's attention, and the limit on what you can do.
+- You have **3 focus** per quarter: the founder's attention, and the limit on what you can do. A second funding round pays for managers, who add a fourth from the quarter after it.
 - The game ends after Q4 2020, at bankruptcy (cash below zero), or when the board ousts you.
 - Final score: your ownership share × (company valuation + cash).
 
@@ -96,7 +96,7 @@ Each technique has its own random quarter, from Q2 2018 to Q4 2020, when rivals 
 | **Scout** | 1 | $20k | Names the market that will take off; right 75% of the time |
 | **Consult** | 1 | Earns $90k | Each further gig in the same quarter pays half as much |
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
-| **Raise** | 2 | Up to 50% of valuation | Once per game; dilutes you and sets a board target |
+| **Raise** | 2 | Up to 50% of valuation | Up to three rounds; each dilutes you and sets a board target; see [below](#funding-and-the-board) |
 
 A **product** is something you sell in a market. You can sell several at once.
 
@@ -185,7 +185,10 @@ Every ± is a typical error: about two readings in three land inside it.
 - Investors value you on your benchmark score. The final score uses true capability.
 - Valuation = $3,000k + 12 × quarterly revenue + $250k for each capability point above (frontier − 8).
 - Raising early is possible but expensive in ownership. Waiting for a strong model risks running out of cash.
-- Four quarters after the raise, the board expects quarterly revenue of $150k or double its level at the raise, whichever is higher.
+- You can raise **up to three rounds**, at least six quarters apart. After the first, the quarter that has just ended must also have met the board's target. When a round isn't open, Raise says what would open it.
+- Every round follows the same rules: it dilutes you, sets a new target, and restores the board's confidence and its four quarters of grace.
+- **The second round pays for managers.** You get a fourth focus every quarter from the one after it.
+- Four quarters after a raise, the board expects quarterly revenue of $150k or double its level at the raise, whichever is higher.
 - Board confidence starts at 3. From then on, each quarter below target costs 1 and each quarter on target restores 1. At 0 you're ousted.
 
 ## Balance check
@@ -194,6 +197,7 @@ Every ± is a typical error: about two readings in three land inside it.
 
 - **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four products, reasoning effort, and one last run in Q4 2020 with whatever cash is left. The rows starting "…" below it change one thing about that player.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. Each raises money when that suits it best. Knowing the answer, it's best never to raise.
+- **No scripted player raises more than once**, so nothing here measures later rounds or the fourth focus.
 - **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run and doesn't plan for the end.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
@@ -284,7 +288,7 @@ One page, no scrolling between decisions:
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
-- **Centre:** available actions and remaining focus. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise once it's done, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
+- **Centre:** available actions and remaining focus. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment after the first launch, Raise after the third round, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for four products at 1366×768.
 - **Overlay:** the training run.
 
@@ -309,7 +313,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | First finished technique | The last step of the first technique; names it, but looks the same however strong it is |
 | First launch | First launch; offices or homes light up, depending on the market |
 | First coding product | First launch of either; the customer goes to sleep while it fixes a bug or builds an app |
-| The board arrives | The raise; the pile of money matches the amount |
+| The board arrives | The first raise; the pile of money matches the amount |
 | First new hire | The quarter they start |
 | Endings | Finished (a headquarters as tall as the final score), bankrupt or ousted |
 
@@ -341,11 +345,9 @@ Doing all three well shouldn't be affordable. Skipping all of them should be a r
 
 Modalities need room, so the game grows to 32 quarters. This can't be done by changing the number of turns. If the frontier kept rising 2 a quarter, it would reach 78 by Q4 2024. Matching that would take a run of about $14M even with the best architecture, while a product level with its rival would earn about $1.2M a quarter after takeoff.
 
-So the longer game also needs:
+Later funding rounds and the fourth focus are already built, as Part 1 describes. The longer game also needs:
 
-- **Up to three funding rounds**, at least six quarters apart. Each needs the last board target to have been met, and sets a higher one.
 - **A second takeoff.** The market that didn't take off by 2020 does so between Q1 2022 and Q4 2023.
-- **A fourth focus** after the second round, for the managers you can now afford.
 - **A new balance** of frontier growth, market growth and training cost, so that the largest sensible run is always a bet and never impossible.
 
 ## Screen changes

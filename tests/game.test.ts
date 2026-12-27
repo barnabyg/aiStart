@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
-  newGame, nextProject, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
+  newGame, nextProject, pastItsUse, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, trueCapability, valuation,
 } from "../src/sim/game.ts";
 import type { ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
@@ -69,6 +69,7 @@ test("apply never changes the state it is given, whatever the action", () => {
       [{ type: "launch", product: "chat" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", budget: 30 }],
       [{ type: "launch", product: "api" }, { type: "retire", product: "chat" }, train],
       [research("feedback"), research("context")], [research("feedback")], [research("feedback"), update],
+      [{ type: "raise", amount: 500 }],
     ];
     for (const actions of quarters) {
       for (const a of [...actions, end]) {
@@ -325,7 +326,7 @@ test("takeoff is announced once any product has sold in that market, and never i
   assert.equal(play(seen, { type: "retire", product: hot }, end).tookOff, hotMarket, "it isn't forgotten");
 });
 
-test("raising dilutes, can only happen once, and is capped at half the valuation", () => {
+test("raising dilutes, brings in a board, and is capped at half the valuation", () => {
   const g = newGame(1);
   assert.equal(valuation(g), 3000);
   assert.equal(maxRaise(g), 1500);
@@ -334,17 +335,79 @@ test("raising dilutes, can only happen once, and is capped at half the valuation
   near(after.stake, 2 / 3);
   assert.equal(after.cash, 2500);
   assert.deepEqual(after.board, { target: 150, due: 5, confidence: 3 });
-  assert.ok(blocked(apply(after, end), { type: "raise", amount: 1 }));
 });
 
-test("experiments are past their use after a launch but stay allowed; raising is once it's done", () => {
+const raise = (amount = 500): Action => ({ type: "raise", amount });
+const wait = (quarters: number) => Array<Action>(quarters).fill(end);
+
+/** A company that raised in Q1 2017 and sells enough to keep its board happy, in Q3 2018, when it can raise again. */
+const secondRound = () => play(withModel(90), raise(), { type: "launch", product: "api" }, ...wait(6));
+
+test("rounds are at least six quarters apart, and until then you're told when the next can open, even with no focus left", () => {
+  const { quarter, focus } = secondRound();
+  assert.deepEqual([quarter, focus], [7, 3]);
+  let g = play(withModel(90), raise(), { type: "launch", product: "api" });
+  assert.equal(g.focus, 0);
+  for (; g.quarter < 7; g = apply(g, end)) {
+    assert.equal(blocked(g, raise()), "Investors want six quarters between rounds. You can raise again from Q3 2018, if you're meeting the board's target.");
+  }
+  assert.equal(blocked(g, raise()), null);
+  assert.equal(blocked({ ...g, focus: 1 }, raise()), "Needs 2 focus.", "once it's open, focus is what's missing");
+});
+
+test("a round too late for another says so instead of naming a quarter after the end", () => {
+  const raisedIn = (quarter: number) => blocked(apply({ ...withModel(90), quarter }, raise()), raise());
+  assert.match(raisedIn(C.quarters - 6)!, /raise again from Q4 2020/);
+  assert.equal(raisedIn(C.quarters - 5), "Investors want six quarters between rounds, and the game ends before then.");
+});
+
+test("a later round needs the quarter just ended to have met the board's target", () => {
+  const g = secondRound();
+  const { target } = g.board!;
+  assert.equal(blocked({ ...g, revenue: target }, raise()), null);
+  const why = "Investors will only put in more after a quarter that meets the board's target: $150k of revenue.";
+  assert.equal(blocked({ ...g, revenue: target - 1 }, raise()), why);
+  assert.equal(blocked({ ...g, revenue: target - 1, focus: 0 }, raise()), why);
+  const missed = play(g, { type: "retire", product: "api" }, end, { type: "launch", product: "api" });
+  assert.equal(blocked(missed, raise()), why, "it's the last quarter that counts, not the ones before");
+  assert.equal(blocked(apply(missed, end), raise()), null);
+});
+
+test("every round dilutes, sets a target from today's revenue, and restores the board's confidence and grace", () => {
+  const raiseAgain = (from: Game, round: number) => {
+    const g: Game = { ...from, board: { ...from.board!, confidence: 1 } };
+    const after = apply(g, raise(1000));
+    near(after.stake, (g.stake * valuation(g)) / (valuation(g) + 1000));
+    assert.equal(after.cash, g.cash + 1000);
+    assert.deepEqual(after.board, { target: g.revenue * 2, due: g.quarter + 4, confidence: 3 });
+    assert.deepEqual([after.rounds.length, after.rounds.at(-1)], [round, { amount: 1000, quarter: g.quarter }]);
+    return after;
+  };
+  const second = raiseAgain(secondRound(), 2);
+  // It never sells twice as much again, so the target is lowered to something it can meet.
+  const third = raiseAgain(play({ ...second, board: { ...second.board!, target: 150 } }, ...wait(6)), 3);
+  assert.equal(blocked(third, raise()), "You've raised all three rounds.");
+});
+
+test("the fourth focus arrives in the quarter after the second round, and stays", () => {
+  const g = secondRound();
+  const raised = apply(g, raise());
+  assert.deepEqual([g.focus, raised.focus, quarterFocus(raised)], [3, 1, 3]);
+  const next = apply(raised, end);
+  assert.deepEqual([next.focus, quarterFocus(next)], [4, 4]);
+  assert.equal(play(next, { type: "consult" }, end).focus, 4);
+  assert.equal(play(g, ...wait(2)).focus, 3, "without a second round it never comes");
+});
+
+test("experiments are past their use after a launch but stay allowed; raising is after the last round", () => {
   const past = (g: Game) => (Object.keys(FOCUS_COST) as (keyof typeof FOCUS_COST)[]).filter((a) => pastItsUse(g, a));
   const g = withModel(30);
   assert.deepEqual(past(g), [], "holding a model isn't enough");
   const launched = apply(g, { type: "launch", product: "chat" });
   assert.deepEqual(past(launched), ["test"]);
   assert.equal(blocked(launched, { type: "test", family: "Recurrent", budget: 30 }), null);
-  assert.deepEqual(past(apply(g, { type: "raise", amount: 1000 })), ["raise"]);
+  const raised = (quarters: number[]): Game => ({ ...g, rounds: quarters.map((quarter) => ({ amount: 500, quarter })) });
+  assert.deepEqual([[1], [1, 7], [1, 7, 13]].map((quarters) => past(raised(quarters))), [[], [], ["raise"]]);
 });
 
 test("the board waits four quarters, then ousts after three misses", () => {

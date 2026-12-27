@@ -42,6 +42,15 @@ test("the office starts as a bare garage and fills up as the company grows", () 
   assert.deepEqual([views[11]!.staff, views[11]!.joining, views[11]!.revenue], [4, 0, [1]]);
 });
 
+test("investors are as pleased with a later round as with the first, and either gets you out of the garage", () => {
+  const start = smooth();
+  const [before, first] = play(start, [{ type: "raise", amount: 500 }]);
+  const ready: Game = { ...first!, quarter: 7, revenue: 500 };
+  const second = apply(ready, { type: "raise", amount: 500 });
+  assert.deepEqual([officeFor(before!).moved, officeFor(first!).moved, officeFor(second).moved], [false, true, true]);
+  assert.deepEqual([remarkFor(before!, first!)!.text, remarkFor(ready, second)!.text], ["Love it.", "Love it."]);
+});
+
 test("retiring everything doesn't undo the company's past", () => {
   const states = play(smooth(), [
     ...story.slice(1, 6), { type: "endQuarter" }, { type: "retire", product: "chat" }, { type: "endQuarter" },

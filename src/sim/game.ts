@@ -8,7 +8,7 @@ import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES,
 import type { Family, Market, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
 import { adoptionHeadline, headlineFor } from "./headlines.ts";
-import { inWords } from "./words.ts";
+import { inWords, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
 export type Outcome = "finished" | "bankrupt" | "ousted";
@@ -109,7 +109,8 @@ export interface Game {
   scouting: { market: Market; quarter: number }[];
   /** The market that has taken off, once the player has sold in it and so seen it happen. */
   tookOff: Market | null;
-  raised: { amount: number; quarter: number } | null;
+  /** Every round you have raised, oldest first. */
+  rounds: { amount: number; quarter: number }[];
   board: { target: number; due: number; confidence: number } | null;
   run: TrainingRun | null;
   lastRun: RunResult | null;
@@ -155,7 +156,7 @@ const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, 
 
 /** Whether an action has had its day. Experiments stay legal after a launch; the others are over. */
 export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
-  (type === "test" && g.products.length > 0) || (type === "raise" && g.raised !== null) ||
+  (type === "test" && g.products.length > 0) || (type === "raise" && g.rounds.length >= C.rounds) ||
   (type === "research" && nothingToResearch(g)) || (type === "update" && nothingToResearch(g) && g.models.length > 0 && !updateAdds(g).length);
 
 export const FORECAST_STAGES = C.forecastMargins.length;
@@ -201,7 +202,7 @@ export function newGame(seed: number): Game {
     revenue: 0,
     scouting: [],
     tookOff: null,
-    raised: null,
+    rounds: [],
     board: null,
     run: null,
     lastRun: null,
@@ -430,11 +431,28 @@ export const stakeAfterRaise = (g: Game, amount: number) =>
 
 export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, g.revenue * 2);
 
+/** The focus a quarter begins with. Managers start the quarter after the round that pays for them, as any hire would. */
+export const quarterFocus = (g: Game) =>
+  C.focus + (g.rounds.filter((r) => r.quarter < g.quarter).length >= C.managersRound ? C.managersFocus : 0);
+
 /** Ownership x (valuation + cash), using true capability. Zero if the company failed. */
 export const finalScore = (g: Game) =>
   g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash) : 0;
 
 // --- Legality -------------------------------------------------------------------------
+
+/** Why investors won't hear of another round yet, whatever the amount, or null if they would. */
+export function roundClosed(g: Game): string | null {
+  const last = g.rounds.at(-1);
+  if (!last) return null;
+  if (g.rounds.length >= C.rounds) return `You've raised all ${inWords(C.rounds)} rounds.`;
+  const opens = last.quarter + C.roundGap;
+  const wait = `Investors want ${inWords(C.roundGap)} quarters between rounds`;
+  if (opens > C.quarters) return `${wait}, and the game ends before then.`;
+  if (g.quarter < opens) return `${wait}. You can raise again from ${quarterName(opens)}, if you're meeting the board's target.`;
+  const { target } = g.board!;
+  return g.revenue < target ? `Investors will only put in more after a quarter that meets the board's target: ${money(target)} of revenue.` : null;
+}
 
 /** Why an action isn't allowed right now, in words for the player, or null if it is. */
 export function blocked(g: Game, a: Action): string | null {
@@ -462,6 +480,9 @@ export function blocked(g: Game, a: Action): string | null {
       return model?.techniques.includes("reasoning") ? null : `${name}'s model doesn't have ${TECHNIQUES.reasoning.name.toLowerCase()} yet.`;
     }
   }
+  // Ahead of focus, as more focus wouldn't open a round.
+  const closed = a.type === "raise" && roundClosed(g);
+  if (closed) return closed;
   const need = FOCUS_COST[a.type];
   if (g.focus < need) return `Needs ${need} focus.`;
   const afford = (cost: number) => (g.cash < cost ? "Not enough cash." : null);
@@ -493,7 +514,6 @@ export function blocked(g: Game, a: Action): string | null {
     case "scout":
       return afford(C.scoutCost);
     case "raise":
-      if (g.raised) return "You have already raised your round.";
       if (!(a.amount > 0)) return "Choose an amount.";
       return a.amount > maxRaise(g) ? "Investors won't go above half your valuation." : null;
     case "hire":
@@ -605,7 +625,7 @@ export function apply(before: Game, a: Action): Game {
       const target = boardTargetIfRaised(g);
       g.stake = stakeAfterRaise(g, a.amount);
       g.cash += a.amount;
-      g.raised = { amount: a.amount, quarter: g.quarter };
+      g.rounds.push({ amount: a.amount, quarter: g.quarter });
       g.board = { target, due: g.quarter + C.boardGrace, confidence: C.boardConfidence };
       break;
     }
@@ -628,6 +648,7 @@ function copy(g: Game): Game {
     rivalTechniques: [...g.rivalTechniques],
     products: [...g.products],
     scouting: [...g.scouting],
+    rounds: [...g.rounds],
     headlines: [...g.headlines],
     history: [...g.history],
     board: g.board && { ...g.board },
@@ -707,7 +728,7 @@ function endQuarter(g: Game, rng: Rng) {
   if (g.outcome) return;
 
   g.quarter += 1;
-  g.focus = C.focus;
+  g.focus = quarterFocus(g);
   g.gigs = 0;
   g.researchers += g.arriving.researcher;
   g.engineers += g.arriving.engineer;

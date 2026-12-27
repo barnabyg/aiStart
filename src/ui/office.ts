@@ -36,7 +36,7 @@ export function officeFor(g: Game): OfficeView {
   const model = bestModel(g);
   const trading = g.products.length > 0 || everSold(g);
   return {
-    moved: trading || !!g.raised,
+    moved: trading || g.rounds.length > 0,
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: spends.length ? racksFor(Math.max(...spends)) : 0,
@@ -85,7 +85,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   if (to.models.some((m) => !from.models.includes(m))) return { who: "team", text: "It's picked up a thing or two." };
   if (to.products.some((p) => !from.products.some((q) => q.id === p.id))) return { who: "you", text: "We're live!", cheer: true };
   if (to.products.length < from.products.length) return { who: "you", text: "Take the page down." };
-  if (to.raised !== from.raised) return { who: "board", text: "Love it." };
+  if (to.rounds.length > from.rounds.length) return { who: "board", text: "Love it." };
   if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
   if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
