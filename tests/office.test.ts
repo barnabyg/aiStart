@@ -4,7 +4,7 @@ import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { evidenceBoard, revenueChart } from "../src/ui/charts.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
-import { techniqueBoard } from "../src/ui/techniques.ts";
+import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
 /** Plays actions in order and returns every state along the way. */
 function play(start: Game, actions: Action[]) {
@@ -97,7 +97,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -118,4 +118,14 @@ test("repeated tests at one size are drawn side by side", () => {
   const svg = evidenceBoard({ ...newGame(1), evidence: [e, e, e] }, { width: 500, height: 400 });
   const xs = [...svg.matchAll(/class="hit" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
   assert.equal(new Set(xs).size, 3);
+});
+
+test("the board says which techniques rivals have, and their quality is a guess until you have a reading", () => {
+  const states = studied();
+  const adopted = (g: Game): Game => ({ ...g, rivalTechniques: ["context"] });
+  assert.doesNotMatch(techniqueBoard(states[0]!), /Rivals have it/);
+  assert.equal(techniqueBoard(adopted(states[0]!)).match(/Rivals have it/g)!.length, 1);
+  assert.deepEqual([rivalIsGuess(states[0]!, "api"), rivalIsGuess(adopted(states[0]!), "api")], [false, true]);
+  assert.equal(rivalIsGuess(adopted(states[0]!), "chat"), false, "longer context does nothing for Chat");
+  assert.equal(rivalIsGuess(adopted(states[2]!), "api"), false, "it has been read by now");
 });

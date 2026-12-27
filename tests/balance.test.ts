@@ -66,3 +66,9 @@ test("how busy a player is after launch is unknown if they never launch", () => 
   assert.equal(s.focusAfterLaunch, null);
   assert.equal(s.idleAfterLaunch, null);
 });
+
+test("never researching gives up the best results that researching can bring", () => {
+  const never = summarise(PLAYERS.find((p) => p.name === "Experiments at two sizes")!, 1500);
+  const researches = summarise(PLAYERS.find((p) => p.name.endsWith("researches and retrains"))!, 1500);
+  assert.ok(researches.top10 > never.top10, `top 10% scores: ${researches.top10} and ${never.top10}`);
+});

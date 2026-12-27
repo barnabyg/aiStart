@@ -4,7 +4,7 @@ import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, finalScore,
   FOCUS_COST, frontierAt, isFinished, maxRaise, missingFor, modelTechniques, moreToLaunch, newGame, offeredTechniques, onSale, pastItsUse, projectLimit,
-  projectOf, quality, rivalQuality, runway, spareEngineers, stakeAfterRaise, stepCost, valuation,
+  projectOf, quality, rivalQuality, rivalsHave, runway, spareEngineers, stakeAfterRaise, stepCost, valuation,
 } from "../sim/game.ts";
 import type { Action, Game, Product, Role } from "../sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
@@ -15,7 +15,7 @@ import type { Cue } from "./milestones.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { sceneFor } from "./scenes.ts";
-import { dealLine, effectLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
+import { dealLine, effectLine, rivalIsGuess, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
@@ -184,7 +184,7 @@ function controls(id: Pick): string {
     case "launch": return (unsold().length ? radios("product", unsold(), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote()}</p>` + scoutNotes();
     case "research": return `<p class="quiet">${dealLine()} Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
       + radios("technique", offeredTechniques(), ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
-      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)}</p>`;
+      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
     case "scout": return scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
     case "raise": {
@@ -384,7 +384,7 @@ function productRow({ id, since }: Product) {
   return `<li class="${open ? "open" : ""}"><div class="product"><b>${name} <small>for ${market}</small></b>
       <span class="earned">${since === game.quarter ? "<small>No sales yet</small>" : money(game.history.at(-1)?.sales[id] ?? 0)}</span>
       <button class="link" id="retire-${id}" data-retire="${id}" aria-expanded="${open}" aria-label="Retire ${name}">Retire</button>
-      <span class="quality"><span>Quality ${score(ours)}, best rival ${score(theirs)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b></span></div>
+      <span class="quality"><span>Quality ${score(ours)}, best rival ${rivalIsGuess(game, id) ? "about " : ""}${score(theirs)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b></span></div>
     ${open ? `<div class="detail"><p>Frees its engineer. Relaunching costs ${money(C.launchCost)}.</p>
       <button class="primary" id="confirm-retire" data-do="retire" data-product="${id}">Retire ${name}</button></div>` : ""}</li>`;
 }
@@ -570,7 +570,7 @@ function openIntro() {
       <li><b>Find what works.</b> Three architectures compete. Each improves with budget at its own rate, and nobody knows which goes furthest. History won't help: it's different every game.</li>
       <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through.</li>
       <li><b>Learn new tricks.</b> Techniques make your models better at some products. One is a breakthrough, one is a dead end, and nobody will tell you which.</li>
-      <li><b>Sell it.</b> Early sales are small, but between ${quarterName(C.takeoffEarliest)} and ${quarterName(C.takeoffLatest)} demand in one of two markets will jump to ${C.takeoffMultiplier} times its size. Rivals improve every quarter, so any lead fades.</li>
+      <li><b>Sell it.</b> Early sales are small, but between ${quarterName(C.takeoffEarliest)} and ${quarterName(C.takeoffLatest)} demand in one of two markets will jump to ${C.takeoffMultiplier} times its size. Rivals improve every quarter and pick up techniques too, so any lead fades.</li>
       <li><b>Stay alive.</b> Run out of cash, or lose your board's confidence, and it's over.</li>
     </ul>
     <p>You get three focus a quarter. At the end, your score is what your share of the company is worth.</p>

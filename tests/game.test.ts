@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
+import { CONFIG as C, FAMILIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   apply, bestModel, blocked, burn, consultIncome, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
   newGame, offeredTechniques, pastItsUse, projectOf, quality, quarterRevenue, rivalQuality, runway, trueCapability, valuation,
@@ -524,4 +524,110 @@ test("research is past its use once every technique on offer is finished", () =>
     g = apply(finish(g, technique), end);
   }
   assert.equal(pastItsUse(g, "research"), true);
+});
+
+test("rivals adopt every technique at its own random quarter from Q2 2018 to Q4 2020", () => {
+  const seen = Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, new Set<number>()])) as Record<TechniqueId, Set<number>>;
+  for (let seed = 0; seed < 300; seed++) {
+    const { adoptions } = newGame(seed).secret;
+    for (const t of TECHNIQUE_IDS) seen[t].add(adoptions[t]);
+  }
+  for (const t of TECHNIQUE_IDS) assert.deepEqual([...seen[t]].sort((a, b) => a - b), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], t);
+});
+
+/** The same game with rivals adopting only the given techniques, at the given quarters. */
+const withAdoptions = (g: Game, adoptions: Partial<Record<TechniqueId, number>>): Game => {
+  const never = Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, 99])) as Record<TechniqueId, number>;
+  return { ...g, secret: { ...g.secret, adoptions: { ...never, ...adoptions } } };
+};
+
+test("a headline names each technique the quarter rivals adopt it, unless it isn't in the game yet", () => {
+  const dates = { feedback: 6, context: 8, reasoning: 7, tools: 9, serving: 8 };
+  let g: Game = withAdoptions({ ...newGame(1), cash: 1e5 }, dates);
+  while (g.quarter < 16) g = apply(g, end);
+  for (const t of TECHNIQUE_IDS) {
+    const naming = g.headlines.filter((h) => h.text.toLowerCase().includes(TECHNIQUES[t].name.toLowerCase()));
+    assert.deepEqual(naming.map((h) => h.quarter), offeredTechniques().includes(t) ? [dates[t]] : [], t);
+  }
+});
+
+test("adoption leaves the game's own dice and its other headlines as they were", () => {
+  // Recorded before rivals adopted anything.
+  for (const [seed, dice, last] of [
+    [1, 2143695499, "Mirrorlake beats last quarter's best and rents a larger office."],
+    [7, 2143695505, "Tessellate moves the frontier again. The founder posts a single rocket emoji."],
+    [42, 2143695540, "Tessellate publishes a better model, with a cartoon mascot."],
+  ] as const) {
+    let g: Game = { ...newGame(seed), cash: 1e5 };
+    while (g.quarter < 16) g = apply(g, end);
+    assert.equal(g.rng, dice);
+    assert.ok(g.headlines.some((h) => h.quarter === 16 && h.text === last));
+  }
+});
+
+test("once rivals have a technique, each product's best rival gains half of what that product would get from it", () => {
+  // The points each product's rivals gain from a solid technique, a breakthrough and a dead end.
+  const gains = {
+    feedback: { api: [1.25, 2.5, 0.25], chat: [2.5, 5, 0.5] },
+    context: { api: [1.25, 2.5, 0.25], chat: [0, 0, 0] },
+  } as const;
+  const strengths = ["solid", "breakthrough", "deadEnd"] as const;
+  for (const technique of ["feedback", "context"] as const) {
+    for (const id of ["api", "chat"] as const) {
+      for (const [i, strength] of strengths.entries()) {
+        const sells = (capability: number, adoptions: Partial<Record<TechniqueId, number>>) => {
+          const g = withStrengths(withAdoptions({ ...withModel(capability), quarter: 5 }, adoptions), { [technique]: strength });
+          return quarterRevenue(play(g, end, { type: "launch", product: id }));
+        };
+        // Falling behind by the gain is the same as the rival getting ahead by it.
+        near(sells(30, { [technique]: 6 }), sells(30 - gains[technique][id][i]!, {}));
+      }
+    }
+  }
+});
+
+test("what the player has finished makes no difference to what rivals gain", () => {
+  const adopted = apply(withAdoptions({ ...withModel(30), quarter: 5 }, { feedback: 6 }), end);
+  const both = { ...adopted, models: [{ ...adopted.models[0]!, techniques: ["feedback" as const] }], projects: [{ technique: "feedback" as const, steps: 3, readings: [], worked: 3 }] };
+  assert.equal(rivalQuality(both, "chat"), rivalQuality(adopted, "chat"));
+  // Worth 5 points to you and 2.5 to them, so you end up 2.5 better off than if nobody had it.
+  const neither = apply(withAdoptions({ ...withModel(32.5), quarter: 5 }, {}), end);
+  const solid = (g: Game) => quarterRevenue(apply(withStrengths(g, { feedback: "solid" }), { type: "launch", product: "chat" }));
+  near(solid(both), solid(neither));
+});
+
+test("steps left on a technique cost half once rivals have it", () => {
+  let g = withAdoptions({ ...newGame(1), cash: 1000, quarter: 4 }, { feedback: 6 });
+  const costs: number[] = [];
+  for (let step = 0; step < 3; step++) {
+    const next = apply(g, research("feedback"));
+    costs.push(g.cash - next.cash);
+    g = apply(next, end);
+  }
+  assert.deepEqual(costs, [50, 50, 25]);
+  const poor = { ...g, cash: 25 };
+  assert.equal(blocked({ ...poor, projects: [] }, research("feedback")), null);
+  assert.equal(blocked(poor, research("context")), "Not enough cash.");
+});
+
+test("on screen, a rival's technique counts at the player's latest reading, or as solid without one, whatever its strength", () => {
+  for (const strength of ["breakthrough", "deadEnd"] as const) {
+    const start = withStrengths(withAdoptions({ ...withModel(20), quarter: 5 }, { feedback: 6 }), { feedback: strength });
+    const g = apply(start, end);
+    const gain = (h: Game, id: ProductId) => rivalQuality(h, id) - frontierAt(6);
+    near(gain(g, "chat"), 2.5);
+    near(gain(g, "api"), 1.25);
+    const read: Game = { ...g, projects: [{ technique: "feedback", steps: 2, worked: 2, readings: [{ value: 2, margin: 4, quarter: 1 }, { value: 7, margin: 2, quarter: 2 }] }] };
+    near(gain(read, "chat"), 3.5);
+    near(gain(read, "api"), 1.75);
+  }
+});
+
+test("nothing a player can see gives away which techniques rivals will adopt next, or when", () => {
+  const seen = (adoptions: Partial<Record<TechniqueId, number>>) => {
+    const g = play(withAdoptions({ ...withModel(30), quarter: 5, cash: 1e5 }, adoptions), { type: "launch", product: "chat" }, end, end);
+    const { secret: _, ...shown } = g;
+    return { ...shown, rivals: rivalQuality(g, "chat"), next: blocked(g, research("context")) };
+  };
+  assert.deepEqual(seen({ feedback: 6, context: 8 }), seen({ feedback: 6, context: 16 }));
 });
