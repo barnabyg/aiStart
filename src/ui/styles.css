@@ -110,6 +110,7 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .ledger { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; font-size: 14px; }
 .ledger .up { color: #14694a; }
 .ledger .down { color: var(--bad); }
+.takeoff { display: block; color: #14694a; }
 .actions ul { border-top: 1px solid var(--rule); min-height: 0; overflow: auto; }
 .row:focus-visible { outline-offset: -3px; }
 .actions li { border-bottom: 1px solid var(--rule); }
@@ -224,9 +225,11 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
 .pips .spent { animation: spend 0.5s ease-out; }
 .pips .filled { animation: fill 0.35s ease-out calc(var(--n) * 0.09s) backwards; }
 .notice.new p { animation: arrive 0.35s ease-out; }
-.notice.new .ledger span { animation: arrive 0.35s ease-out backwards; }
-.notice.new .ledger span:nth-child(2) { animation-delay: 0.55s; }
-.notice.new .ledger span:nth-child(3) { animation-delay: 0.9s; }
+.notice.new .ledger > * { animation: arrive 0.35s ease-out backwards; }
+.notice.new .ledger > :nth-child(2) { animation-delay: 0.55s; }
+.notice.new .ledger > :nth-child(3) { animation-delay: 0.9s; }
+.notice.new .ledger > :nth-child(4) { animation-delay: 1.25s; }
+.notice.new .ledger > :nth-child(5) { animation-delay: 1.6s; }
 .fresh .point { transform-box: fill-box; transform-origin: center; animation: land 0.5s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
 .fresh .bar { transform-box: fill-box; transform-origin: center; animation: stretch 0.45s ease-out 0.35s backwards; }
 .rise { animation: rise 0.9s ease-in-out; }

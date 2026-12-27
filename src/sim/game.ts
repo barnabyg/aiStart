@@ -75,6 +75,8 @@ export interface Game {
   /** Revenue in the quarter that has just ended. */
   revenue: number;
   scouting: { market: Market; quarter: number }[];
+  /** The market that has taken off, once the player has sold in it and so seen it happen. */
+  tookOff: Market | null;
   raised: { amount: number; quarter: number } | null;
   board: { target: number; due: number; confidence: number } | null;
   run: TrainingRun | null;
@@ -136,6 +138,7 @@ export function newGame(seed: number): Game {
     product: null,
     revenue: 0,
     scouting: [],
+    tookOff: null,
     raised: null,
     board: null,
     run: null,
@@ -158,6 +161,10 @@ export function runway(g: Game, cash = g.cash): number {
 }
 
 export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
+
+/** What this quarter's gigs have paid so far. It's already in `cash`. */
+export const consultIncome = (g: Game) =>
+  Array.from({ length: g.gigs }, (_, i) => C.consultFee / 2 ** i).reduce((a, b) => a + b, 0);
 
 export const effectiveBudget = (g: Game, budget: number) =>
   budget * (1 + C.researcherBoost * (g.researchers - C.startResearchers));
@@ -370,10 +377,13 @@ function endRun(g: Game, result: Omit<RunResult, "run">) {
   g.secret.run = null;
 }
 
+/** Whether the live product is in the market that has taken off. */
+const sellingInTakeoff = (g: Game) =>
+  g.product?.market === g.secret.hotMarket && g.quarter >= g.secret.takeoff;
+
 export function quarterRevenue(g: Game): number {
   if (!g.product) return 0;
-  const hot = g.product.market === g.secret.hotMarket && g.quarter >= g.secret.takeoff;
-  const size = C.marketStart * C.marketGrowth ** (g.quarter - 1) * (hot ? C.takeoffMultiplier : 1);
+  const size = C.marketStart * C.marketGrowth ** (g.quarter - 1) * (sellingInTakeoff(g) ? C.takeoffMultiplier : 1);
   const share = C.maxShare / (1 + Math.exp(-(g.secret.capability - frontierAt(g.quarter)) / C.shareWidth));
   const boost = 1 + Math.min(C.engineerBoostCap, C.engineerBoost * (g.engineers - 1));
   return size * share * boost;
@@ -381,6 +391,8 @@ export function quarterRevenue(g: Game): number {
 
 function endQuarter(g: Game, rng: Rng) {
   g.revenue = quarterRevenue(g);
+  // Nothing is said about a market the player isn't in, or scouting would lose its point.
+  if (sellingInTakeoff(g)) g.tookOff = g.secret.hotMarket;
   g.cash += g.revenue * (1 - C.servingCost) - burn(g);
   g.history.push({ quarter: g.quarter, revenue: g.revenue, cash: g.cash });
 
