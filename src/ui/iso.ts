@@ -21,11 +21,22 @@ export const spring = (t: number, start: number, length: number) => {
   const p = clamp((t - start) / length) - 1;
   return p <= -1 ? 0 : 1 + 2.7 * p ** 3 + 1.7 * p ** 2;
 };
+/** A jolt that starts at `at` and dies away, for whatever has just been hit or dropped. */
+export const jolt = (t: number, at: number, speed = 26) => (t < at ? 0 : Math.sin((t - at) * speed) * Math.exp((at - t) * 5));
 /** A repeatable stand-in for randomness: the same input always gives the same 0–1 value. */
 export const noise = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
+
+/** Part of the way from one #rrggbb colour to another. */
+export function blend(from: string, to: string, amount: number): string {
+  const mix = (i: number) => {
+    const [a, b] = [from, to].map((c) => parseInt(c.slice(i, i + 2), 16)) as [number, number];
+    return Math.round(a + (b - a) * clamp(amount)).toString(16).padStart(2, "0");
+  };
+  return `#${mix(1)}${mix(3)}${mix(5)}`;
+}
 
 const shades = new Map<string, string>();
 /** Lightens (amount > 0) or darkens (amount < 0) a #rrggbb colour. */
@@ -33,18 +44,21 @@ export function shade(colour: string, amount: number): string {
   const key = colour + amount;
   let made = shades.get(key);
   if (!made) {
-    const to = amount > 0 ? 255 : 0;
-    const mix = (i: number) => {
-      const c = parseInt(colour.slice(i, i + 2), 16);
-      return Math.round(c + (to - c) * Math.abs(amount)).toString(16).padStart(2, "0");
-    };
-    made = `#${mix(1)}${mix(3)}${mix(5)}`;
+    made = blend(colour, amount > 0 ? "#ffffff" : "#000000", Math.abs(amount));
     shades.set(key, made);
   }
   return made;
 }
 
-export interface Look { shirt: string; hair: string; skin: string; tie?: boolean }
+export interface Look {
+  shirt: string;
+  hair: string;
+  skin: string;
+  /** The colour of a tie, worn with a white collar. */
+  tie?: string;
+  /** The colour of a lanyard, worn with a badge. */
+  lanyard?: string;
+}
 export interface Pose {
   /** Overall scale. */
   size?: number;
@@ -54,11 +68,19 @@ export interface Pose {
   /** Which way the eyes look, -1 to 1. */
   gaze?: number;
   asleep?: boolean;
+  blink?: boolean;
+  mood?: "happy" | "shock" | "sad";
+  /** Hangs the head, 0 to 1. A quick one is a nod. */
+  droop?: number;
+  /** Leans to one side, in radians. */
+  lean?: number;
+  /** How far each arm is lifted, left and right as we see them: 0 at the side, 1 straight up, 1.25 with a hand on the head. */
+  arms?: [left: number, right: number];
   /** Walking phase: any increasing number. */
   walk?: number;
   /** Seconds spent waving. */
   wave?: number;
-  carry?: "box" | "plant";
+  carry?: "box" | "plant" | "case" | "clipboard" | "extinguisher";
   /** Height off the ground, in units. */
   hop?: number;
 }
@@ -121,9 +143,18 @@ export class Iso {
     this.ctx.restore();
   }
 
-  /** Lowers something into place: `draw` gets how far above its resting height it is. */
+  /** Drops something into place, with a small bounce: `draw` gets how far above its resting height it is. */
   drop(t: number, start: number, draw: (lift: number) => void) {
-    this.fade((t - start) * 4, () => draw(3 * (1 - ease(t, start, 0.55))));
+    const p = clamp((t - start) / 0.55);
+    this.fade(p * 3, () => draw(p < 0.65 ? 2.6 * (1 - (p / 0.65) ** 2) : 0.16 * Math.sin(((p - 0.65) / 0.35) * Math.PI)));
+  }
+
+  /** Draws higher up: on a roof, a table or a cushion. */
+  raised(z: number, draw: () => void) {
+    this.ctx.save();
+    this.ctx.translate(0, -z * UNIT);
+    draw();
+    this.ctx.restore();
   }
 
   /** A soft pool of light, added on top of what is there. */
@@ -155,7 +186,7 @@ export class Iso {
 
   person(x: number, y: number, look: Look, pose: Pose = {}) {
     const { ctx } = this;
-    const { sit, back, asleep, gaze = 0, walk, wave, carry, hop = 0, size = 1 } = pose;
+    const { sit, back, asleep, blink, mood, gaze = 0, walk, wave, arms, carry, hop = 0, size = 1, droop = 0, lean = 0 } = pose;
     ctx.save();
     ctx.translate(...this.at(x, y));
     ctx.scale(size, size);
@@ -166,6 +197,7 @@ export class Iso {
     ctx.ellipse(0, 0, 10, 5, 0, 0, 7);
     ctx.fill();
     ctx.translate(0, -hop * UNIT - (walk === undefined ? 0 : Math.abs(Math.sin(walk)) * 1.6));
+    ctx.rotate(lean);
 
     const part = (x0: number, y0: number, w: number, h: number, r: number, fill: string) => {
       ctx.beginPath();
@@ -179,24 +211,63 @@ export class Iso {
       part(-5.5, -15 + Math.max(0, -stride), 5, 15 - Math.abs(stride) * 0.5, 2, "#33443c");
       part(0.5, -15 + Math.max(0, stride), 5, 15 - Math.abs(stride) * 0.5, 2, "#33443c");
     }
+    const hugs = carry === "box" || carry === "plant";
     const arm = (side: number, up: boolean) => {
+      const lifted = arms?.[side < 0 ? 0 : 1] ?? 0;
+      const swing = walk === undefined ? 0 : Math.sin(walk) * 0.35;
       ctx.save();
       ctx.translate(side * 7, -29);
-      ctx.rotate(up ? side * (-2.6 + Math.sin(wave! * 11) * 0.3) : carry ? -side * 0.55 : side * -0.12);
+      ctx.rotate(lifted ? side * (-0.12 - 3 * lifted) : up ? side * (-2.6 + Math.sin(wave! * 11) * 0.3) : hugs ? -side * 0.55 : side * -0.12 + swing);
       part(-2, 0, 4, 13, 2, shade(look.shirt, -0.16));
       ctx.restore();
     };
+    const hold = () => {
+      ctx.save();
+      if (carry === "case") part(6, -17, 11, 8, 1.5, "#6b4a2c");
+      else if (carry === "extinguisher") { part(6, -25, 6, 13, 2.5, "#b3261e"); part(4, -27, 7, 2.5, 1, INK); }
+      else if (carry === "clipboard") {
+        // Tucked under one arm, which leaves the other free and the badge on show.
+        part(-12.5, -28, 9, 13, 1, "#a87b46");
+        part(-11.3, -26.3, 6.6, 10.3, 0.5, PAPER);
+        ctx.beginPath(); ctx.moveTo(-10, -23.5); ctx.lineTo(-6.5, -23.5); ctx.moveTo(-10, -21); ctx.lineTo(-7.5, -21); ctx.stroke();
+      } else if (carry) {
+        // A plant is held to one side, so that we can still see who has it.
+        if (carry === "plant") ctx.translate(6, 1.5);
+        part(carry === "plant" ? -6 : -8, -25, carry === "plant" ? 12 : 16, 11, 1, carry === "plant" ? "#b8643c" : "#c9a36b");
+        if (carry === "plant") {
+          ctx.fillStyle = "#3f8f5c";
+          for (const [lx, a] of [[-3, -0.6], [0, 0], [3, 0.6]] as const) {
+            ctx.beginPath();
+            ctx.ellipse(lx + a * 5, -31, 2.6, 7, a, 0, 7);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    };
+    if (back) hold();
     arm(-1, false);
     part(-7.5, -32, 15, 19, 5, look.shirt);
     if (look.tie && !back) {
       ctx.fillStyle = PAPER;
       ctx.beginPath();
       ctx.moveTo(-3.4, -32); ctx.lineTo(3.4, -32); ctx.lineTo(0, -25); ctx.fill();
-      ctx.fillStyle = "#b3261e";
+      ctx.fillStyle = look.tie;
       ctx.fillRect(-1, -31, 2, 9);
+    }
+    if (look.lanyard && !back) {
+      ctx.save();
+      ctx.strokeStyle = look.lanyard;
+      ctx.lineWidth *= 1.6;
+      ctx.beginPath(); ctx.moveTo(-3.6, -32); ctx.lineTo(0, -22); ctx.lineTo(3.6, -32); ctx.stroke();
+      ctx.restore();
+      part(-2.6, -22, 5.2, 6, 1, PAPER);
     }
     arm(1, wave !== undefined);
 
+    ctx.save();
+    ctx.translate(0, droop * 4.5);
     ctx.beginPath();
     ctx.arc(0, -38.5, 7, 0, 7);
     ctx.fillStyle = back ? look.hair : look.skin;
@@ -212,32 +283,31 @@ export class Iso {
       ctx.fillStyle = INK;
       for (const e of [-2.4, 2.4]) {
         ctx.beginPath();
-        if (asleep) {
-          ctx.arc(e, -38, 1.5, 0.3, Math.PI - 0.3);
+        if (asleep || blink) {
+          ctx.arc(e + (blink ? gaze * 1.8 : 0), -38, 1.5, 0.3, Math.PI - 0.3);
           ctx.stroke();
           continue;
         }
-        ctx.arc(e + gaze * 1.8, -37.3, 0.95, 0, 7);
+        ctx.arc(e + gaze * 1.8, -37.3 + droop, mood === "shock" ? 1.25 : 0.95, 0, 7);
         ctx.fill();
       }
-    }
-    if (carry) {
-      part(-8, -25, 16, 11, 1, "#c9a36b");
-      if (carry === "plant") {
-        ctx.fillStyle = "#3f8f5c";
-        for (const [lx, a] of [[-3, -0.6], [0, 0], [3, 0.6]] as const) {
-          ctx.beginPath();
-          ctx.ellipse(lx + a * 5, -31, 2.6, 7, a, 0, 7);
-          ctx.fill();
-          ctx.stroke();
-        }
+      if (mood) {
+        const x = gaze * 1.6;
+        ctx.beginPath();
+        if (mood === "happy") ctx.arc(x, -35.6, 2.2, 0.25, Math.PI - 0.25);
+        else if (mood === "sad") ctx.arc(x, -32.4, 2, Math.PI + 0.5, -0.5);
+        else ctx.arc(x, -34, 1.3, 0, 7);
+        if (mood === "shock") ctx.fill();
+        else ctx.stroke();
       }
     }
     ctx.restore();
+    if (!back) hold();
+    ctx.restore();
   }
 
-  /** A speech bubble whose tail points at the head of someone standing at x, y. */
-  say(x: number, y: number, text: string, shown: number, height = 1.95, size = 1) {
+  /** A speech bubble whose tail points at the head of someone standing at x, y. `aside` moves the words but not the tail, to keep off other people's faces. */
+  say(x: number, y: number, text: string, shown: number, height = 1.95, size = 1, aside = 0) {
     if (shown <= 0) return;
     const { ctx } = this;
     ctx.save();
@@ -249,10 +319,10 @@ export class Iso {
     ctx.moveTo(-4, -7);
     ctx.lineTo(0, 0);
     ctx.lineTo(4, -7);
-    ctx.lineTo(w / 2, -7);
-    ctx.lineTo(w / 2, -27);
-    ctx.lineTo(-w / 2, -27);
-    ctx.lineTo(-w / 2, -7);
+    ctx.lineTo(aside + w / 2, -7);
+    ctx.lineTo(aside + w / 2, -27);
+    ctx.lineTo(aside - w / 2, -27);
+    ctx.lineTo(aside - w / 2, -7);
     ctx.closePath();
     ctx.fillStyle = PAPER;
     ctx.strokeStyle = INK;
@@ -261,7 +331,7 @@ export class Iso {
     ctx.stroke();
     ctx.fillStyle = INK;
     ctx.textAlign = "center";
-    ctx.fillText(text, 0, -13);
+    ctx.fillText(text, aside, -13);
     ctx.restore();
   }
 }

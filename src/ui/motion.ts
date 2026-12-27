@@ -1,7 +1,7 @@
 /** Movement on the desk and in the training overlay. All of it is skipped for people who prefer less. */
 import { drawScene, fit } from "./cinema.ts";
 import { ease } from "./iso.ts";
-import type { Scene } from "./scenes.ts";
+import type { Scene } from "./props.ts";
 
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 

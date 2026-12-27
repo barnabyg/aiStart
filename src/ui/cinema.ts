@@ -1,6 +1,6 @@
 /** Plays one cut-scene on a canvas, fitted into the space above its caption. */
 import { Iso } from "./iso.ts";
-import type { Scene } from "./scenes.ts";
+import type { Scene } from "./props.ts";
 
 export class Cinema {
   private time = 0;
@@ -69,11 +69,12 @@ export function drawScene(canvas: HTMLCanvasElement, scene: Scene, time: number,
   const ctx = canvas.getContext("2d")!;
   ctx.resetTransform();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const { centre, closer } = scene.camera?.(time) ?? { centre: scene.centre, closer: 1 };
   ctx.fillStyle = scene.sky ?? (scene.night ? "#10211b" : "#dbe5cd");
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const zoom = Math.min(canvas.width / scene.size[0], height / scene.size[1]);
+  const zoom = closer * Math.min(canvas.width / scene.size[0], height / scene.size[1]);
   const s = new Iso(ctx, zoom / sharp);
-  const [cx, cy] = s.at(...scene.centre);
+  const [cx, cy] = s.at(...centre);
   ctx.save();
   ctx.translate(canvas.width / 2, height / 2);
   ctx.scale(zoom, zoom);

@@ -1,0 +1,636 @@
+/** Cut-scenes about running a company: the customers, the money and the people who come with them. */
+import { PRODUCTS } from "../sim/config.ts";
+import type { Market, ProductId } from "../sim/config.ts";
+import type { Role } from "../sim/game.ts";
+import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
+import type { Look } from "./iso.ts";
+import {
+  BOARD, CARD, cat, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rect, room, TABBY, table, TEAM, tower, WARM,
+  waves, STEEL, WOOD, wrap, YOU,
+} from "./props.ts";
+import type { Scene } from "./props.ts";
+
+/** What the first customer across town has to say, and which building they say it from. */
+const FIRST_ORDER: Record<ProductId, string> = {
+  api: "Who approved this?", chat: "Say something rude.", cli: "Who installed this?", gui: "I made a list!",
+};
+
+export function launch(product: ProductId): Scene {
+  const { market } = PRODUCTS[product];
+  const N = 7, GAP = 2.1, mid = 3 * GAP + 0.7, PRESS = 1.15, SPEED = 2.7;
+  const offices = market === "Enterprise";
+  const caller = offices ? [1, 3] : [2, 1];
+  const height = (i: number, j: number) => {
+    const seed = noise(i * 13 + j * 29 + 3);
+    return !offices ? 1.5 : i + j > 6 ? 0.65 + seed * 0.7 : 1.4 + seed * 3.2;
+  };
+  const wide = { centre: [mid, mid, 0.9] as Scene["centre"], closer: 1 };
+  return {
+    length: 6.4, night: true, centre: wide.centre, size: [500, 370],
+    alt: `A ${offices ? "business district" : "neighbourhood"} at night. On the roof of your small office you press a button. Rings of light spread out from the aerial, windows light up as they pass, and a voice from across town says: "${FIRST_ORDER[product]}"`,
+    camera: (t) => pan(t, PRESS + 0.1, 2.2, { centre: [mid, mid, 1.5], closer: 3 }, wide),
+    draw(s, t) {
+      const { ctx } = s;
+      s.box(-1, -1, -0.3, N * GAP + 1.2, N * GAP + 1.2, 0.3, "#2c4038");
+      for (let i = 0; i < N; i++) {
+        s.poly([[i * GAP - 0.4, -1, 0], [i * GAP - 0.4, N * GAP + 0.2, 0]], null, "#3f584d", false);
+        s.poly([[-1, i * GAP - 0.4, 0], [N * GAP + 0.2, i * GAP - 0.4, 0]], null, "#3f584d", false);
+      }
+      for (const start of [0, 2, 4, 6, 8].map((b) => PRESS + 0.15 + (t > 9.3 ? b + Math.floor((t - 9.3) / 2) * 2 : b))) {
+        const r = (t - start) * SPEED;
+        if (r <= 0 || r > 9.5) continue;
+        s.fade(1 - r / 9.5, () => {
+          s.poly(Array.from({ length: 48 }, (_, i) => [mid + Math.cos(i / 7.64) * r, mid + Math.sin(i / 7.64) * r, 0]), null, LIME);
+          ctx.lineWidth *= 3;
+          ctx.stroke();
+        });
+      }
+      // Late traffic, each car keeping to its own street.
+      const cars = [0, 1, 2, 3, 4].map((i) => {
+        const along = ((t * (0.05 + noise(i) * 0.03) + noise(i + 7)) % 1) * (N * GAP + 1) - 0.8, street = [2, 5, 4, 6, 1][i]! * GAP - 0.52;
+        return i % 2 ? { x: along, y: street, w: 0.42, d: 0.24, i } : { x: street, y: along, w: 0.24, d: 0.42, i };
+      });
+      const lots = Array.from({ length: N * N }, (_, n) => [n % N, Math.floor(n / N)] as const).sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+      let depth = -1;
+      for (const [i, j] of lots) {
+        if (i + j > depth) {
+          depth = i + j;
+          for (const c of cars) if (Math.floor((c.x + c.y) / GAP) === depth - 1) {
+            s.box(c.x, c.y, 0.02, c.w, c.d, 0.16, ["#8aa0ac", "#b5564c", "#c9b478"][c.i % 3]!);
+            s.glow(c.x + (c.w > 0.3 ? 0.5 : 0.12), c.y + (c.d > 0.3 ? 0.5 : 0.12), 0.1, 9, WARM, 0.8);
+          }
+        }
+        const [x, y] = [i * GAP, j * GAP], seed = noise(i * 13 + j * 29 + 3);
+        if (i === 3 && j === 3) {
+          const press = 1 + Math.abs(jolt(t, PRESS, 16)) * 0.1;
+          tower(s, x, y, 1.4, 1.4, 1.1 * press, "#e0701f", 5, () => WARM);
+          s.raised(1.1 * press, () => {
+            s.poly([[x + 0.2, y + 0.2, 0], [x + 0.2, y + 0.2, 1.25]], null, PAPER, false);
+            s.person(x + 0.75, y + 0.5, TEAM[0], { size: 0.42, ...idle(t, 1), gaze: 0.6, ...cheers(t, PRESS + 0.35, Infinity, 1) });
+            s.person(x + 1.2, y + 0.45, TEAM[1], { size: 0.42, ...idle(t, 2), gaze: -0.6, ...cheers(t, PRESS + 0.45, Infinity, 2) });
+            s.person(x + 0.35, y + 1.1, TEAM[2], { size: 0.42, ...idle(t, 3), gaze: 0.6, ...cheers(t, PRESS + 0.55, Infinity, 3) });
+            s.box(x + 1.12, y + 1.15, 0, 0.16, 0.16, 0.24, STEEL_BLUE);
+            s.box(x + 1.15, y + 1.18, 0.24, 0.1, 0.1, t > PRESS ? 0.02 : 0.07, "#e0604c");
+            // Up on the toes, then down on the button.
+            const wind = during(t, 0.55, PRESS - 0.05, 0.3);
+            s.person(x + 0.85, y + 1.12, YOU, {
+              size: 0.42, ...idle(t, 0), gaze: t < PRESS ? 0.7 : 0, hop: wind * 0.09, lean: t < PRESS + 0.2 ? ease(t, PRESS - 0.1, 0.12) * 0.12 : 0, arms: [0, 0.75 * wind], ...cheers(t, PRESS + 0.3, Infinity, 0),
+            });
+          });
+          s.glow(x + 0.2, y + 0.2, 2.35, 26 + 8 * Math.sin(t * 5) + 30 * during(t, PRESS + 0.1, PRESS + 0.35, 0.2), LIME, 0.25 + 0.75 * ease(t, PRESS + 0.05, 0.2));
+          continue;
+        }
+        const hit = PRESS + 0.15 + Math.hypot(x + 0.7 - mid, y + 0.7 - mid) / SPEED;
+        const reached = ease(t, hit, 0.9), calling = i === caller[0] && j === caller[1] && t > 4.8;
+        if (offices) {
+          tower(s, x, y, 1.4, 1.4, height(i, j), "#4a6159", i * 7 + j, (n) => calling ? WARM : n < reached * 0.55 ? LIME : n > 0.88 ? "#b8a878" : "#22352e");
+        } else {
+          house(s, x, y, seed, calling ? WARM : seed < reached * 0.75 ? LIME : seed > 0.9 ? "#b8a878" : "#22352e");
+        }
+      }
+      const [ci, cj] = caller as [number, number];
+      s.say(ci * GAP + 0.7, cj * GAP + 0.7, FIRST_ORDER[product], spring(t, 4.9, 0.35), height(ci, cj) + 0.15, 1.15);
+    },
+  };
+}
+const STEEL_BLUE = "#8aa0ac";
+
+/** The first customer to hand their work over. */
+const CUSTOMER: Look = { shirt: "#4f9a8a", hair: "#8c4a1f", skin: "#f0c9a4" };
+
+/** When the app is told to feed the cat. */
+const DINNERS = [4.3, 4.85, 5.4];
+
+/** What the customer sees: a terminal that fixes its own bug. Drawn 224 by 104. */
+function terminal(c: CanvasRenderingContext2D, t: number) {
+  rect(c, 0, 0, 224, 104, "#0c1a15");
+  c.font = "600 13px ui-monospace, monospace";
+  const typed = "> fix the login bug".slice(0, 2 + Math.floor(clamp((t - 0.5) / 0.9) * 17));
+  c.fillStyle = "#8fb39c";
+  c.fillText(typed, 10, 20);
+  if (t < 1.9) c.fillRect(12 + c.measureText(typed).width, 9, 7, 13);
+  c.fillStyle = LIME;
+  const lines: [from: number, text: string][] = [[1.9, "reading 41 files"], [2.6, "found it: line 212"], [3.3, "testing"], [5.2, "fixed. so sorry."]];
+  lines.forEach(([from, text], i) => c.fillText(text.slice(0, Math.floor(clamp((t - from) / 0.4) * text.length)), 10, 40 + i * 18));
+  for (let i = 0; i < 9 && t > 3.6; i++) rect(c, 76 + i * 15, 66, 10, 10, t > 3.9 + i * 0.13 ? LIME : "#e0604c", false);
+}
+
+/** What the customer sees: an app that builds itself, then gets tried out. Drawn 224 by 104. */
+function builder(c: CanvasRenderingContext2D, t: number) {
+  rect(c, 0, 0, 224, 104, PAPER);
+  rect(c, 0, 0, 224, 11, "#8fa396");
+  ["#e0604c", "#f0d35c", LIME].forEach((dot, i) => { c.fillStyle = dot; c.beginPath(); c.arc(8 + i * 9, 5.5, 2.6, 0, 7); c.fill(); });
+  c.fillStyle = INK;
+  c.font = "600 13px Archivo, sans-serif";
+  wrap("An app that feeds my cat".slice(0, Math.floor(clamp((t - 0.5) / 0.9) * 24)), 12).forEach((line, i) => c.fillText(line, 9, 32 + i * 16));
+  // The app, one piece at a time.
+  const piece = (from: number, x: number, y: number, draw: () => void) => {
+    const grown = spring(t, from, 0.35);
+    if (grown <= 0) return;
+    c.save();
+    c.translate(x, y);
+    c.scale(grown, grown);
+    draw();
+    c.restore();
+  };
+  piece(1.9, 164, 57, () => rect(c, -50, -40, 100, 80, "#dfe9f5"));
+  piece(2.5, 164, 41, () => {
+    c.fillStyle = "#e0701f";
+    c.beginPath();
+    c.moveTo(-14, -4); c.lineTo(-13, -18); c.lineTo(-5, -12); c.lineTo(5, -12); c.lineTo(13, -18); c.lineTo(14, -4);
+    c.arc(0, -1, 14, 0, Math.PI);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = INK;
+    for (const x of [-5, 5]) { c.beginPath(); c.arc(x, -3, 1.8, 0, 7); c.fill(); }
+    c.beginPath(); c.moveTo(-3, 4); c.lineTo(0, 6); c.lineTo(3, 4); c.stroke();
+  });
+  const fed = DINNERS.filter((at) => t > at).length;
+  const down = DINNERS.some((at) => t > at && t < at + 0.15);
+  c.textAlign = "center";
+  piece(3.1, 164, 70, () => {
+    rect(c, -30, -9, 60, 18, down ? "#2c6e49" : "#3f9c6b");
+    c.fillStyle = PAPER; c.font = "700 11px Archivo, sans-serif"; c.fillText("FEED", 0, 4);
+  });
+  piece(3.6, 164, 91, () => { c.fillStyle = INK; c.font = "600 10px Archivo, sans-serif"; c.fillText(`Dinners today: ${fed}`, 0, 0); });
+  c.textAlign = "start";
+  const p = ease(t, 3.6, 0.7);
+  pointer(c, 40 + 148 * p, 92 - 25 * p, ease(t, 1.7, 0.3));
+}
+
+/** A mouse pointer that nobody is holding. */
+function pointer(c: CanvasRenderingContext2D, x: number, y: number, shown: number) {
+  c.save();
+  c.globalAlpha *= shown;
+  c.translate(x, y);
+  c.beginPath();
+  c.moveTo(0, 0); c.lineTo(0, 15); c.lineTo(4, 11.5); c.lineTo(7, 17); c.lineTo(9.5, 15.8); c.lineTo(6.8, 10.5); c.lineTo(11, 10); c.closePath();
+  c.fillStyle = PAPER; c.fill(); c.stroke();
+  c.restore();
+}
+
+export function coding(product: ProductId): Scene {
+  const typed = product === "cli";
+  const LEAVES = 1.75;
+  return {
+    length: 6.6, night: true, centre: [5, 2.8, 2.2], size: [430, 410],
+    alt: `Someone at home types a request, stretches and walks off to an armchair. Behind them, a big screen carries on alone: ${typed
+      ? "it finds a bug, turns a row of red tests green and apologises. Their cat curls up on the warm laptop"
+      : "an app for feeding a cat builds itself, and the pointer tries it out. Their cat has three dinners"}. The sky outside gets light. They're asleep before it's done.`,
+    draw(s, t) {
+      // The whole night goes by.
+      const dawn = ease(t, 4, 2.2);
+      room(s, 10, 5.6, 5.2, "#93a3ae", "#8a7f70");
+      s.dim(0.45 - dawn * 0.13);
+      s.on("right", 0, 4.6, 4.1, (c) => {
+        c.strokeStyle = INK;
+        rect(c, 0, 0, 62, 50, blend("#152536", "#f0b48a", dawn));
+        c.save();
+        c.beginPath(); c.rect(0, 0, 62, 50); c.clip();
+        const p = clamp(t / 4.8);
+        c.fillStyle = "#e8eed8";
+        c.beginPath(); c.arc(8 + p * 46, 34 - Math.sin(p * Math.PI) * 24 + p * 22, 5, 0, 7); c.fill();
+        c.fillStyle = "#ffe2a0";
+        c.beginPath(); c.arc(20, 62 - dawn * 20, 9, 0, 7); c.fill();
+        c.fillStyle = blend("#0e1a26", "#7a6a70", dawn);
+        for (let i = 0; i < 5; i++) { const h = 8 + noise(i + 4) * 11; c.fillRect(i * 13 - 1, 50 - h, 13, h); }
+        c.restore();
+        c.beginPath(); c.moveTo(31, 0); c.lineTo(31, 50); c.moveTo(0, 25); c.lineTo(62, 25); c.stroke();
+      });
+      s.on("left", 0.7, 0, 4.85, (c) => { c.strokeStyle = INK; (typed ? terminal : builder)(c, t); });
+      s.glow(5, 0.4, 3, 190, typed ? LIME : "#cfe0ff", 0.2 + 0.14 * ease(t, 5.2, 0.5));
+      s.glow(0.4, 3.6, 3, 130, "#ffb98a", dawn * 0.35);
+
+      plant(s, 0.7, 1.1, 1.3);
+      // The chair's back and seat, then whoever is in it, then the arm nearest us.
+      const walked = ease(t, LEAVES + 0.35, 1.25), seated = walked >= 1;
+      const sat = jolt(t, LEAVES + 1.6, 18) * 0.05;
+      s.box(7, 2.4, 0, 1.9, 0.4, 1.5, "#a9626a");
+      s.box(7, 2.8, 0, 1.9, 1.1, 0.5 + sat, "#a9626a");
+      s.box(7, 2.8, 0.5, 0.35, 1.1, 0.35, "#a9626a");
+      const asleep = t > 4.1;
+      if (seated) {
+        s.ctx.save();
+        // A sitting figure stops at the waist, so bring that down to the cushion and give them a lap.
+        s.ctx.translate(0, 15 - (0.5 + sat) * UNIT);
+        const nod = asleep ? 0.75 + Math.sin(t * 2.2) * 0.12 : ease(t, 3.6, 0.5) * 0.5 * Math.abs(Math.sin((t - 3.6) * 5));
+        s.person(7.95, 3.2, CUSTOMER, { sit: true, size: 1.15, gaze: -0.8, asleep: asleep || (t > 3.75 && t < 3.95), droop: nod, lean: asleep ? 0.1 * ease(t, 4.1, 0.6) : 0 });
+        s.ctx.restore();
+        s.box(7.67, 3.2, 0.5, 0.56, 0.75, 0.22, "#33443c");
+      }
+      s.box(8.55, 2.8, 0.5, 0.35, 1.1, 0.35, "#a9626a");
+
+      const up = t > LEAVES;
+      desk(s, 2.6, 3.2, up ? null : CUSTOMER, { size: 1.15, hop: Math.abs(Math.sin(t * 14)) * (t > 0.5 && t < 1.4 ? 0.04 : 0), ...(t > 1.45 ? { mood: "happy" } : {}) });
+      s.glow(4, 3.6, 1.2, 55, typed ? LIME : "#cfe0ff", 0.35);
+      s.box(2.95, 3.75, 0.85, 0.16, 0.16, 0.2, "#e8eed8");
+      if (up && !seated) {
+        const stretch = during(t, LEAVES, LEAVES + 0.5, 0.2);
+        s.person(3.6 + 4.3 * walked, 3.05 + 0.85 * walked, CUSTOMER, { size: 1.15, gaze: 0.8, ...(walked > 0 ? { walk: t * 9 } : {}), arms: [stretch, stretch], ...(stretch > 0.3 ? { mood: "shock", blink: true } : {}) });
+      }
+
+      if (typed) {
+        // Wherever there's a warm keyboard.
+        const [strolls, leaps] = [ease(t, 2.7, 1), ease(t, 3.85, 0.4)];
+        const [x, y] = [6 - 1.1 * strolls - 0.45 * leaps, 4.8 - 0.2 * strolls - 0.75 * leaps];
+        const z = 0.85 * leaps + Math.sin(leaps * Math.PI) * 0.5;
+        if (t > 4.6) cat(s, 4.4, 3.85, GINGER, t, { size: 1.15, z: 0.85, asleep: true });
+        else cat(s, x, y, GINGER, t, { size: 1.15, z, gaze: -0.8, ...((strolls > 0 && strolls < 1) || (leaps > 0 && leaps < 1) ? { walk: t * 10 } : {}) });
+      } else {
+        const fed = DINNERS.reduce((sum, at) => sum + ease(t, at + 0.2, 0.3), 0);
+        // The feeder it has got hold of, with a hopper on top and a spout over the bowl.
+        const { ctx } = s;
+        s.box(5.35, 4.1, 0, 0.6, 0.6, 1.05, "#c9d6d0");
+        s.box(5.45, 4.2, 1.05, 0.4, 0.4, 0.3, "#8a5a2c");
+        s.box(5.55, 4.7, 0.62, 0.22, 0.2, 0.14, STEEL);
+        const [bx, by] = s.at(5.9, 5, 0);
+        const dish = (y: number, rx: number, ry: number, fill: string) => { ctx.beginPath(); ctx.ellipse(bx, y, rx, ry, 0, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
+        dish(by, 7.5, 3.6, "#41688f");
+        dish(by - 3, 8.5, 3.8, "#5a86b8");
+        dish(by - 3, 6, 2.3, "#33485c");
+        ctx.fillStyle = "#c98a4a";
+        for (const at of DINNERS) for (let k = 0; k < 6; k++) {
+          const p = (t - at - k * 0.03) / 0.25;
+          if (p > 0 && p < 1) { ctx.beginPath(); ctx.arc(bx - 6 + 5 * p + noise(k) * 4, by - 17 + 14 * p ** 2, 1.5, 0, 7); ctx.fill(); }
+        }
+        cat(s, 6.65, 5, GINGER, t, { size: 1.2, girth: 1 + fed * 0.16, gaze: t < DINNERS[0]! ? (t < 2 ? -0.4 : -1) : -0.3, eating: Math.max(...DINNERS.map((at) => during(t, at + 0.2, at + 0.42, 0.12))), blink: t > 6.1 && t < 6.5 });
+      }
+      s.say(7.95, 3.2, "Zzz", spring(t, 4.4, 0.35) * (1 + Math.sin(t * 2.2) * 0.04), 2.15);
+    },
+  };
+}
+
+export function board(amount: number): Scene {
+  const bundles = clamp(Math.round(amount / 200), 3, 24);
+  const FALL = 3.35, COUNTED = FALL + 1.4, ASKS = 6;
+  return {
+    length: 7.2, night: false, centre: [4.4, 3, 1.1], size: [420, 330],
+    alt: "Three people in suits, with briefcases, file into a meeting room and sit down. You sign a contract and bundles of money thump on to the table. They nod. Then all three turn to look at you, and one asks about revenue. You shrink.",
+    camera: (t) => pan(t, 2, 3.5, { centre: [4.4, 3, 1.1], closer: 1 }, { centre: [4.3, 2.8, 1.15], closer: 1.08 }),
+    draw(s, t) {
+      room(s, 9, 6, 3.3, "#eef3e2", "#c3d2b0");
+      for (const x of [0.7, 3.5, 6.3]) s.on("left", x, 0, 2.9, (c) => {
+        rect(c, 0, 0, 54, 42, "#bcd6dc");
+        c.save();
+        c.beginPath(); c.rect(0, 0, 54, 42); c.clip();
+        c.fillStyle = "#e6f1f2";
+        for (let i = 0; i < 2; i++) { c.beginPath(); c.ellipse(((t * 1.6 + i * 40 + x * 9) % 90) - 15, 9 + i * 7, 11, 3, 0, 0, 7); c.fill(); }
+        for (let i = 0; i < 6; i++) { const h = 8 + noise(i + x) * 24; rect(c, i * 10 - 2, 42 - h, 9, h, "#8fa9a4", false); }
+        c.restore();
+      });
+      const seats = [2.7, 4.7, 6.7], asking = t > ASKS;
+      BOARD.forEach((who, i) => {
+        const p = ease(t, 0.1 + i * 0.45, 1.5);
+        const x = 10 + (seats[i]! - 10) * p;
+        // Two of them approve, one after the other. The third waits.
+        const nod = i < 2 ? Math.max(0, Math.sin((t - 4.9 - i * 0.4) * 9)) * during(t, 4.9 + i * 0.4, 5.4 + i * 0.4, 0.15) : 0;
+        s.fade((10.2 - x) * 2, () => s.person(x, 1.9, who, p < 1 ? { walk: t * 10, gaze: -0.6, carry: "case" }
+          : { sit: true, ...idle(t, i + 5), gaze: asking ? -1 : t > FALL && t < COUNTED ? 0 : -0.4, droop: nod * 0.7, ...(asking ? { blink: false } : t > FALL && t < COUNTED + 0.4 && i < 2 ? { mood: "happy" } : {}) }));
+        if (p >= 1) s.box(x - 0.72, 1.7, 0, 0.16, 0.5, 0.42, "#6b4a2c");
+      });
+      const sink = ease(t, ASKS + 0.25, 0.7), signing = during(t, 2.45, 3.2);
+      s.raised(-0.32 * sink, () => s.person(0.9, 3.6, YOU, {
+        ...idle(t, 0), gaze: asking ? 1 - 1.6 * ease(t, ASKS + 0.7, 0.3) : 1, arms: [0, signing * (0.35 + Math.sin(t * 22) * 0.03) + (t > COUNTED && !asking ? 0.12 : 0)], lean: signing * 0.12,
+        droop: sink * 0.35, ...(t > FALL && !asking ? { mood: t < COUNTED ? "shock" : "happy" } : asking ? { mood: "sad" } : {}),
+      }));
+      const land = Array.from({ length: bundles }, (_, b) => FALL + b * ((COUNTED - FALL) / bundles));
+      const thump = land.reduce((sum, at) => sum + Math.abs(jolt(t, at + 0.36, 20)), 0) * 0.018;
+      s.raised(-Math.min(0.05, thump), () => {
+        table(s, 1.6, 2.4, 6.4, 1.7, 0.8, PINE);
+        s.drop(t, 1.9, (z) => s.on("top", 1.9, 2.9, 0.9 + z, (c) => {
+          rect(c, 0, 0, 16, 22, PAPER);
+          c.fillStyle = "#8fa396";
+          for (let l = 0; l < 4; l++) c.fillRect(3, 3 + l * 3, 10, 1);
+          c.save();
+          c.beginPath(); c.rect(0, 14, 2 + 13 * ease(t, 2.6, 0.6), 8); c.clip();
+          c.strokeStyle = "#1f6fd6";
+          c.beginPath(); c.moveTo(3, 19); c.bezierCurveTo(6, 13, 7, 22, 9, 17); c.bezierCurveTo(10, 15, 11, 20, 14, 17); c.stroke();
+          c.restore();
+        }));
+        land.forEach((at, b) => {
+          const spot = b % 8, layer = Math.floor(b / 8);
+          s.drop(t, at, (z) => {
+            const [x, y] = [3.6 + (spot % 4) * 0.72, 2.75 + Math.floor(spot / 4) * 0.55];
+            s.box(x, y, 0.9 + layer * 0.2 + z, 0.62, 0.42, 0.18, "#8cb87c");
+            s.on("top", x + 0.24, y, 1.08 + layer * 0.2 + z, (c) => rect(c, 0, 0, 4, 0.42 * UNIT, PAPER, false));
+          });
+        });
+      });
+      plant(s, 8.4, 5.2, 0.9);
+      // Each lets the last one finish. The third sits higher, clear of the others' faces.
+      const lines: [seat: number, from: number, until: number, text: string][] = [[0, 4.9, 5.75, "Love it."], [1, 5.3, 5.95, "Love it."], [2, ASKS, Infinity, "And the revenue?"]];
+      for (const [i, from, until, text] of lines) s.say(seats[i]!, 1.9, text, spring(t, from, 0.3) * (1 - ease(t, until, 0.15)), i === 2 ? 1.95 : 1.85, 1, i === 2 ? 40 : 0);
+    },
+  };
+}
+
+const DESKS = [[1, 1.5], [3.9, 1.5], [6.8, 1.5], [1, 4.6], [6.4, 4.6]] as const;
+
+export function hire(role: Role): Scene {
+  const SAYS = 4.7, engineer = role === "engineer";
+  return {
+    length: 6.2, night: false, centre: [4.7, 3.4, 0.9], size: [440, 345],
+    alt: `Your team is at work in a small office. A new colleague walks in with a box, stops to look round, and unpacks a small plant at the empty desk while everyone waves. They ask "${engineer ? "Who wrote this?" : "Is that axis labelled?"}" and everyone sinks behind their screens.`,
+    draw(s, t) {
+      officeWalls(s);
+      [YOU, ...TEAM].forEach((who, i) => {
+        const [x, y] = DESKS[i]!;
+        const duck = ease(t, SAYS + 0.35 + [0.1, 0, 0.22, 0.4][i]!, 0.45);
+        const peek = i === 0 ? during(t, 5.85, 6.4, 0.25) * 0.5 : 0;
+        const busy = t < 0.7;
+        desk(s, x, y, who, {
+          ...idle(t, i), hop: (busy ? Math.abs(Math.sin(t * 13 + i)) * 0.03 : 0) - 0.3 * (duck - peek), droop: 0.5 * duck,
+          gaze: busy ? 0 : t < SAYS + 0.3 ? 0.9 : engineer ? -0.9 : [-0.9, -0.9, -0.9, 0.2][i]!, ...waves(t, 2.75, 3.9, i),
+          ...(duck > 0 ? { mood: "shock" } : {}),
+        });
+      });
+      plant(s, 4.8, 5.2);
+      const [x, y] = DESKS[4];
+      // In at the door, a look round, then on to the desk.
+      const p = 0.42 * ease(t, 0.3, 0.9) + 0.58 * ease(t, 1.6, 1);
+      const pausing = t > 1.15 && t < 1.65;
+      const at = 10.4 + (x + 1 - 10.4) * p;
+      const glare = t > SAYS;
+      s.fade((10.4 - at) * 2.5, () =>
+        s.person(at, y - 0.15, NEWCOMER, p < 1
+          ? { ...(pausing ? {} : { walk: t * 9 }), carry: "box", gaze: pausing ? -Math.cos((t - 1.15) * 9) : -0.8 }
+          : { sit: true, ...idle(t, 8), hop: 0.1 * jolt(t, 2.65, 16), gaze: glare ? (engineer ? 0 : -1) : t < 4 ? -0.8 : 0, droop: glare && engineer ? 0.25 : 0, ...waves(t, 3, 3.8), ...(t > 4 && !glare ? { mood: undefined } : {}) }));
+      desk(s, x, y, null, {}, spring(t, 3.7, 0.4));
+      if (p >= 1) {
+        s.box(x + 0.15, y + 0.3, 0.85, 0.55, 0.45, 0.4, CARD);
+        s.drop(t, 3.2, (z) => plant(s, x + 0.35, y + 0.85, 0.36, 0.85 + z * 0.3));
+      }
+      s.say(x + 1, y - 0.15, engineer ? "Who wrote this?" : "Is that axis labelled?", spring(t, SAYS, 0.35), 1.8, 1, engineer ? -34 : -48);
+    },
+  };
+}
+
+/** How long a plate has been left, and so how badly it wobbles. */
+const wobble = (t: number, tended: number[]) => {
+  const last = tended.filter((at) => at <= t).at(-1) ?? -0.8;
+  return clamp((t - last) / 1.9) ** 1.6;
+};
+
+export const managers: Scene = {
+  length: 6.8, night: false, centre: [4.8, 3.2, 1.2], size: [440, 370],
+  alt: "You run between three spinning plates on poles, keeping them all up. Two people with lanyards walk in, one with a clipboard, steady the plates and set a fourth one spinning. You're left with empty hands. One of them says: \"Quick catch-up?\"",
+  camera: (t) => pan(t, 1.9, 1.6, { centre: [4.2, 2.9, 1.25], closer: 1.2 }, { centre: [4.8, 3.2, 1.2], closer: 1 }),
+  draw(s, t) {
+    const { ctx } = s;
+    officeWalls(s);
+    const HELD = [3.6, 3.6, 3, 4.4], POLES = [1.5, 3.7, 5.9, 8.1], ROW = 3.1, TALL = 2.15;
+    /** Your round: where you are when, before there's anybody to help. */
+    const rounds: [at: number, pole: number][] = [[0, 0], [0.75, 2], [1.45, 1], [2.15, 0], [2.8, 1]];
+    let x = POLES[0]!, running = false;
+    rounds.slice(1).forEach(([at, pole], i) => {
+      const p = ease(t, at - 0.42, 0.42);
+      x += (POLES[pole]! - POLES[rounds[i]![1]]!) * p;
+      running ||= p > 0 && p < 1;
+    });
+    const off = ease(t, 3.75, 0.7);
+    [TEAM[0], TEAM[1], TEAM[2]].forEach((who, i) => {
+      const dx = [1, 3.9, 6.8][i]!;
+      desk(s, dx, 0.7, who, { ...idle(t, i + 1), gaze: t < 3 ? clamp((x - dx - 1) * 0.5, -1, 1) : 0.3, ...(t < 2.9 ? { mood: "shock" } : t > 4.8 ? { mood: "happy" } : {}) });
+    });
+    const plate = (i: number) => {
+      const up = i < 3 ? 1 : ease(t, 4, 0.35);
+      if (up <= 0) return;
+      const tended = rounds.filter(([, pole]) => pole === i).map(([at]) => at);
+      const loose = i === 3 ? 0.5 * (1 - ease(t, HELD[3]!, 0.5)) : wobble(t, tended) * (1 - ease(t, HELD[i]!, 0.35));
+      const lean = Math.sin(t * 7 + i * 2) * (0.03 + loose * 0.2);
+      s.box(POLES[i]! - 0.2, ROW - 0.2, 0, 0.4, 0.4, 0.08, "#5b6c66");
+      ctx.save();
+      ctx.translate(...s.at(POLES[i]!, ROW, 0.08));
+      ctx.rotate(lean);
+      ctx.strokeStyle = INK;
+      const line = ctx.lineWidth, top = -TALL * UNIT * up;
+      ctx.lineWidth = line * 2.6;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, top); ctx.stroke();
+      ctx.lineWidth = line;
+      ctx.translate(0, top);
+      ctx.rotate(Math.sin(t * 9 + i) * (0.05 + loose * 0.32));
+      const oval = (rx: number, ry: number, y: number, fill: string) => { ctx.beginPath(); ctx.ellipse(0, y, rx, ry, 0, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
+      oval(15, 5, 0, "#c9d6d0");
+      oval(15, 5, -1.6, PAPER);
+      oval(8, 2.4, -1.8, "#dfe9e2");
+      // A mark on the rim, so it can be seen to turn.
+      const turn = t * 8 + i * 2;
+      for (const a of [turn, turn + Math.PI]) { ctx.beginPath(); ctx.ellipse(Math.cos(a) * 11.5, -1.7 + Math.sin(a) * 3.7, 2, 0.9, 0, 0, 7); ctx.fillStyle = i === 3 ? "#1f8f7a" : "#e0701f"; ctx.fill(); }
+      ctx.restore();
+    };
+    POLES.forEach((_, i) => plate(i));
+
+    const freed = t > 3.6;
+    const you = { x: x + 0.42 + (4.2 - x - 0.42) * off, y: ROW + 0.35 + 1.75 * off };
+    const spare = ease(t, 4.7, 0.4), asked = t > 5.75;
+    const people = [
+      { depth: you.y, draw: () => s.person(you.x, you.y, YOU, {
+        ...idle(t, 0), gaze: freed ? (t < 4.6 ? (t < 4.1 ? 0.9 : -0.9) : asked ? 0.8 : 0) : running ? 0 : -0.5, ...(running || (off > 0 && off < 1) ? { walk: t * 13 } : {}),
+        arms: freed ? [0.3 * spare * (1 - 0.6 * ease(t, 6, 0.3)), 0.3 * spare * (1 - 0.6 * ease(t, 6, 0.3))] : [0.85, running ? 0.5 : 0.15],
+        ...(freed ? (asked ? { mood: "sad", droop: 0.5 * ease(t, 5.95, 0.3) } : t > 4.7 ? { mood: "happy" } : {}) : { mood: "shock" }),
+      }) },
+      ...MANAGERS.map((who, i) => {
+        // One takes a pole on either side. The other takes the last, sets up a fourth and comes over for a word.
+        const p = ease(t, 1.7 + i * 0.45, i ? 1.5 : 1.15), on = i ? 0 : ease(t, 3.45, 0.5), over = i ? 0 : ease(t, 4.7, 0.6);
+        const target = i ? (POLES[0]! + POLES[1]!) / 2 : POLES[2]! - 1;
+        const mx = 11 + (target - 11) * p + 2.15 * on - 0.75 * over, my = ROW + 0.4 + 1.5 * over + (i ? 1.3 * Math.sin(p * Math.PI) : 0);
+        const walking = [p, on, over].some((k) => k > 0 && k < 1);
+        const holds = i ? during(t, 3.4, 4.6, 0.2) : Math.max(during(t, 2.8, 3.4, 0.2), during(t, 3.95, 4.55, 0.2));
+        return { depth: my + 0.01 * i, draw: () => s.fade(p * 8, () => s.person(mx, my, who, {
+          ...idle(t, i + 5), gaze: p < 1 || over ? -0.8 : i ? 0.6 : 0.4, ...(walking ? { walk: t * 9 } : {}), ...(i ? {} : { carry: "clipboard" }),
+          arms: [i ? 0.7 * holds : 0, 0.7 * holds], ...(t > 4.7 ? { mood: "happy" } : {}),
+        })) };
+      }),
+    ];
+    for (const { draw } of people.sort((a, b) => a.depth - b.depth)) draw();
+    plant(s, 8.9, 5.9);
+    s.say(POLES[2]! + 0.4, ROW + 1.9, "Quick catch-up?", spring(t, 5.6, 0.3), 1.85, 1, 28);
+  },
+};
+
+const SUITS = ["#7f8fa0", "#93877a", "#6f8a8c", "#8a8296"], JUMPERS = ["#c9873a", "#4f9a8a", "#d98fb0", "#6f9a4a", "#a9626a", "#5a78b8"];
+const HAIR = ["#1b1a1a", "#5a3a22", "#8c4a1f", "#dcdcd6", "#c9803a", "#3a2a4a"], SKIN = ["#f0c9a4", "#8a5a3c", "#d9a27a", "#5f3d29", "#e3b48c"];
+
+export function takeoff(market: Market): Scene {
+  const offices = market === "Enterprise";
+  const any = (list: string[], n: number) => list[Math.floor(noise(n) * list.length)]!;
+  const customers: Look[] = Array.from({ length: 26 }, (_, i) => ({
+    shirt: any(offices ? SUITS : JUMPERS, i * 3 + 1), hair: any(HAIR, i * 5 + 2), skin: any(SKIN, i * 7 + 3), ...(offices ? { tie: "#2f6fb0" } : {}),
+  }));
+  /** The line runs back from the hatch, turns at the kerb twice and goes out of the picture. */
+  const corners: [number, number][] = [[6, 4.2], [6, 6], [1.2, 6], [1.2, 8.4], [15, 8.4]];
+  const along = (d: number): [number, number, number] => {
+    for (let i = 1; i < corners.length; i++) {
+      const [[x, y], [u, v]] = [corners[i - 1]!, corners[i]!];
+      const length = Math.abs(u - x) + Math.abs(v - y);
+      if (d <= length || i === corners.length - 1) return [x + ((u - x) * d) / length, y + ((v - y) * d) / length, Math.sign(x - u) || 0.3];
+      d -= length;
+    }
+    return [0, 0, 0];
+  };
+  const FLOOD = 1.5;
+  const wide = { centre: [5.2, 4.7, 1] as Scene["centre"], closer: 1 };
+  return {
+    length: 6.6, night: false, centre: wide.centre, size: [500, 400],
+    alt: `Your small orange office has a hatch on the street, and one customer. You look bored on the roof. Then ${offices ? "people in suits" : "people in bright jumpers"} pour in and the queue doubles back twice and reaches the end of the street, while the ${offices ? "office blocks" : "houses"} behind light up. You hold your head in your hands.`,
+    camera: (t) => pan(t, FLOOD + 0.1, 2.2, { centre: [6, 3, 1.7], closer: 1.75 }, wide),
+    draw(s, t) {
+      s.box(-1, -1, -0.3, 13.2, 11, 0.3, "#b9c6b0");
+      s.box(-1, 5.1, 0, 13.2, 0.12, 0.05, "#dfe7d6");
+      s.poly([[-1, 7.25, 0], [12.2, 7.25, 0]], null, "#a3b09a", false);
+      const lit = (n: number) => (n < 0.15 + 0.7 * ease(t, FLOOD + n * 1.6, 0.6) ? "#fff0b8" : "#5c7078");
+      const spots: [number, number][] = [[-0.5, -0.6], [1.6, -0.6], [9.6, -0.6], [-0.5, 1.7], [1.6, 1.7], [9.6, 1.7]];
+      for (const [i, [x, y]] of spots.entries()) {
+        if (offices) tower(s, x, y, 1.5, 1.5, 1.9 + noise(i + 5) * 1.5 - (y > 0 ? 0.5 : 0), "#8fa9a4", i + 3, lit);
+        else house(s, x, y, noise(i + 2), lit(noise(i * 3 + 1)));
+      }
+      // The shop shakes a little while they pour in.
+      const squeeze = 1 + 0.025 * Math.abs(Math.sin(t * 7)) * during(t, FLOOD + 0.5, 6);
+      const [bx, by, bw, bd, bh] = [4.3, 0.6, 3.4, 2.6, 2.1 * squeeze];
+      s.box(bx, by, 0, bw, bd, bh, "#e0701f");
+      s.on("right", bx + bw, by + bd, bh, (c) => { rect(c, 12, 11, 17, 15, WARM); rect(c, 40, 11, 17, 15, WARM); });
+      s.on("left", bx, by + bd, bh, (c) => {
+        rect(c, 7, 22, 15, bh * UNIT - 22, "#8c4215");
+        rect(c, 31, 16, 48, 21, "#3a2116");
+      });
+      s.ctx.save();
+      // Whoever is on the hatch stands behind its sill.
+      const [hx, hy] = s.at(bx, by + bd, bh);
+      s.ctx.beginPath();
+      for (const [u, v] of [[31, -20], [79, -20], [79, 37], [31, 37]] as const) s.ctx.lineTo(hx + u * 0.866, hy + u * 0.5 + v);
+      s.ctx.clip();
+      s.raised(-0.2, () => s.person(6.35, by + bd - 0.05, TEAM[1], { sit: true, size: 0.95, ...idle(t, 2), gaze: -0.4, hop: during(t, FLOOD, 9) * Math.abs(Math.sin(t * 12)) * 0.06, ...(t < FLOOD ? { mood: "happy" } : { mood: "shock" }) }));
+      s.ctx.restore();
+      s.box(bx + 1.15, by + bd, 0.66, 1.95, 0.26, 0.08, WOOD);
+      // An awning, and the number being served.
+      for (let i = 0; i < 6; i++) {
+        const [a, b] = [bx + 1.1 + i * 0.34, bx + 1.1 + (i + 1) * 0.34];
+        s.poly([[a, by + bd, bh - 0.35], [b, by + bd, bh - 0.35], [b, by + bd + 0.35, bh - 0.52], [a, by + bd + 0.35, bh - 0.52]], i % 2 ? PAPER : "#c8475a");
+      }
+      const you = { x: bx + 0.75, y: by + 1.5 };
+      s.raised(bh, () => {
+        const shocked = t > FLOOD + 0.55, held = 1.25 * ease(t, FLOOD + 0.8, 0.35);
+        s.person(you.x, you.y, YOU, { size: 0.95, ...idle(t, 0), gaze: shocked ? (t < 3.4 ? 0.9 : Math.sin(t * 1.6)) : -0.6, droop: shocked ? 0 : 0.35, arms: [held, held], hop: jolt(t, FLOOD + 0.55, 14) * 0.12, ...(shocked ? { mood: "shock" } : {}) });
+        for (const px of [bx + 1.75, bx + 3]) s.box(px, by + 1.9, 0, 0.08, 0.08, 0.35, STEEL_BLUE);
+        s.box(bx + 1.6, by + 1.86, 0.35, 1.65, 0.14, 0.85, INK);
+        s.on("left", bx + 1.6, by + 2, 1.2, (c) => {
+          c.textAlign = "center";
+          c.fillStyle = "#8fb39c"; c.font = "700 6.5px Archivo, sans-serif"; c.fillText("NOW SERVING", 21.5, 8);
+          c.fillStyle = LIME; c.font = "700 13px ui-monospace, monospace";
+          c.fillText(String(Math.floor(2 + 998 * ease(t, FLOOD + 0.4, 5.4) ** 1.5)).padStart(4, "0"), 21.5, 19.5);
+        });
+      });
+      const queue = customers.map((who, i) => {
+        // The first is already being served. The rest hurry in and stop behind whoever is ahead.
+        const target = i * 0.78, start = startOf(i);
+        const d = i ? Math.max(target, 19.5 - (t - start) * 9) : 0;
+        const [x, y, way] = along(d);
+        return { who, i, x, y, way, moving: d > target };
+      }).filter(({ i }) => !i || t > startOf(i));
+      for (const { who, i, x, y, way, moving } of queue.sort((a, b) => a.x + a.y - b.x - b.y)) {
+        s.fade(i ? (t - startOf(i)) * 5 : 1, () => s.person(x, y, who, {
+          size: 0.95, ...idle(t, i), back: i < 3 && !moving, ...(offices && i % 3 ? { carry: "case" } : {}),
+          ...(moving ? { walk: t * 12 + i, gaze: way, mood: "happy" } : { gaze: way * 0.7 * (noise(Math.floor(t * 0.8 + i * 0.3) + i) > 0.35 ? 1 : -1), hop: 0.02 + Math.max(0, Math.sin(t * 3 + i * 1.7)) * 0.05 }),
+        }));
+        if (!offices && i === 6) cat(s, x + 0.12, y + 0.62, GINGER, t, { size: 0.9, girth: 1.35, ...(moving ? { walk: t * 13, gaze: way } : { gaze: 0.4 }) });
+      }
+      s.box(3.2, 3.6, 0, 0.1, 0.1, 0.9, STEEL_BLUE);
+      s.on("left", 2.8, 3.72, 1.5, (c) => { rect(c, 0, 0, 25, 17, PAPER); c.fillStyle = INK; c.font = "700 6.5px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("QUEUE", 12.5, 7.5); c.fillText("HERE", 12.5, 14); });
+    },
+  };
+  /** One, then a trickle, then everybody. */
+  function startOf(i: number) {
+    return i ? FLOOD - 0.5 + 1.1 * (i / 6) ** 0.62 : -9;
+  }
+}
+
+export const profit: Scene = {
+  length: 6.8, night: true, centre: [4.6, 3.1, 1.1], size: [410, 340],
+  alt: "Evening in the office. A colleague works an adding machine whose paper tape, all in red, runs off the table and across the floor. The last line prints in green, and a single gold coin rolls out. Everyone watches it cross the table and drop. The cat puts a paw on it, and everyone cheers.",
+  camera: (t) => (t < 3 ? pan(t, 0.2, 2.2, { centre: [4.6, 3.1, 1.1], closer: 1.05 }, { centre: [4.2, 2.8, 1.1], closer: 1.42 }) : pan(t, 3.4, 1.3, { centre: [4.2, 2.8, 1.1], closer: 1.42 }, { centre: [4.6, 3.1, 1.1], closer: 1 })),
+  draw(s, t) {
+    const { ctx } = s;
+    const DING = 2.55, OUT = 2.95, EDGE = 4.05, FLAT = 5;
+    room(s, 9, 6.2, 3.4, "#c9cdb8", "#a9a78a");
+    for (const x of [0.8, 5.6]) s.on("left", x, 0, 2.9, (c) => {
+      const g = c.createLinearGradient(0, 0, 0, 40);
+      g.addColorStop(0, "#40506e"); g.addColorStop(1, "#e08a5a");
+      c.fillStyle = g; c.fillRect(0, 0, 62, 40); c.strokeRect(0, 0, 62, 40);
+      c.save();
+      c.beginPath(); c.rect(0, 0, 62, 40); c.clip();
+      for (let i = 0; i < 7; i++) { const h = 7 + noise(i + x) * 17; c.fillStyle = "#33404c"; c.fillRect(i * 9, 40 - h, 9, h); c.fillStyle = "#ffd98a"; if (noise(i * 3 + x) > 0.4) c.fillRect(i * 9 + 3, 43 - h, 2, 2.5); }
+      c.restore();
+      c.beginPath(); c.moveTo(31, 0); c.lineTo(31, 40); c.stroke();
+    });
+    s.dim(0.3);
+    s.glow(4.4, 3.2, 2.2, 210, "#ffdf8e", 0.34 + 0.1 * ease(t, FLAT + 0.2, 0.4));
+
+    const happy = FLAT + 0.35, printing = t < DING - 0.55;
+    // Where the coin is: thrown out of the drawer, along the table, off the end and down on its side.
+    const [TX, TY, TOP] = [2.4, 2.7, 0.92];
+    const hop = clamp((t - OUT) / 0.35), roll = clamp((t - OUT - 0.3) / (EDGE - OUT - 0.3)), fall = clamp((t - EDGE) / 0.35), settle = clamp((t - EDGE - 0.35) / (FLAT - EDGE - 0.35));
+    const coin = {
+      x: 4.05 + 0.2 * hop + 2.4 * roll + 0.5 * fall + 0.25 * (1 - (1 - settle) ** 2), y: 3.45 + 0.1 * roll + 0.5 * fall + 0.3 * (1 - (1 - settle) ** 2),
+      z: fall > 0 ? TOP * (1 - fall ** 2) + Math.abs(Math.sin(settle * 9)) * 0.22 * (1 - settle) : TOP + Math.sin(hop * Math.PI) * 0.45,
+    };
+    const follow = (x: number) => (t < OUT ? clamp((3.8 - x) * 0.5, -1, 1) : clamp((coin.x - x) * 0.6, -1, 1));
+    const nerves = t < DING ? 1.25 * during(t, 0.5, DING + 0.1) : 0;
+
+    s.person(5.5, 2.2, TEAM[0], { ...idle(t, 1), gaze: follow(5.5), lean: 0.06 * during(t, OUT, FLAT), ...(t < DING ? { mood: "sad" } : t < happy ? { mood: "shock" } : {}), ...cheers(t, happy + 0.1, Infinity, 1) });
+    s.person(2.1, 2.3, YOU, { ...idle(t, 0), gaze: follow(2.1), arms: [nerves, nerves], ...(t < DING ? { mood: "shock" } : {}), ...cheers(t, happy, Infinity, 0) });
+    s.person(3.7, 2.4, TEAM[2], { sit: true, ...idle(t, 3), gaze: follow(3.7), arms: [0, printing ? 0.16 + Math.abs(Math.sin(t * 9)) * 0.08 : 0], droop: printing ? 0.3 : 0, ...cheers(t, happy + 0.2, Infinity, 3), hop: 0 });
+
+    const clack = printing ? Math.abs(Math.sin(t * 18)) * 0.02 : Math.abs(jolt(t, DING, 30)) * 0.05;
+    table(s, TX, TY, 4.2, 1.3, 0.8, PINE);
+    s.box(3.35, 3, 0.9 + clack, 0.8, 0.6, 0.34, "#5b6c66");
+    s.on("left", 3.35, 3.6, 1.24 + clack, (c) => { for (let i = 0; i < 6; i++) rect(c, 3 + (i % 3) * 5.4, 2 + Math.floor(i / 3) * 3.4, 3.8, 2.2, i === 5 ? "#e0701f" : PAPER, false); });
+    s.box(3.45, 3.6, 0.9 + clack, 0.6, 0.4 * ease(t, DING + 0.2, 0.15), 0.12, "#7f918a");
+
+    // The tape: up out of the machine, over the front of the table and off across the floor.
+    const route: [number, number, number][] = [[3.2, 3.2, 1.3], [2.9, 3.5, 1.45], [2.8, 4.02, 0.95], [2.8, 4.05, 0.05], [2.6, 4.7, 0.02], [3.7, 5.2, 0.02], [4.4, 4.7, 0.02], [5.3, 5.3, 0.02], [4.3, 5.9, 0.02], [2.6, 5.7, 0.02], [1.5, 5.2, 0.02], [0.8, 4.2, 0.02]];
+    const done = 2 + (route.length - 3) * (0.35 + 0.65 * clamp(t / (DING - 0.55))) * 0.97 + 0.2 * ease(t, DING - 0.1, 0.15);
+    const at = (d: number): [number, number, number] => {
+      const i = Math.min(route.length - 2, Math.floor(d)), p = d - i;
+      const [a, b, c, e] = [route[Math.max(0, i - 1)]!, route[i]!, route[i + 1]!, route[Math.min(route.length - 1, i + 2)]!];
+      const bend = (k: 0 | 1 | 2) => 0.5 * (2 * b[k] + (c[k] - a[k]) * p + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * p * p + (3 * b[k] - a[k] - 3 * c[k] + e[k]) * p ** 3);
+      return [bend(0), bend(1), Math.max(0.02, bend(2))];
+    };
+    const steps = Math.floor(done * 14);
+    const spine = Array.from({ length: steps + 1 }, (_, i) => s.at(...at(Math.min(done, i / 14))));
+    for (const [width, colour] of [[9.4, "#6f7565"], [7.8, PAPER]] as const) {
+      ctx.save();
+      ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineCap = "butt";
+      ctx.beginPath(); for (const p of spine) ctx.lineTo(...p); ctx.stroke();
+      ctx.restore();
+    }
+    // Every line on it is a loss, but for the one just printed.
+    ctx.save();
+    for (let i = 3; i < spine.length - 1; i += 4) {
+      const [[x, y], [u, v]] = [spine[i - 1]!, spine[i + 1]!];
+      const long = Math.hypot(u - x, v - y) || 1, half = 1.4 + noise(i) * 1.3;
+      ctx.strokeStyle = t > DING - 0.05 && i === 3 ? "#1f8f4a" : "#c0392b"; ctx.lineWidth = t > DING - 0.05 && i === 3 ? 2.6 : 1.3;
+      ctx.beginPath(); ctx.moveTo((x + u) / 2 - ((v - y) / long) * half, (y + v) / 2 + ((u - x) / long) * half); ctx.lineTo((x + u) / 2 + ((v - y) / long) * half, (y + v) / 2 - ((u - x) / long) * half); ctx.stroke();
+    }
+    ctx.restore();
+    s.say(3.7, 3.2, "Ding.", spring(t, DING, 0.25) * (1 - ease(t, OUT + 0.5, 0.2)), 3.05);
+
+    s.person(0.9, 3.9, TEAM[1], { ...idle(t, 2), gaze: follow(0.9), asleep: t < DING - 0.1 && t > 0.8, ...(t > DING ? { mood: "shock" } : { mood: "sad" }), ...cheers(t, happy + 0.15, Infinity, 2) });
+    // The cat has been waiting all evening for something to happen.
+    const pounce = ease(t, FLAT - 0.15, 0.3);
+    cat(s, 8.4 - 0.65 * pounce, 4.5 - 0.35 * pounce, TABBY, t, { size: 1.15, z: Math.sin(pounce * Math.PI) * 0.35, gaze: t < FLAT ? clamp((coin.x - 8) * 0.6, -1, 0) : -0.4, blink: t > 6 && t < 6.35 });
+    if (t > OUT) {
+      const [cx, cy] = s.at(coin.x, coin.y, coin.z);
+      // It turns more slowly as it goes, then lies down.
+      const spin = Math.abs(Math.cos((t - OUT) * 11)), flat = ease(t, FLAT - 0.3, 0.3);
+      ctx.save();
+      ctx.translate(cx, cy - 4.5 * (1 - flat) - 1);
+      for (const [dy, colour] of [[1.2, "#a87b1f"], [0, "#f2c84b"]] as const) {
+        ctx.beginPath(); ctx.ellipse(0, dy, 1.4 + (5 - 1.4) * Math.max(spin, flat), 5 - 2.4 * flat, 0, 0, 7);
+        ctx.fillStyle = colour; ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+      s.glow(coin.x, coin.y, coin.z + 0.1, t > FLAT ? 30 : 22, "#ffe9a0", 0.55);
+      if (pounce >= 1) { ctx.beginPath(); ctx.ellipse(cx + 5, cy - 2, 4.2, 2, 0.25, 0, 7); ctx.fillStyle = shade(TABBY, 0.35); ctx.fill(); ctx.stroke(); }
+    }
+    plant(s, 8.2, 0.8, 1.1, 0, jolt(t, happy, 12) * 0.08);
+  },
+};

@@ -354,12 +354,21 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | First GPU rack | First experiment or training run |
 | First model in training | First training run starts; shows the chosen architecture reading, with more racks for a bigger budget |
 | First model says hello | First run to finish; what it says depends on its benchmark score |
+| Ahead of everyone | The first finished model to score above the best rival |
+| A run is lost | The first run lost after pushing on through a spike |
 | First finished technique | The last step of the first technique; names it, but looks the same however strong it is |
 | First launch | First launch; offices or homes light up, depending on the market |
 | First coding product | First launch of either; the customer goes to sleep while it fixes a bug or builds an app |
+| A market takes off | The first time the player is told that a market they sell in has taken off; the queue is made of that market's customers |
+| In the black | The first quarter in which sales, after serving costs, cover the running costs; consulting doesn't count |
 | The board arrives | The first raise; the pile of money matches the amount |
+| The managers arrive | The quarter their extra focus starts |
 | First new hire | The quarter they start |
 | Endings | Finished (a headquarters as tall as the final score), bankrupt or ousted |
+
+No action is followed by more than two scenes. Only the end of a quarter can earn more, and the ones left over play when a later quarter ends, after anything newer. An ending always plays alone, so anything still waiting then is dropped.
+
+The same people turn up throughout: the player in an orange jumper, the same first team, hires, managers and board members. So do a plant, a bicycle and a cat. For people who ask their device for less motion, each scene is its last moment as a still picture.
 
 They change no rules. Until the game is over they use only what the player already knows, so a scene can't hint at a hidden truth.
 

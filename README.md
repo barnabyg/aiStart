@@ -15,4 +15,4 @@ On Windows, double-click `run.bat` to install what is needed and open the game i
 Add `?seed=123` to the address to replay a particular game's hidden truths, or `?scenes` to watch every cut-scene.
 
 - `src/sim`: the rules, with no knowledge of the interface. Every tunable number is in `config.ts`.
-- `src/ui`: the screen. Cut-scenes are drawn in code: `milestones.ts` decides when they play and what they say, `scenes.ts` draws them. The live office is in `office.ts`.
+- `src/ui`: the screen. Cut-scenes are drawn in code: `milestones.ts` decides when they play and what they say, the `scenes-*.ts` files draw them, and `props.ts` holds the people and furniture they share. The live office is in `office.ts`.
