@@ -129,3 +129,12 @@ test("the board says which techniques rivals have, and their quality is a guess 
   assert.equal(rivalIsGuess(adopted(states[0]!), "chat"), false, "longer context does nothing for Chat");
   assert.equal(rivalIsGuess(adopted(states[2]!), "api"), false, "it has been read by now");
 });
+
+test("the board of techniques says what a reading of efficient serving means, and what serving costs once it's finished", () => {
+  const work: Action[] = [{ type: "research", technique: "serving" }, { type: "endQuarter" }];
+  const start = { ...newGame(1), cash: 1e5 };
+  const states = [start, ...play(start, [...work, ...work, ...work])];
+  assert.match(techniqueBoard(start), /Serving customers costs 25% of revenue\./);
+  assert.match(techniqueBoard(states.at(-3)!), /Efficient serving: [^"]*which would put serving at about \d+% of revenue/);
+  assert.match(techniqueBoard(states.at(-1)!), /Serving customers costs (10|15|23)% of revenue\./);
+});

@@ -207,8 +207,12 @@ export const frontierAt = (quarter: number) => C.frontierStart + C.frontierGrowt
 export const burn = (g: Game) =>
   g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead;
 
+/** The share of revenue that serving customers takes for every product, before anything one adds of its own. */
+export const baseServingCost = (g: Game): number =>
+  isFinished(g, "serving") ? C.servingCostWith[g.secret.strengths.serving] : C.servingCost;
+
 /** The share of a product's revenue that goes on serving its customers. */
-export const servingCost = (_: Game, __: ProductId): number => C.servingCost;
+export const servingCost = (g: Game, _: ProductId): number => baseServingCost(g);
 
 /** What's left of some sales once the customers have been served. */
 const afterServing = (g: Game, sales: Partial<Record<ProductId, number>>) =>
@@ -282,6 +286,16 @@ export function estimate(g: Game, technique: TechniqueId): { points: number; mar
   if (!reading) return { points: STRENGTHS.solid.points, margin: null };
   const points = Math.min(STRENGTHS.breakthrough.points, Math.max(STRENGTHS.deadEnd.points, reading.value));
   return { points, margin: reading.margin };
+}
+
+/** The serving cost that a strength in points stands for, reading between the possible strengths. */
+export function servingCostAt(points: number): number {
+  const known = (Object.keys(STRENGTHS) as Strength[])
+    .map((s) => ({ points: STRENGTHS[s].points, cost: C.servingCostWith[s] })).sort((a, b) => a.points - b.points);
+  const next = known.findIndex((k) => k.points >= points);
+  if (next < 1) return known.at(next)!.cost;
+  const [low, high] = [known[next - 1]!, known[next]!];
+  return low.cost + ((high.cost - low.cost) * (points - low.points)) / (high.points - low.points);
 }
 
 /** How many points a technique is worth: either as the player sees it or as it really is. */
