@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG as C, FAMILIES } from "../src/sim/config.ts";
+import { CONFIG as C, FAMILIES, PRODUCTS } from "../src/sim/config.ts";
 import {
-  apply, blocked, burn, consultIncome, finalScore, FOCUS_COST, frontierAt, maxRaise, newGame, pastItsUse, quarterRevenue, runway,
+  apply, bestModel, blocked, burn, consultIncome, finalScore, FOCUS_COST, frontierAt, maxRaise, newGame, pastItsUse, quarterRevenue, runway,
   trueCapability, valuation,
 } from "../src/sim/game.ts";
+import type { ProductId } from "../src/sim/config.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 
 const play = (g: Game, ...actions: Action[]) => actions.reduce(apply, g);
@@ -23,10 +24,13 @@ function runWith(spike: boolean): Game {
 /** A company holding a model of known capability. */
 function withModel(capability: number, seed = 1): Game {
   const g = newGame(seed);
-  g.model = { family: "Attention", score: capability, margin: 2, quarter: 1 };
-  g.secret.capability = capability;
+  g.models = [{ family: "Attention", score: capability, margin: 2, quarter: 1 }];
+  g.secret.capabilities = [capability];
   return g;
 }
+
+/** The product that sells to the market about to take off, and the one that doesn't. */
+const hotAndCold = (g: Game): [ProductId, ProductId] => (g.secret.hotMarket === "Enterprise" ? ["api", "chat"] : ["chat", "api"]);
 
 test("the same seed and actions replay to the same game", () => {
   const script: Action[] = [{ type: "test", family: "Recurrent", budget: 60 }, { type: "consult" }, { type: "scout" }, end];
@@ -46,7 +50,7 @@ test("apply never changes the state it is given, whatever the action", () => {
     const quarters: Action[][] = [
       [{ type: "raise", amount: 1000 }, { type: "consult" }],
       [train, { type: "scout" }],
-      [{ type: "launch", market: "Consumer" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", budget: 30 }],
+      [{ type: "launch", product: "chat" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", budget: 30 }],
       [train],
       [], [], [],
     ];
@@ -132,7 +136,7 @@ test("nothing can be bought without the cash, or below its minimum", () => {
   assert.ok(blocked(g, { type: "test", family: "Attention", budget: 29 }));
   assert.ok(blocked(g, { type: "test", family: "Attention", budget: NaN }));
   assert.ok(blocked(g, { type: "train", family: "Attention", budget: 199 }));
-  assert.ok(blocked(g, { type: "launch", market: "Consumer" }));
+  assert.ok(blocked(g, { type: "launch", product: "chat" }));
 });
 
 test("a clean run pauses three times, then yields a model close to its true capability", () => {
@@ -146,13 +150,13 @@ test("a clean run pauses three times, then yields a model close to its true capa
   }
   assert.equal(g.run, null);
   assert.equal(g.lastRun!.kind, "finished");
-  assert.ok(Math.abs(g.model!.score - g.secret.capability) < 10);
+  assert.ok(Math.abs(bestModel(g)!.score - g.secret.capabilities[0]!) < 10);
   assert.equal(g.focus, 1);
 });
 
 test("killing a run refunds the unspent budget but not the focus", () => {
   const first = apply(runWith(false), { type: "kill" });
-  assert.deepEqual([first.cash, first.focus, first.model], [600 + 300, 1, null]);
+  assert.deepEqual([first.cash, first.focus, bestModel(first)], [600 + 300, 1, null]);
   const third = play(runWith(false), { type: "continue" }, { type: "continue" }, { type: "kill" });
   assert.equal(third.cash, 600 + 100);
 });
@@ -177,41 +181,60 @@ test("pushing on either costs nothing or loses the run", () => {
       assert.equal(next.secret.run!.final, g.secret.run!.final);
     } else {
       seen.lost++;
-      assert.deepEqual([next.lastRun!.kind, next.cash, next.model], ["lost", 600, null]);
+      assert.deepEqual([next.lastRun!.kind, next.cash, bestModel(next)], ["lost", 600, null]);
     }
   }
   assert.ok(seen.lost > 5 && seen.fine > 5, JSON.stringify(seen));
 });
 
 test("a worse-scoring model doesn't replace a better one", () => {
-  let g = withModel(90);
+  let g = apply({ ...withModel(90), focus: 4 }, { type: "launch", product: "api" });
+  const earned = quarterRevenue(g);
   g = apply(g, train);
   while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
   assert.equal(g.lastRun!.adopted, false);
-  assert.deepEqual([g.model!.score, g.secret.capability], [90, 90]);
+  assert.deepEqual([bestModel(g)!.score, quarterRevenue(g)], [90, earned]);
+});
+
+test("a better-scoring model goes straight into the product on sale", () => {
+  let g = apply({ ...withModel(1), cash: 1e4, focus: 3 }, { type: "launch", product: "api" });
+  const earned = quarterRevenue(g);
+  g = apply(g, { ...train, budget: 1600 });
+  while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
+  assert.equal(g.lastRun!.adopted, true);
+  assert.equal(bestModel(g)!.score, g.lastRun!.score);
+  assert.ok(quarterRevenue(g) > earned * 2);
+});
+
+test("the API sells to Enterprise and Chat to Consumer, and a launch replaces what was on sale", () => {
+  assert.deepEqual([PRODUCTS.api.market, PRODUCTS.chat.market], ["Enterprise", "Consumer"]);
+  const api = apply(withModel(frontierAt(1)), { type: "launch", product: "api" });
+  assert.deepEqual([api.cash, api.focus], [940, 2]);
+  assert.equal(blocked(api, { type: "launch", product: "api" }), "API is already on sale.");
+  const chat = apply(api, { type: "launch", product: "chat" });
+  assert.deepEqual(chat.products.map((p) => p.id), ["chat"]);
+  assert.equal(blocked(chat, { type: "launch", product: "api" }), null);
 });
 
 test("matching the frontier earns a quarter of the market, and only the hot market takes off", () => {
-  const g = withModel(frontierAt(1));
-  g.product = { market: g.secret.hotMarket, since: 1 };
-  near(quarterRevenue(g), 350 * 0.25);
-
-  g.quarter = g.secret.takeoff;
-  g.secret.capability = frontierAt(g.quarter);
-  const hot = quarterRevenue(g);
-  g.product.market = g.secret.hotMarket === "Consumer" ? "Enterprise" : "Consumer";
-  near(hot / quarterRevenue(g), 4);
+  for (const id of ["api", "chat"] as const) {
+    near(quarterRevenue(apply(withModel(frontierAt(1)), { type: "launch", product: id })), 350 * 0.25);
+  }
+  const { takeoff } = newGame(1).secret;
+  const g = { ...withModel(frontierAt(takeoff)), quarter: takeoff };
+  const [hot, cold] = hotAndCold(g).map((product) => quarterRevenue(apply(g, { type: "launch", product })));
+  near(hot! / cold!, 4);
 });
 
 test("takeoff is announced once you sell in that market, and never if you don't", () => {
   const start = withModel(60);
-  const { hotMarket: hot, takeoff } = start.secret;
-  const cold = hot === "Consumer" ? "Enterprise" : "Consumer";
-  const sell = (market: typeof hot, quarter: number): Game => ({ ...start, cash: 1e5, quarter, product: { market, since: 1 } });
+  const { hotMarket, takeoff } = start.secret;
+  const [hot, cold] = hotAndCold(start);
+  const sell = (product: ProductId, quarter: number): Game => apply({ ...start, cash: 1e5, quarter }, { type: "launch", product });
 
   const early = apply(sell(hot, takeoff - 1), end);
   assert.equal(early.tookOff, null);
-  assert.equal(apply(early, end).tookOff, hot);
+  assert.equal(apply(early, end).tookOff, hotMarket);
 
   let g = sell(cold, takeoff);
   while (!g.outcome) {
@@ -219,11 +242,11 @@ test("takeoff is announced once you sell in that market, and never if you don't"
     assert.equal(g.tookOff, null);
   }
 
-  const late = play(sell(cold, takeoff), end, { type: "launch", market: hot });
+  const late = play(sell(cold, takeoff), end, { type: "launch", product: hot });
   assert.equal(late.tookOff, null, "launching alone shouldn't give it away");
   const seen = apply(late, end);
-  assert.equal(seen.tookOff, hot);
-  assert.equal(play(seen, { type: "launch", market: cold }, end).tookOff, hot, "it isn't forgotten");
+  assert.equal(seen.tookOff, hotMarket);
+  assert.equal(play(seen, { type: "launch", product: cold }, end).tookOff, hotMarket, "it isn't forgotten");
 });
 
 test("raising dilutes, can only happen once, and is capped at half the valuation", () => {
@@ -242,7 +265,7 @@ test("experiments are past their use after a launch but stay allowed; raising is
   const past = (g: Game) => (Object.keys(FOCUS_COST) as (keyof typeof FOCUS_COST)[]).filter((a) => pastItsUse(g, a));
   const g = withModel(30);
   assert.deepEqual(past(g), [], "holding a model isn't enough");
-  const launched = apply(g, { type: "launch", market: "Consumer" });
+  const launched = apply(g, { type: "launch", product: "chat" });
   assert.deepEqual(past(launched), ["test"]);
   assert.equal(blocked(launched, { type: "test", family: "Recurrent", budget: 30 }), null);
   assert.deepEqual(past(apply(g, { type: "raise", amount: 1000 })), ["raise"]);
@@ -269,7 +292,7 @@ test("doing nothing goes bankrupt in quarter 7", () => {
 test("the game ends after quarter 16 and scores true capability, not the benchmark", () => {
   const g = withModel(60);
   g.quarter = C.quarters;
-  g.model!.score = 90;
+  g.models[0]!.score = 90;
   const over = apply(g, end);
   assert.deepEqual([over.outcome, over.quarter], ["finished", 16]);
   near(finalScore(over), 3000 + 250 * (60 - 50.5 + 8) + 850);

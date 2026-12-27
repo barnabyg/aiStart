@@ -14,6 +14,14 @@ export const PROFILES = {
 } as const;
 export type Profile = keyof typeof PROFILES;
 
+/** What you can sell. `demand` is relative to the API. */
+export const PRODUCTS = {
+  api: { name: "API", market: "Enterprise", demand: 1 },
+  chat: { name: "Chat", market: "Consumer", demand: 1 },
+} as const satisfies Record<string, { name: string; market: Market; demand: number }>;
+export type ProductId = keyof typeof PRODUCTS;
+export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
+
 export const CONFIG = {
   quarters: 16,
   focus: 3,

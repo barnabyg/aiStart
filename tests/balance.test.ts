@@ -26,7 +26,7 @@ test("how busy a player is counts only the quarters that begin with a product on
     quarter: (t) => {
       if (t.g.quarter === 1) {
         t.try({ type: "train", family: "Attention", budget: 200 });
-        t.try({ type: "launch", market: "Enterprise" });
+        t.try({ type: "launch", product: "api" });
       } else if (t.g.quarter % 2 === 0) {
         t.try({ type: "consult" });
         t.try({ type: "consult" });

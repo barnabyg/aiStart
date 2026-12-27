@@ -4,8 +4,8 @@
  *
  * `state.secret` holds what the player must not see until the game is over.
  */
-import { CONFIG as C, FAMILIES, MARKETS, PROFILES } from "./config.ts";
-import type { Family, Market, Profile } from "./config.ts";
+import { CONFIG as C, FAMILIES, MARKETS, PRODUCTS, PROFILES } from "./config.ts";
+import type { Family, Market, ProductId, Profile } from "./config.ts";
 import { Rng } from "./rng.ts";
 import { headlineFor } from "./headlines.ts";
 
@@ -25,10 +25,16 @@ export interface Evidence {
 
 export interface Model {
   family: Family;
-  /** The benchmark score. True capability is in `secret.capability`. */
+  /** The benchmark score. True capability is in `secret.capabilities`. */
   score: number;
   margin: number;
   quarter: number;
+}
+
+export interface Product {
+  id: ProductId;
+  /** The quarter it launched. */
+  since: number;
 }
 
 export interface TrainingRun {
@@ -70,8 +76,10 @@ export interface Game {
   engineers: number;
   arriving: Record<Role, number>;
   evidence: Evidence[];
-  model: Model | null;
-  product: { market: Market; since: number } | null;
+  /** Every model you have finished, oldest first, including any that scored worse than the last. */
+  models: Model[];
+  /** What is on sale now. */
+  products: Product[];
   /** Revenue in the quarter that has just ended. */
   revenue: number;
   scouting: { market: Market; quarter: number }[];
@@ -88,7 +96,8 @@ export interface Game {
     profiles: Record<Family, Profile>;
     hotMarket: Market;
     takeoff: number;
-    capability: number;
+    /** What each of `models` can really do, in the same order. */
+    capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
   };
 }
@@ -100,7 +109,7 @@ export type Action =
   | { type: "kill" }
   | { type: "rollBack" }
   | { type: "pushOn" }
-  | { type: "launch"; market: Market }
+  | { type: "launch"; product: ProductId }
   | { type: "scout" }
   | { type: "consult" }
   | { type: "hire"; role: Role }
@@ -113,7 +122,7 @@ export const FOCUS_COST = {
 
 /** Whether an action has had its day. Experiments stay legal after a launch; a second raise doesn't. */
 export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
-  (type === "test" && g.product !== null) || (type === "raise" && g.raised !== null);
+  (type === "test" && g.products.length > 0) || (type === "raise" && g.raised !== null);
 
 export const FORECAST_STAGES = C.forecastMargins.length;
 
@@ -138,8 +147,8 @@ export function newGame(seed: number): Game {
     engineers: C.startEngineers,
     arriving: { researcher: 0, engineer: 0 },
     evidence: [],
-    model: null,
-    product: null,
+    models: [],
+    products: [],
     revenue: 0,
     scouting: [],
     tookOff: null,
@@ -149,7 +158,7 @@ export function newGame(seed: number): Game {
     lastRun: null,
     history: [],
     outcome: null,
-    secret: { profiles, hotMarket, takeoff, capability: 0, run: null },
+    secret: { profiles, hotMarket, takeoff, capabilities: [], run: null },
   };
 }
 
@@ -178,13 +187,20 @@ export function trueCapability(profile: Profile, effective: number): number {
   return p.base + p.slope * Math.log2(effective / 50);
 }
 
+/** The model with the highest benchmark score, which is the only score anyone can see. */
+export const bestModel = (g: Game): Model | null =>
+  g.models.reduce<Model | null>((best, m) => (best && best.score >= m.score ? best : m), null);
+
+/** What a model can really do. Hidden from the player until the game is over. */
+const trueCapabilityOf = (g: Game, model: Model | null) => (model ? g.secret.capabilities[g.models.indexOf(model)]! : 0);
+
 function valuationFor(g: Game, capability: number): number {
   const lead = Math.max(0, capability - frontierAt(g.quarter) + C.leadOffset);
   return C.valuationBase + C.valuationPerRevenue * g.revenue + C.valuationPerLead * lead;
 }
 
 /** What investors would pay today. They only see the benchmark score, as you do. */
-export const valuation = (g: Game) => valuationFor(g, g.model?.score ?? 0);
+export const valuation = (g: Game) => valuationFor(g, bestModel(g)?.score ?? 0);
 
 export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
 
@@ -195,7 +211,7 @@ export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, g.rev
 
 /** Ownership x (valuation + cash), using true capability. Zero if the company failed. */
 export const finalScore = (g: Game) =>
-  g.outcome === "finished" ? g.stake * (valuationFor(g, g.secret.capability) + g.cash) : 0;
+  g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash) : 0;
 
 // --- Legality -------------------------------------------------------------------------
 
@@ -223,8 +239,8 @@ export function blocked(g: Game, a: Action): string | null {
     case "train":
       return !(a.budget >= C.trainMinBudget) ? `The smallest run is $${C.trainMinBudget}k.` : afford(a.budget);
     case "launch":
-      if (!g.model) return "Train a model first.";
-      if (g.product?.market === a.market) return `Already live in ${a.market}.`;
+      if (!g.models.length) return "Train a model first.";
+      if (g.products.some((p) => p.id === a.product)) return `${PRODUCTS[a.product].name} is already on sale.`;
       return afford(C.launchCost);
     case "scout":
       return afford(C.scoutCost);
@@ -302,7 +318,7 @@ export function apply(before: Game, a: Action): Game {
     }
     case "launch":
       g.cash -= C.launchCost;
-      g.product = { market: a.market, since: g.quarter };
+      g.products = [{ id: a.product, since: g.quarter }];
       break;
     case "scout": {
       g.cash -= C.scoutCost;
@@ -334,18 +350,20 @@ export function apply(before: Game, a: Action): Game {
   return g;
 }
 
-/** Copies everything `apply` may change. Entries already in the logs are never edited. */
+/** Copies everything `apply` may change. Entries in the lists are added or replaced, never edited. */
 function copy(g: Game): Game {
   return {
     ...g,
     arriving: { ...g.arriving },
     evidence: [...g.evidence],
+    models: [...g.models],
+    products: [...g.products],
     scouting: [...g.scouting],
     headlines: [...g.headlines],
     history: [...g.history],
     board: g.board && { ...g.board },
     run: g.run && { ...g.run, forecasts: [...g.run.forecasts] },
-    secret: { ...g.secret, run: g.secret.run && { ...g.secret.run } },
+    secret: { ...g.secret, capabilities: [...g.secret.capabilities], run: g.secret.run && { ...g.secret.run } },
   };
 }
 
@@ -371,12 +389,11 @@ function finishRun(g: Game, rng: Rng) {
   g.evidence.push({
     kind: "run", family: run.family, effective, cost: run.budget, reading: score, margin: C.finalMargin, quarter: g.quarter,
   });
-  // A better-scoring model goes straight into any live product.
-  const adopted = !g.model || score > g.model.score;
-  if (adopted) {
-    g.model = { family: run.family, score, margin: C.finalMargin, quarter: g.quarter };
-    g.secret.capability = final;
-  }
+  // Products always run on the best-scoring model, so a better one goes straight into them.
+  const best = bestModel(g);
+  const adopted = !best || score > best.score;
+  g.models.push({ family: run.family, score, margin: C.finalMargin, quarter: g.quarter });
+  g.secret.capabilities.push(final);
   endRun(g, { kind: "finished", score, refund: 0, adopted });
 }
 
@@ -386,22 +403,22 @@ function endRun(g: Game, result: Omit<RunResult, "run">) {
   g.secret.run = null;
 }
 
-/** Whether the live product is in the market that has taken off. */
-const sellingInTakeoff = (g: Game) =>
-  g.product?.market === g.secret.hotMarket && g.quarter >= g.secret.takeoff;
+const hasTakenOff = (g: Game, market: Market) => market === g.secret.hotMarket && g.quarter >= g.secret.takeoff;
 
-export function quarterRevenue(g: Game): number {
-  if (!g.product) return 0;
-  const size = C.marketStart * C.marketGrowth ** (g.quarter - 1) * (sellingInTakeoff(g) ? C.takeoffMultiplier : 1);
-  const share = C.maxShare / (1 + Math.exp(-(g.secret.capability - frontierAt(g.quarter)) / C.shareWidth));
+export function productRevenue(g: Game, product: Product): number {
+  const { market, demand } = PRODUCTS[product.id];
+  const size = C.marketStart * C.marketGrowth ** (g.quarter - 1) * (hasTakenOff(g, market) ? C.takeoffMultiplier : 1) * demand;
+  const share = C.maxShare / (1 + Math.exp(-(trueCapabilityOf(g, bestModel(g)) - frontierAt(g.quarter)) / C.shareWidth));
   const boost = 1 + Math.min(C.engineerBoostCap, C.engineerBoost * (g.engineers - 1));
   return size * share * boost;
 }
 
+export const quarterRevenue = (g: Game) => g.products.reduce((sum, p) => sum + productRevenue(g, p), 0);
+
 function endQuarter(g: Game, rng: Rng) {
   g.revenue = quarterRevenue(g);
   // Nothing is said about a market the player isn't in, or scouting would lose its point.
-  if (sellingInTakeoff(g)) g.tookOff = g.secret.hotMarket;
+  if (g.products.some((p) => hasTakenOff(g, PRODUCTS[p.id].market))) g.tookOff = g.secret.hotMarket;
   g.cash += g.revenue * (1 - C.servingCost) - burn(g);
   g.history.push({ quarter: g.quarter, revenue: g.revenue, cash: g.cash });
 

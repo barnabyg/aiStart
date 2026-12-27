@@ -23,7 +23,7 @@ function smooth(): Game {
 const story: Action[] = [
   { type: "test", family: "Recurrent", budget: 50 },
   { type: "train", family: "Attention", budget: 800 }, { type: "continue" }, { type: "continue" }, { type: "continue" },
-  { type: "launch", market: "Consumer" }, { type: "scout" }, { type: "consult" }, { type: "raise", amount: 500 },
+  { type: "launch", product: "chat" }, { type: "scout" }, { type: "consult" }, { type: "raise", amount: 500 },
   { type: "hire", role: "engineer" }, { type: "endQuarter" },
 ];
 
@@ -48,7 +48,7 @@ test("the lights dim as the money runs out", () => {
 test("the office and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, capability: -99, run: null },
+    secret: { profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, capabilities: [-99], run: null },
   });
   const states = play(smooth(), story);
   states.forEach((g, i) => {

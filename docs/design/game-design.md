@@ -20,7 +20,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 |---|---|---|---|
 | **Time** | 16 quarters, 2017–2020 | 32 quarters, 2017–2024 | |
 | **Research** | Experiments with architectures | Techniques, such as reasoning effort and longer context | Data, open source |
-| **Products** | One model sold in one market | Several at once: API, chat, command line coding, GUI coding | Pricing |
+| **Products** | The API or Chat, one at a time | Several at once, plus command line coding and GUI coding | Pricing |
 | **Modalities** | Text | Image, audio, video | Robotics |
 | **Rivals** | A steadily rising frontier | Rivals that adopt techniques | Named rivals that act on their own |
 | **Money** | One funding round | Up to three rounds | Buying hardware |
@@ -70,11 +70,18 @@ Takeoff is announced at the end of the first quarter the player sells in that ma
 |---|---|---|---|
 | **Experiment** | 1 | You choose, from $30k | Noisy capability reading (±2) for one family at that size |
 | **Train** | 2 | You choose, from $200k | Produces a model; see below |
-| **Launch** | 1 | $60k | Puts your best model into one market, replacing any current product |
+| **Launch** | 1 | $60k | Puts one product on sale, replacing any current one; see below |
 | **Scout** | 1 | $20k | Names the market that will take off; right 75% of the time |
 | **Consult** | 1 | Earns $90k | Each further gig in the same quarter pays half as much |
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
 | **Raise** | 2 | Up to 50% of valuation | Once per game; dilutes you and sets a board target |
+
+A **product** is something you sell in a market. It always runs on your best-scoring model.
+
+| Product | Market | Demand compared with the API |
+|---|---|---|
+| **API** | Enterprise | 1.0 |
+| **Chat** | Consumer | 1.0 |
 
 - Each researcher beyond the second makes training budgets go 10% further.
 - Each engineer beyond the first adds 25% to product revenue, up to 50%. Once two extra are hired or due to join, no more can be hired, since they would only cost salary.
@@ -232,7 +239,7 @@ The headline never says how strong the technique is.
 
 ## Products
 
-A **product** is something you sell in a market. You can run several at once.
+You can run several products at once, and there are two new ones.
 
 | Product | Market | Needs | Demand compared with the API |
 |---|---|---|---|
@@ -241,7 +248,6 @@ A **product** is something you sell in a market. You can run several at once.
 | **Command line coding** | Enterprise | Capability 25 and tool use | 0.7 |
 | **GUI coding** | Consumer | Capability 30 and tool use | 0.7 |
 
-- The API and Chat are today's Enterprise and Consumer launches under new names, so the opening plays as it does now.
 - **Launching** still costs 1 focus and $60k, but no longer replaces what you already sell.
 - **Every product needs an engineer.** Engineers beyond that each add 25% to product revenue, up to 50%, as now. You can hire until you have one for each live product, one for the next launch and two to spare.
 - **Retiring** a product is free and releases its engineer.
@@ -285,7 +291,7 @@ So the longer game also needs:
 
 The page still fits without scrolling between decisions.
 
-- **Centre:** Research and Update join the actions. Launch offers products instead of markets, and shows what each one needs.
+- **Centre:** Research and Update join the actions. Launch shows what each product needs.
 - **Right:** the revenue panel becomes a list of products. Each row shows revenue, your quality against the best rival's, and the reasoning dial once you have it. Quality is worked out from benchmark scores and your latest technique readings, so it never gives away a hidden strength.
 - **Left, below:** the evidence board gains a second view for techniques, with readings and progress. Later it gains a switch between modalities.
 - **Experiment** leaves the "Less useful now" group when a new modality opens.
