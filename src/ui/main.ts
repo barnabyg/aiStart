@@ -405,7 +405,7 @@ function actions(from: Game) {
     const open = ui.open === id;
     const cost = FOCUS_COST[id];
     const nothingToSell = id === "launch" && !unsold().length;
-    const dim = game.focus < cost || (id === "raise" && game.raised) 
+    const dim = game.focus < cost || (id === "raise" && game.raised)
       || (id === "launch" && unsold().every((product) => blocked(game, { type: "launch", product })))
       || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
       || (id === "update" && blocked(game, { type: "update" }));

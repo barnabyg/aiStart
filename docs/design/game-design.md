@@ -207,7 +207,7 @@ Every ± is a typical error: about two readings in three land inside it.
 | Experiments at two sizes | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
 |   … and pushes through spikes | 0% | 12% | 28,912 | 32,391 | 74% | 3.0 | 2.0 | 0% | 0% |
 |   … and kills poor runs | 0% | 0% | 28,879 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
-|   … and sells in one market | 0% | 12% | 14,353 | 23,121 | 74% | 3.0 | 1.8 | 0% | 1% |
+|   … and sells in one market | 0% | 5% | 19,326 | 24,388 | 74% | 3.0 | 1.7 | 0% | 2% |
 |   … and only retrains | 0% | 0% | 19,959 | 23,416 | 74% | 3.0 | 0.5 | 0% | 64% |
 |   … and launches everything at once | 0% | 0% | 28,623 | 31,907 | 74% | 3.0 | 1.8 | 0% | 1% |
 |   … and researches learning from feedback first | 0% | 0% | 28,574 | 31,831 | 74% | 3.0 | 2.0 | 0% | 0% |
@@ -230,7 +230,7 @@ Each was checked on three separate sets of 5,000 games, and the figures are the 
 | Quarters after launch with nothing but gigs or no action, careful player * | 5% or less | 0–1% | Met |
 | The same, knowing the best architecture * | 10% or less | 0% | Met |
 | Selling in both markets compared with one, ordinary play * | Within 1.25 times | 1.02 times | Met |
-| Selling in both markets compared with one, careful player | Within 1.25 times | 2.0 times | **Missed** |
+| Selling in both markets compared with one, careful player | Within 1.25 times | 1.5 times | **Missed** |
 | Researching compared with only retraining * | Higher median | 44–45% higher | Met |
 | Best and worst first technique * | Within 1.25 times | 1.04 times | Met |
 | Following the readings compared with the best of all 120 set orders | Higher median | 0.7–1.4% higher | Met, only just |
@@ -240,7 +240,7 @@ Each was checked on three separate sets of 5,000 games, and the figures are the 
 About the misses:
 
 - **Real work after launch.** With gigs the careful player uses all 3 focus, but so does the player that only retrains, which does nothing but gigs in 64% of its quarters. So gigs aren't counted. The careful player's 1.9 also hides a slope: nearly 3 focus of work around the end of 2018, then only 1.1 to 1.6 from Q3 2019 to Q3 2020, before one last push in Q4. `npm test` guards a floor of 1.5, not the target.
-- **One market against both.** For the careful player both markets are worth 2.0 times as much as one (28,881 against 14,353). Part of that is how the one-market player plays. Until it finds the takeoff it moves market again and again, and it holds back on research and hiring in any quarter when it has just moved. Before runway left out retired products it spent more freely at those times and reached 18,632, which is still far short.
+- **One market against both.** For the careful player both markets are worth about 1.5 times as much as one (28,881 against 19,326). The one-market player scouts, stays while its market could still be the one to take off, and moves when the other has become twice as likely.
 
 What it shows:
 

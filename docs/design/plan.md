@@ -75,7 +75,7 @@ Run the playtest in the design's "How we'll judge it". **Go on to B only if most
 Scripted players leave four things to watch for:
 
 - **A flat late game.** The careful player finds real work for about 1.9 focus a quarter after launch, just short of the target of 2, and only 1.1 to 1.6 from Q3 2019 to Q3 2020. It fills the rest with consulting gigs. Do people run out of things to do by then, or consult only because nothing else is left?
-- **Selling in both markets.** Ordinary play does about as well with one market as with both, but the careful player does twice as well with both. Does anyone who plays well see picking a market as a real choice?
+- **Selling in both markets.** Ordinary play does about as well with one market as with both, but the careful player does about 1.5 times as well with both. Does anyone who plays well see picking a market as a real choice?
 - **Tool use first.** Starting with another technique costs only a few percent, but the careful player and the one that knows the answer start with tool use in every game. Do people all do the same, and does it feel like a decision?
 - **The known shortcut.** The family that does worst in a cheap experiment is nearly always the scaler. Does anyone notice, and does it spoil their second game?
 
@@ -112,7 +112,7 @@ Two of these are missed, and two are met only just. The figures and how they wer
 | Focus used per quarter after launch, careful player | 1.1 of 3 | At least 2 | **Missed**, narrowly: 1.9 without gigs, and less late in the game. 3.0 with them |
 | Quarters after launch with no action, careful player | 21% | 5% or less | 0%, or 0–1% counting those with nothing but gigs |
 | Quarters after launch with no action, player who knows the best architecture | 65% | 10% or less | 0%, with or without those |
-| Selling in both markets and in one are both worth doing | n/a | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: both are worth 2.0 times as much |
+| Selling in both markets and in one are both worth doing | n/a | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: both are worth about 1.5 times as much |
 | Researching beats only retraining | n/a | Higher median score | 44–45% higher |
 | Starting with the wrong technique isn't ruinous | n/a | Best and worst within 25% on median score | Within 5%, but tool use is the first choice of the careful player and the one that knows the answer in every game |
 | Following the readings beats any fixed order | n/a | Higher median score | 0.7–1.4% higher |

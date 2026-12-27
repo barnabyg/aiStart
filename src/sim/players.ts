@@ -170,6 +170,13 @@ const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, raise: "early", raiseUp
 /** The most it spends on a run: on the first, on one in mid-game, and in the last quarter. */
 const BUDGETS = { first: 1600, later: 800, last: 6400 };
 
+/** How likely a market is to be the one that takes off, next to the other: a quarter selling there without a takeoff counts against it. */
+function chanceOfTakeoff(g: Game, market: Market): number {
+  const lastSold = g.history.filter(({ sales }) => PRODUCT_IDS.some((id) => sales[id] !== undefined && PRODUCTS[id].market === market)).at(-1)?.quarter ?? 0;
+  const datesLeft = Math.min(1, (C.takeoffLatest - lastSold) / (C.takeoffLatest - C.takeoffEarliest + 1));
+  return (g.scouting[0]?.market === market ? C.scoutAccuracy : 1 - C.scoutAccuracy) * Math.max(0, datesLeft);
+}
+
 /**
  * Plays every part of the game: experiments, one raise, training, products, engineers, research,
  * updates and reasoning effort. Its settings are the best found by trying alternatives to each.
@@ -245,16 +252,15 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     if (!last) afford({ type: "hire", role: "engineer" }, C.engineerSalary * 2, quarters);
   }
 
-  /** The longer its market goes without taking off, the likelier it is that the other one has. */
+  /** Moves once the other market is at least twice as likely to be the one still to take off, going by the scout and by what it has seen while selling. */
   function changeMarket() {
     const { g } = t;
     if (!g.products.length || g.tookOff || g.cash < burn(g) + C.launchCost || g.focus < FOCUS_COST.launch) return;
     const { market } = PRODUCTS[g.products[0]!.id];
-    const passed = Math.min(1, Math.max(0, (g.quarter - C.takeoffEarliest) / (C.takeoffLatest - C.takeoffEarliest + 1)));
-    const scouted = g.scouting[0]?.market === market ? C.scoutAccuracy : 1 - C.scoutAccuracy;
-    if ((scouted / (1 - scouted)) * (1 - passed) > 0.8) return;
+    const other = MARKETS.find((m) => m !== market)!;
+    if (2 * chanceOfTakeoff(g, market) > chanceOfTakeoff(g, other)) return;
     for (const { id } of g.products) t.try({ type: "retire", product: id });
-    t.try({ type: "launch", product: anyModelRuns(MARKETS.find((m) => m !== market)!) });
+    t.try({ type: "launch", product: anyModelRuns(other) });
   }
 
   function research() {
