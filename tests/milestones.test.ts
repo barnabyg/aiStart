@@ -31,7 +31,7 @@ function smooth(change: Partial<Game> = {}): Game {
 }
 
 const train: Action = { type: "train", family: "Attention", budget: 400 };
-const coder: Model = { family: "Attention", score: 40, margin: 2, quarter: 1, techniques: ["tools"] };
+const coder: Model = { modality: "text", family: "Attention", score: 40, margin: 2, quarter: 1, techniques: ["tools"] };
 const finish: Action[] = [{ type: "continue" }, { type: "continue" }, { type: "continue" }];
 
 test("the first test installs the rack, and later tests show nothing", () => {
@@ -47,7 +47,7 @@ test("a first run without any tests shows the rack, then training, then the mode
 test("killing the first run saves the first words for the run that finishes", () => {
   const { game, earned } = play(smooth({ focus: 9 }), [train, { type: "kill" }]);
   assert.deepEqual(earned, [["rack", "training"], []]);
-  assert.equal(cuesFor(game, { type: "continue" }, { ...game, models: [{ family: "Attention", score: 20, margin: 2, quarter: 1, techniques: [] }] }, new Set())[0]!.id, "words");
+  assert.equal(cuesFor(game, { type: "continue" }, { ...game, models: [{ modality: "text", family: "Attention", score: 20, margin: 2, quarter: 1, techniques: [] }] }, new Set())[0]!.id, "words");
 });
 
 test("launching and raising each get their own scene, once", () => {
@@ -85,7 +85,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     game = apply(game, a);
     const twist = (g: Game): Game => ({
       ...g,
-      secret: { ...g.secret, profiles: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+      secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
     });
     const show = (b: Game, g: Game) => cuesFor(b, a, g, new Set()).map((c) => [c, captionFor(c)]);
     assert.deepEqual(show(before, game), show(twist(before), twist(game)));

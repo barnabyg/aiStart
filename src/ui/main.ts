@@ -1,5 +1,5 @@
 import "./styles.css";
-import { CODING, CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import { CODING, CONFIG as C, FAMILIES, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, everSold, finalScore,
@@ -359,7 +359,7 @@ function describe(a: Action, before: Game): string {
         ${h.revenue ? `<span class="up">${signed(net)} net sales</span>` : ""}
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
-        ${game.outcome ? "" : `<span>Best rival +${C.frontierGrowth}</span>`}</span>${takeoff}${managers}${board}`;
+        ${game.outcome ? "" : `<span>Best rival +${MODALITIES.text.frontierGrowth}</span>`}</span>${takeoff}${managers}${board}`;
     }
     default: return "";
   }
@@ -491,7 +491,7 @@ function side(from: Game) {
   const bar = (cls: string, v: number, was: number, label: string) =>
     `<div class="versus"><span>${label}</span><span class="track"><i class="${cls} ${was === v ? "" : "widen"}" style="width:${wide(v)};--from:${wide(was)}"></i></span><b>${score(v)}</b></div>`;
   return `<div class="side">
-    <section class="sheet"><div class="head"><h2>Against the best rival</h2><small>+${C.frontierGrowth} a quarter</small></div>
+    <section class="sheet"><div class="head"><h2>Against the best rival</h2><small>+${MODALITIES.text.frontierGrowth} a quarter</small></div>
       ${bar("theirs", rival, frontierAt(from.quarter), "Rival")}
       ${model ? bar("yours", model.score, bestModel(from)?.score ?? 0, "You") : ""}
       <p class="quiet">${model ? `Yours: ${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : "You have no model yet."}</p></section>
@@ -684,7 +684,7 @@ function openEnding() {
   }[game.outcome!];
   show("letter ending", `<div class="cols"><div><h2>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
-    <dl class="truths">${FAMILIES.map((f) => `<div><dt>${familyLabel(f)}</dt><dd>${PROFILE_WORDS[profiles[f]]}</dd></div>`).join("")}
+    <dl class="truths">${FAMILIES.map((f) => `<div><dt>${familyLabel(f)}</dt><dd>${PROFILE_WORDS[profiles.text[f]]}</dd></div>`).join("")}
     <div><dt>${hotMarket}</dt><dd>The market that took off, in ${quarterName(takeoff)}</dd></div></dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>

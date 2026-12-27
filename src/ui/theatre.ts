@@ -39,8 +39,8 @@ export class Theatre {
   constructor(g: Game, before: Game, repaint: () => void) {
     this.run = g.run!;
     this.repaint = repaint;
-    this.rival = frontierAt(g.quarter);
-    this.own = bestModel(before)?.score ?? null;
+    this.rival = frontierAt(g.quarter, this.run.modality);
+    this.own = bestModel(before, this.run.modality)?.score ?? null;
     this.addPart(g.run!, null);
   }
 

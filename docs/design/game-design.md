@@ -339,6 +339,8 @@ A **modality** is a kind of thing a model can make: text, image, audio or video.
 - **Modalities feed each other.** An image model that is level with its rivals adds 3 points to Chat and GUI coding. An audio model adds 3 to Chat. Video gives nothing back, but has the most demand.
 - Techniques apply to text only at first. Efficient serving is the exception and helps everything.
 
+The settings for this already exist: `MODALITIES` in `src/sim/config.ts` gives each modality's opening quarter, rival frontier, training cost and products. Text is the only one in it so far.
+
 Doing all three well shouldn't be affordable. Skipping all of them should be a respectable way to play.
 
 ## A longer game
