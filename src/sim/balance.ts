@@ -36,9 +36,9 @@ function print(rows: Summary[]) {
   const num = (x: number) => Math.round(x).toLocaleString("en-US");
   const focus = (x: number | null) => (x === null ? "n/a" : x.toFixed(1));
 
-  console.log("| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action |");
-  console.log("|---|---|---|---|---|---|---|---|---|");
+  console.log("| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|");
   for (const s of rows) {
-    console.log(`| ${s.name} | ${pct(s.bankrupt)} | ${pct(s.ousted)} | ${num(s.median)} | ${num(s.top10)} | ${pct(s.foundScaler)} | ${focus(s.focusAfterLaunch)} | ${focus(s.workAfterLaunch)} | ${pct(s.idleAfterLaunch)} |`);
+    console.log(`| ${s.name} | ${pct(s.bankrupt)} | ${pct(s.ousted)} | ${num(s.median)} | ${num(s.top10)} | ${pct(s.foundScaler)} | ${focus(s.focusAfterLaunch)} | ${focus(s.workAfterLaunch)} | ${pct(s.idleAfterLaunch)} | ${pct(s.noWorkAfterLaunch)} |`);
   }
 }

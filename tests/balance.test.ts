@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PRODUCT_IDS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import { finishedTechniques } from "../src/sim/game.ts";
 import type { Game } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
@@ -54,14 +54,24 @@ test("ordinary play beats playing safe, and usually survives", () => {
   assert.ok(ordinary.ousted + ordinary.bankrupt < 0.25, `lost ${ordinary.ousted + ordinary.bankrupt}`);
 });
 
-test("good players stay busy after launch, even if they know the best architecture", () => {
-  const [careful, oracle] = [run("Experiments at two sizes"), run("Knows the answer")];
-  assert.ok(careful.focusAfterLaunch! >= 2, `used ${careful.focusAfterLaunch}`);
-  assert.ok(careful.idleAfterLaunch! <= 0.05, `idle ${careful.idleAfterLaunch}`);
-  assert.ok(oracle.idleAfterLaunch! <= 0.1, `idle ${oracle.idleAfterLaunch}`);
+// Gigs don't count as work here: anyone can fill a quarter with them, however little there is to do.
+// The design aims for 2 focus of real work and gets about 1.9, so this only guards against a slide.
+test("good players find real work after launch, even if they know the best architecture, and only retraining isn't enough", () => {
+  const [careful, oracle, retrains] = [run("Experiments at two sizes"), run("Knows the answer"), run("only retrains")];
+  const busy = (s: Summary, idle: number) => s.workAfterLaunch! >= 1.5 && s.noWorkAfterLaunch! <= idle;
+  const found = (s: Summary) => `${s.name}: ${s.workAfterLaunch} focus of work, none in ${s.noWorkAfterLaunch} of quarters`;
+  assert.ok(busy(careful, 0.05), found(careful));
+  assert.ok(busy(oracle, 0.1), found(oracle));
+  // Shows that the check would notice a mid-game with nothing in it.
+  assert.ok(retrains.workAfterLaunch! < 1 && retrains.noWorkAfterLaunch! > 0.3, found(retrains));
 });
 
-test("research is worth doing, and no technique is always the right one to start with", () => {
+test("the scores quoted on the end screen are still about right", () => {
+  const quoted = [["Only consults", SCORES_TO_BEAT.safe], ["Experiments at two sizes", SCORES_TO_BEAT.careful], ["Knows the answer", SCORES_TO_BEAT.knowing]] as const;
+  for (const [name, score] of quoted) assert.ok(Math.abs(median(name) / score - 1) < 0.05, `${name}: ${median(name)}, quoted as ${score}`);
+});
+
+test("research is worth doing, and starting with the wrong technique isn't ruinous", () => {
   assert.ok(median("Experiments at two sizes") > median("only retrains") * 1.2, "researching should beat only retraining");
   const firsts = TECHNIQUE_IDS.map((id) => median(`researches ${TECHNIQUES[id].name.toLowerCase()} first`));
   assert.ok(Math.max(...firsts) <= 1.25 * Math.min(...firsts), `medians within 25%: ${firsts}`);
@@ -117,6 +127,8 @@ test("how busy a player is counts only the quarters that begin with a product on
   // and by Q16 nothing is on sale.
   assert.equal(s.focusAfterLaunch, 21 / 14);
   assert.equal(s.idleAfterLaunch, 7 / 14);
+  assert.equal(s.workAfterLaunch, 0);
+  assert.equal(s.noWorkAfterLaunch, 1, "gigs aren't work");
 });
 
 test("how busy a player is after launch is unknown if they never launch", () => {

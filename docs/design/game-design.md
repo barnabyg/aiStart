@@ -9,7 +9,7 @@ Money is in thousands of dollars unless stated.
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
-2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for about 1.9 and fills the rest with consulting gigs, so no quarter goes by without an action.
+2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for about 1.9 and fills the rest with consulting gigs. That just misses the aim of 2, and the work thins out late in the game: see the [balance check](#balance-check).
 3. **Do you specialise or go broad?** This is the question for the later game, when text, image, audio and video compete for the same money and attention.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
@@ -42,7 +42,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 ## Hidden truths
 
-Four things are drawn at random each game and never stated outright until the end screen reveals them.
+Four things are drawn at random each game. The end screen reveals the first three. Before that the game never says which architecture scales or how strong a technique is, and names the market that took off only once you've sold in it. The fourth, when rivals adopt each technique, comes out in headlines as it happens and isn't on the end screen.
 
 ### 1. Which architecture scales
 
@@ -173,7 +173,7 @@ Every ± is a typical error: about two readings in three land inside it.
 - The **frontier** is the best rival model. It starts at 16 and rises 2 each quarter, reaching 46 by the end.
 - Revenue depends on how your model compares with the frontier, so a product fades unless you retrain.
 - The base market is $350k a quarter, growing 5% a quarter. A share is capped at 50%, and level with the frontier earns 25%.
-- Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 10 points for a product at high effort. Cash, runway and the quarter's summary all count what's left.
+- Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 10 points for a product at high effort. Cash, runway and the quarter's summary all count what's left. Runway assumes that what's still on sale will sell as it did last quarter, and leaves out anything you've retired.
 - **Rivals research too.** From the quarter they adopt a technique, the best rival's quality for each product includes half of what that product could get from it. Researching early gives you a big lead that later shrinks. Never researching leaves you behind.
 - What rivals gain never depends on what you have finished or how you run your products.
 - The headline names the technique but never says how strong it is. On screen, a rival's quality counts the technique at your own latest reading of it, or as solid (marked "?") if you have none.
@@ -196,53 +196,60 @@ Every ± is a typical error: about two readings in three land inside it.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. Each raises money when that suits it best. Knowing the answer, it's best never to raise.
 - **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run and doesn't plan for the end.
 
-| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action |
-|---|---|---|---|---|---|---|---|---|
-| Only consults | 0% | 0% | 3,760 | 3,760 | n/a | n/a | n/a | n/a |
-| All in, no reserve | 15% | 36% | 0 | 10,477 | 33% | 0.2 | 0.2 | 90% |
-| Ordinary play | 0% | 17% | 6,577 | 12,914 | 73% | 1.0 | 0.3 | 22% |
-|   … and sells in both markets | 0% | 17% | 6,713 | 15,400 | 73% | 1.0 | 0.4 | 19% |
-| Trusts cheap experiments | 0% | 0% | 13,538 | 17,561 | 0% | 3.0 | 1.8 | 0% |
-| Always picks Attention | 0% | 0% | 25,719 | 44,090 | 34% | 3.0 | 1.8 | 0% |
-| Experiments at two sizes | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% |
-|   … and pushes through spikes | 0% | 12% | 28,912 | 32,391 | 74% | 3.0 | 2.0 | 0% |
-|   … and kills poor runs | 0% | 0% | 28,879 | 32,133 | 74% | 3.0 | 1.9 | 0% |
-|   … and sells in one market | 0% | 8% | 18,632 | 24,140 | 74% | 3.0 | 1.8 | 0% |
-|   … and only retrains | 0% | 0% | 19,959 | 23,416 | 74% | 3.0 | 0.5 | 0% |
-|   … and launches everything at once | 0% | 0% | 28,623 | 31,907 | 74% | 3.0 | 1.8 | 0% |
-|   … and researches learning from feedback first | 0% | 0% | 28,574 | 31,831 | 74% | 3.0 | 2.0 | 0% |
-|   … and researches longer context first | 0% | 0% | 28,206 | 31,560 | 74% | 3.0 | 2.0 | 0% |
-|   … and researches reasoning effort first | 0% | 0% | 27,809 | 31,275 | 74% | 3.0 | 2.0 | 0% |
-|   … and researches tool use first | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% |
-|   … and researches efficient serving first | 0% | 0% | 28,608 | 31,955 | 74% | 3.0 | 1.9 | 0% |
-|   … and researches in the best set order | 0% | 0% | 28,608 | 31,923 | 74% | 3.0 | 1.9 | 0% |
-| Knows the answer | 0% | 0% | 44,048 | 48,292 | 100% | 3.0 | 1.7 | 0% |
+| Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
+|---|---|---|---|---|---|---|---|---|---|
+| Only consults | 0% | 0% | 3,760 | 3,760 | n/a | n/a | n/a | n/a | n/a |
+| All in, no reserve | 15% | 36% | 0 | 10,477 | 33% | 0.2 | 0.2 | 90% | 90% |
+| Ordinary play | 0% | 17% | 6,577 | 12,914 | 73% | 1.0 | 0.3 | 22% | 79% |
+|   … and sells in both markets | 0% | 17% | 6,713 | 15,400 | 73% | 1.0 | 0.4 | 19% | 76% |
+| Trusts cheap experiments | 0% | 0% | 13,538 | 17,561 | 0% | 3.0 | 1.8 | 0% | 1% |
+| Always picks Attention | 0% | 0% | 25,719 | 44,090 | 34% | 3.0 | 1.8 | 0% | 0% |
+| Experiments at two sizes | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
+|   … and pushes through spikes | 0% | 12% | 28,912 | 32,391 | 74% | 3.0 | 2.0 | 0% | 0% |
+|   … and kills poor runs | 0% | 0% | 28,879 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
+|   … and sells in one market | 0% | 12% | 14,353 | 23,121 | 74% | 3.0 | 1.8 | 0% | 1% |
+|   … and only retrains | 0% | 0% | 19,959 | 23,416 | 74% | 3.0 | 0.5 | 0% | 64% |
+|   … and launches everything at once | 0% | 0% | 28,623 | 31,907 | 74% | 3.0 | 1.8 | 0% | 1% |
+|   … and researches learning from feedback first | 0% | 0% | 28,574 | 31,831 | 74% | 3.0 | 2.0 | 0% | 0% |
+|   … and researches longer context first | 0% | 0% | 28,206 | 31,560 | 74% | 3.0 | 2.0 | 0% | 0% |
+|   … and researches reasoning effort first | 0% | 0% | 27,809 | 31,275 | 74% | 3.0 | 2.0 | 0% | 0% |
+|   … and researches tool use first | 0% | 0% | 28,881 | 32,133 | 74% | 3.0 | 1.9 | 0% | 0% |
+|   … and researches efficient serving first | 0% | 0% | 28,608 | 31,955 | 74% | 3.0 | 1.9 | 0% | 0% |
+|   … and researches in the best set order | 0% | 0% | 28,608 | 31,923 | 74% | 3.0 | 1.9 | 0% | 1% |
+| Knows the answer | 0% | 0% | 44,048 | 48,292 | 100% | 3.0 | 1.7 | 0% | 0% |
 
-The last three columns count only quarters that begin with a product on sale. "Without gigs" leaves out consulting, which the better players do with any focus they have left. "No action" means no focus was used at all. "n/a" means the player never launches.
+The last four columns count only quarters that begin with a product on sale. "Without gigs" leaves out consulting, which the better players do with any focus they have left. "No action" means no focus was used at all, and "Or nothing but gigs" adds the quarters in which consulting was all the player did. "n/a" means the player never launches.
 
 ### Targets
 
-Each was checked on three separate sets of 5,000 games, and the figures are the range across them. The ones marked with a star have room to spare, so `npm test` checks them too.
+Each was checked on three separate sets of 5,000 games, and the figures are the range across them. `npm test` checks the ones marked with a star too. **Two are missed.** Neither has been tuned away: the playtest will show whether they matter.
 
-| Check | Target | Measured |
-|---|---|---|
-| Focus used per quarter after launch, careful player * | At least 2 of 3 | 3.0, or 1.9 without gigs |
-| Quarters after launch with no action, careful player * | 5% or less | 0% |
-| Quarters after launch with no action, knowing the best architecture * | 10% or less | 0% |
-| Researching compared with only retraining * | Higher median | 44–45% higher |
-| Best and worst first technique * | Within 1.25 times | 1.04 times |
-| Following the readings compared with the best of all 120 set orders | Higher median | 0.7–1.4% higher |
-| Launching everything at once compared with the careful player | Lower median | 0.4–1.4% lower |
-| Claims about experimenting * | Still hold | Hold |
+| Check | Target | Measured | |
+|---|---|---|---|
+| Focus used per quarter after launch without gigs, careful player | At least 2 of 3 | 1.9 | **Missed**, narrowly |
+| Quarters after launch with nothing but gigs or no action, careful player * | 5% or less | 0–1% | Met |
+| The same, knowing the best architecture * | 10% or less | 0% | Met |
+| Selling in both markets compared with one, ordinary play * | Within 1.25 times | 1.02 times | Met |
+| Selling in both markets compared with one, careful player | Within 1.25 times | 2.0 times | **Missed** |
+| Researching compared with only retraining * | Higher median | 44–45% higher | Met |
+| Best and worst first technique * | Within 1.25 times | 1.04 times | Met |
+| Following the readings compared with the best of all 120 set orders | Higher median | 0.7–1.4% higher | Met, only just |
+| Launching everything at once compared with the careful player | Lower median | 0.4–1.4% lower | Met, only just |
+| Claims about experimenting * | Still hold | Hold | Met |
+
+About the misses:
+
+- **Real work after launch.** With gigs the careful player uses all 3 focus, but so does the player that only retrains, which does nothing but gigs in 64% of its quarters. So gigs aren't counted. The careful player's 1.9 also hides a slope: nearly 3 focus of work around the end of 2018, then only 1.1 to 1.6 from Q3 2019 to Q3 2020, before one last push in Q4. `npm test` guards a floor of 1.5, not the target.
+- **One market against both.** For the careful player both markets are worth 2.0 times as much as one (28,881 against 14,353). Part of that is how the one-market player plays. Until it finds the takeoff it moves market again and again, and it holds back on research and hiring in any quarter when it has just moved. Before runway left out retired products it spent more freely at those times and reached 18,632, which is still far short.
 
 What it shows:
 
 - Careful experimenting beats guessing and hindsight at the median, but doesn't guarantee success. Always picking Attention does have the better average and top end, because it saves the cost of experimenting and is right a third of the time.
 - Playing safe survives and achieves little.
-- Research and the products it opens are worth a lot. Which technique comes first matters much less.
+- Research and the products it opens are worth a lot. Which technique comes first matters much less, though the careful player and the one that knows the answer both start with tool use in every game.
 - Following the readings and holding back a launch each help, but only just. Those two choices are the weakest in the game.
 - Ordinary play is about as winnable as before Stage A: a median of about 6,500 and 17–19% ousted, against 6,036 and 18%.
-- Going broad is much better than selling in one market for a player that does everything else well. In ordinary play the two are within 3% of each other.
+- Going broad is much better than selling in one market for a player that does everything else well. In ordinary play the two are within 3% of each other, so picking a market is only a real choice for a player who leaves much of the game alone.
 - Pushing through a spike is a gamble with a similar median and many more oustings. Killing poor runs no longer matters to the careful player, because its one big early run is nearly always ahead of its rivals.
 - A player that does everything well is almost never ousted or bankrupt. The danger is all in learning the game.
 

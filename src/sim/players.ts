@@ -363,6 +363,8 @@ export interface Summary {
   workAfterLaunch: number | null;
   /** The share of those quarters in which the player used no focus. */
   idleAfterLaunch: number | null;
+  /** The share in which they used none except on gigs. */
+  noWorkAfterLaunch: number | null;
 }
 
 export function summarise(player: Player, games: number, from = 0): Summary {
@@ -370,7 +372,7 @@ export function summarise(player: Player, games: number, from = 0): Summary {
   const count = { bankrupt: 0, ousted: 0, finished: 0 };
   let chose = 0;
   let right = 0;
-  const launched = { quarters: 0, focus: 0, gigs: 0, idle: 0 };
+  const launched = { quarters: 0, focus: 0, gigs: 0, idle: 0, noWork: 0 };
   for (let seed = from; seed < from + games; seed++) {
     const t = new Table(seed, player.onRun ?? rollBack);
     while (!t.g.outcome) {
@@ -383,6 +385,7 @@ export function summarise(player: Player, games: number, from = 0): Summary {
         launched.gigs += t.g.gigs;
         // Free actions, such as retiring a product, don't count as doing something.
         if (!spent) launched.idle++;
+        if (spent === t.g.gigs) launched.noWork++;
       }
       t.try({ type: "endQuarter" });
     }
@@ -404,5 +407,6 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     focusAfterLaunch: launched.quarters ? launched.focus / launched.quarters : null,
     workAfterLaunch: launched.quarters ? (launched.focus - launched.gigs) / launched.quarters : null,
     idleAfterLaunch: launched.quarters ? launched.idle / launched.quarters : null,
+    noWorkAfterLaunch: launched.quarters ? launched.noWork / launched.quarters : null,
   };
 }
