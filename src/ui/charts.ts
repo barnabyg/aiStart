@@ -2,7 +2,7 @@ import { CONFIG as C, FAMILIES, MODALITIES } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
 import { frontierAt, likelyScore, trueCapability } from "../sim/game.ts";
 import type { Evidence, Game } from "../sim/game.ts";
-import { money, quarterName, score } from "./format.ts";
+import { compute, money, quarterName, score } from "./format.ts";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -29,7 +29,7 @@ export function legend(g: Game, modality: Modality): string {
 const KINDS: Record<Evidence["kind"], string> = { test: "Experiment", run: "Full run", unfinished: "Unfinished run" };
 
 const describe = (e: Evidence) =>
-  `${e.family}, ${KINDS[e.kind].toLowerCase()}${e.kind === "unfinished" ? ", last forecast" : ""} at ${money(e.effective)}${MODALITIES[e.modality].trainingCost === 1 ? "" : `, for ${money(e.cost)}`}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
+  `${e.family}, ${KINDS[e.kind].toLowerCase()}${e.kind === "unfinished" ? ", last forecast" : ""} at a size of ${compute(e.size)}${compute(e.size) === compute(e.effective) ? "" : `, which counts as ${compute(e.effective)}`}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
 
 /** Readings only compare within a modality, so evidence is shown for one at a time. */
 const evidenceOn = (g: Game, modality: Modality) => g.evidence.filter((e) => e.modality === modality);
@@ -50,7 +50,7 @@ export interface BoardOptions {
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
-/** The evidence board: capability against budget, on a doubling scale. */
+/** The evidence board: capability against size, on a doubling scale. */
 export function evidenceBoard(g: Game, { width: W, height: H, modality = "text", plan = null, reveal = false, from = g }: BoardOptions): string {
   const evidence = evidenceOn(g, modality);
   const L = 34, R = 14, T = 24, B = 38;
@@ -58,7 +58,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const ends = likely ? [likely.score + likely.margin, likely.score - likely.margin] as const : null;
   const top = Math.max(60, (ends?.[0] ?? 0) + 6, ...evidence.map((e) => e.reading + Math.max(6, e.margin + 1)), frontierAt(g.quarter, modality) + 6);
   const xMax = Math.max(3200, plan?.effective ?? 0, ...evidence.map((e) => e.effective)) * 1.1;
-  // A small budget counts as very little in a modality that takes more to get as far.
+  // A small size counts as very little in a modality that takes more to get as far.
   const xMin = Math.min(25, 0.9 * (plan?.effective ?? 25), ...evidence.map((e) => 0.9 * e.effective));
   const [x0, x1, y0] = [Math.log2(xMin), Math.log2(xMax), -8];
   const x = (b: number) => L + ((Math.log2(b) - x0) / (x1 - x0)) * (W - L - R);
@@ -69,7 +69,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const ticksY = Array.from({ length: Math.floor(top / 10) + 1 }, (_, i) => i * 10);
   const everyY = (H - T - B) / ticksY.length < 18 ? 2 : 1;
   const grid =
-    ticksX.map((b, i) => `<line class="grid" x1="${x(b)}" x2="${x(b)}" y1="${T}" y2="${H - B}"/>${i % everyX ? "" : `<text class="tick" x="${x(b)}" y="${H - B + 15}" text-anchor="middle">${b >= 1000 ? `$${b / 1000}M` : `$${b}k`}</text>`}`).join("") +
+    ticksX.map((b, i) => `<line class="grid" x1="${x(b)}" x2="${x(b)}" y1="${T}" y2="${H - B}"/>${i % everyX ? "" : `<text class="tick" x="${x(b)}" y="${H - B + 15}" text-anchor="middle">${b >= 1000 ? `${b / 1000}M` : `${b}k`}</text>`}`).join("") +
     ticksY.map((c, i) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(c)}" y2="${y(c)}"/>${i % everyY ? "" : `<text class="tick" x="${L - 7}" y="${y(c) + 4}" text-anchor="end">${c}</text>`}`).join("");
 
   // Readings that would land on top of each other step sideways, oldest nearest the true position.
@@ -124,9 +124,9 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   const empty = !blank ? "" : `<text class="empty" x="${middle}" y="${y(38)}" text-anchor="middle">No evidence yet.<tspan x="${middle}" dy="20">Experiment to plot your first reading.</tspan></text>`;
 
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Capability by budget for each architecture">
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Capability by size for each architecture">
     ${grid}${frontier}${planned}${truth}${marks}${empty}
-    <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${budgetWord(modality)} (each line doubles it)</text>
+    <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${sizeWord(modality)}${isDear(modality) ? "" : `, in ${quarterName(1)} dollars`} (each line doubles it)</text>
     <text class="axis" x="4" y="12">Capability</text></svg>`;
 }
 
@@ -134,13 +134,15 @@ export function evidenceTable(g: Game, modality: Modality = "text"): string {
   const evidence = evidenceOn(g, modality);
   if (!evidence.length) return `<p class="quiet">No evidence yet.</p>`;
   const rows = evidence.sort((a, b) => a.family.localeCompare(b.family) || a.effective - b.effective);
-  return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>${budgetWord(modality)}</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
-    .map((e) => `<tr><td>${e.family}</td><td>${KINDS[e.kind]}</td><td>${money(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
+  return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>${sizeWord(modality)}</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
+    .map((e) => `<tr><td>${e.family}</td><td>${KINDS[e.kind]}</td><td>${compute(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
     .join("")}</tbody></table></div>`;
 }
 
-/** What to call the budgets on show, which for a dear modality are less than what was paid. */
-const budgetWord = (m: Modality) => (MODALITIES[m].trainingCost === 1 ? "Budget" : "What the budget counts as");
+const isDear = (m: Modality) => MODALITIES[m].trainingCost !== 1;
+
+/** What to call the sizes on show, which for a dear modality are less than what was chosen. */
+const sizeWord = (m: Modality) => (isDear(m) ? "What the size counts as" : "Size");
 
 /** Quarterly revenue bars. */
 export function revenueChart(g: Game, from = g, H = 74): string {

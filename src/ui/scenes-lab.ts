@@ -213,8 +213,8 @@ const READING: Record<Family, (c: CanvasRenderingContext2D, t: number) => void> 
   },
 };
 
-export function training(family: Family, budget: number): Scene {
-  const racks = clamp(Math.floor(Math.log2(budget / 100)), 1, 5);
+export function training(family: Family, size: number): Scene {
+  const racks = clamp(Math.floor(Math.log2(size / 100)), 1, 5);
   const w = Math.max(5, racks * 1.9 + 0.8), first = (w - racks * 1.9 + 0.4) / 2;
   const colour = NEON[family];
   const centre: Scene["centre"] = [w / 2 + 0.7, 2.3, 3.5 + racks * 0.25];
@@ -633,14 +633,14 @@ export function ahead(score: number, rival: number): Scene {
   };
 }
 
-export function lost(budget: number): Scene {
+export function lost(rent: number): Scene {
   const UP = 1.5, DEAD = 2.5, SPRAY = 4.6;
   const RACKS = [0.4, 1.95, 3.5];
   /** The loss, in pixels across and down from the screen's top left. It doesn't stop at the edge. */
   const curve: [number, number][] = [[4, 12], [14, 32], [26, 42], [40, 47], [50, 44], [58, 28], [63, 6], [66, -14], [68, -32]];
   return {
     length: 6.8, night: true, centre: [4.8, 2.8, 1.8], size: [430, 380],
-    alt: `The team watches a red line on a screen, and a run that cost ${money(budget)}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
+    alt: `The team watches a red line on a screen, and a run that cost ${money(rent)}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
     camera: (t) => (t < 3 ? pan(t, 0.3, 1.5, { centre: [4.8, 2.8, 1.8], closer: 1 }, { centre: [5.6, 1.6, 2.3], closer: 1.25 }) : pan(t, 3, 1.3, { centre: [5.6, 1.6, 2.3], closer: 1.25 }, { centre: [4.8, 2.8, 1.8], closer: 1 })),
     draw(s, t) {
       const { ctx } = s;

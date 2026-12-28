@@ -18,9 +18,11 @@ export interface Evidence {
   kind: "test" | "run" | "unfinished";
   modality: Modality;
   family: Family;
-  /** Budget after researcher and rollback effects: what the reading actually reflects. */
+  /** Size after researcher and rollback effects: what the reading actually reflects. */
   effective: number;
-  /** The budget it was given, even if a killed run got some of it back. */
+  /** The compute it was given. */
+  size: number;
+  /** The rent paid for that, even if a killed run got some of it back. */
   cost: number;
   reading: number;
   margin: number;
@@ -61,7 +63,9 @@ export interface Product {
 export interface TrainingRun {
   modality: Modality;
   family: Family;
-  budget: number;
+  /** The compute booked for it, and the rent paid at that quarter's price. */
+  size: number;
+  rent: number;
   /** The techniques finished when it began, which are the ones the model will have. */
   techniques: TechniqueId[];
   /** Quarters of the run finished so far, 1 to 3. The run pauses after each. */
@@ -139,10 +143,14 @@ export interface Game {
   };
 }
 
+/** An experiment or a run is chosen by its size. Lists of actions from before size and price were separate call that a budget. */
+type Sized = { size: number } | { budget: number };
+
+export const sizeOf = (a: Sized) => ("size" in a ? a.size : a.budget);
+
 export type Action =
   // Without a modality these mean text, so lists of actions from before there were others still replay.
-  | { type: "test"; modality?: Modality; family: Family; budget: number }
-  | { type: "train"; modality?: Modality; family: Family; budget: number }
+  | ({ type: "test" | "train"; modality?: Modality; family: Family } & Sized)
   | { type: "research"; technique: TechniqueId }
   | { type: "update" }
   | { type: "continue" }
@@ -175,7 +183,7 @@ export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
 export const FORECAST_STAGES = C.forecastMargins.length;
 
 /** What killing a run would return now. The computers were booked up front, so it's only part of what's unspent. */
-export const killRefund = (run: TrainingRun) => run.budget * (1 - run.stage / (FORECAST_STAGES + 1)) * C.killReturns;
+export const killRefund = (run: TrainingRun) => run.rent * (1 - run.stage / (FORECAST_STAGES + 1)) * C.killReturns;
 
 // --- Derived values -------------------------------------------------------------------
 
@@ -277,8 +285,20 @@ export function runway(g: Game, cash = g.cash): number {
   return net <= 0 ? Infinity : cash / net;
 }
 
+/** What a unit of compute rents for this quarter. In Q1 2017 it was 1. */
+export const computePrice = (g: Game) => (1 - C.computePriceFall) ** (g.quarter - 1);
+
+/** What an experiment or a run of this size would cost to rent for now. */
+export const rentFor = (g: Game, size: number) => size * computePrice(g);
+
+/** The biggest size that this much cash would rent now. */
+export const sizeFor = (g: Game, cash: number) => cash / computePrice(g);
+
 /** Whether a run the company can pay for could finish it by going wrong. */
-export const betsCompany = (g: Game, budget: number) => budget <= g.cash && budget >= g.cash * C.betShare && runway(g, g.cash - budget) < C.betRunway;
+export function betsCompany(g: Game, size: number): boolean {
+  const rent = rentFor(g, size);
+  return rent <= g.cash && rent >= g.cash * C.betShare && runway(g, g.cash - rent) < C.betRunway;
+}
 
 export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
 
@@ -286,25 +306,26 @@ export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
 export const consultIncome = (g: Game) =>
   Array.from({ length: g.gigs }, (_, i) => C.consultFee / 2 ** i).reduce((a, b) => a + b, 0);
 
-export const effectiveBudget = (g: Game, budget: number, modality: Modality = "text") =>
-  (budget * (1 + C.researcherBoost * (g.researchers - C.startResearchers))) / MODALITIES[modality].trainingCost;
+/** What a size comes to once your researchers and the modality have had their effect. Everything a run or an experiment shows goes by this. */
+export const effectiveSize = (g: Game, size: number, modality: Modality = "text") =>
+  (size * (1 + C.researcherBoost * (g.researchers - C.startResearchers))) / MODALITIES[modality].trainingCost;
 
 /**
  * The size of the biggest experiment or finished run of a modality so far, with any architecture. It's never less than
  * the smallest run would come to, so anyone can start small. Runs that were killed or lost don't count.
  */
 const biggestSoFar = (g: Game, modality: Modality) =>
-  Math.max(effectiveBudget(g, C.trainMinBudget, modality), ...g.evidence.filter((e) => e.modality === modality && e.kind !== "unfinished").map((e) => e.effective));
+  Math.max(effectiveSize(g, C.trainMinSize, modality), ...g.evidence.filter((e) => e.modality === modality && e.kind !== "unfinished").map((e) => e.effective));
 
 /** How many times the biggest size so far a run would be, and whether that's only the smallest run because nothing bigger has been tried. */
-export function leap(g: Game, budget: number, modality: Modality = "text"): { times: number; untried: boolean } {
+export function leap(g: Game, size: number, modality: Modality = "text"): { times: number; untried: boolean } {
   const biggest = biggestSoFar(g, modality);
-  return { times: effectiveBudget(g, budget, modality) / biggest, untried: biggest === effectiveBudget(g, C.trainMinBudget, modality) };
+  return { times: effectiveSize(g, size, modality) / biggest, untried: biggest === effectiveSize(g, C.trainMinSize, modality) };
 }
 
 /** How likely a run is to spike, which goes by how big a leap it is. */
-export function spikeChance(g: Game, budget: number, modality: Modality = "text"): number {
-  const doublings = Math.log2(leap(g, budget, modality).times / C.safeLeap) / Math.log2(C.wildLeap / C.safeLeap);
+export function spikeChance(g: Game, size: number, modality: Modality = "text"): number {
+  const doublings = Math.log2(leap(g, size, modality).times / C.safeLeap) / Math.log2(C.wildLeap / C.safeLeap);
   return C.spikeChance + (C.spikeChanceMost - C.spikeChance) * Math.min(1, Math.max(0, doublings));
 }
 
@@ -627,9 +648,9 @@ export function blocked(g: Game, a: Action): string | null {
   const afford = (cost: number) => (g.cash < cost ? "Not enough cash." : null);
   switch (a.type) {
     case "test":
-      return !(a.budget >= C.testMinBudget) ? `The smallest experiment is $${C.testMinBudget}k.` : afford(a.budget);
+      return !(sizeOf(a) >= C.testMinSize) ? `The smallest experiment is a size of ${C.testMinSize}k.` : afford(rentFor(g, sizeOf(a)));
     case "train":
-      return !(a.budget >= C.trainMinBudget) ? `The smallest run is $${C.trainMinBudget}k.` : afford(a.budget);
+      return !(sizeOf(a) >= C.trainMinSize) ? `The smallest run is a size of ${C.trainMinSize}k.` : afford(rentFor(g, sizeOf(a)));
     case "research": {
       const { name } = TECHNIQUES[a.technique];
       if (isFinished(g, a.technique)) return `You've already finished ${name.toLowerCase()}.`;
@@ -674,26 +695,28 @@ export function apply(before: Game, a: Action): Game {
 
   switch (a.type) {
     case "test": {
-      g.cash -= a.budget;
       const { modality = "text" } = a;
-      const effective = effectiveBudget(g, a.budget, modality);
+      const size = sizeOf(a), cost = rentFor(g, size);
+      g.cash -= cost;
+      const effective = effectiveSize(g, size, modality);
       const reading = trueCapability(g.secret.profiles[modality][a.family], effective) + rng.normal(C.testMargin);
       g.evidence.push({
-        kind: "test", modality, family: a.family, effective, cost: a.budget, reading, margin: C.testMargin, quarter: g.quarter,
+        kind: "test", modality, family: a.family, effective, size, cost, reading, margin: C.testMargin, quarter: g.quarter,
       });
       break;
     }
     case "train": {
-      g.cash -= a.budget;
       const { modality = "text" } = a;
+      const size = sizeOf(a), rent = rentFor(g, size);
+      g.cash -= rent;
       const variation = rng.normal(C.runVariation);
       g.secret.run = {
         variation,
-        final: trueCapability(g.secret.profiles[modality][a.family], effectiveBudget(g, a.budget, modality)) + variation,
-        spikeAt: rng.chance(spikeChance(g, a.budget, modality)) ? rng.int(1, FORECAST_STAGES) : null,
+        final: trueCapability(g.secret.profiles[modality][a.family], effectiveSize(g, size, modality)) + variation,
+        spikeAt: rng.chance(spikeChance(g, size, modality)) ? rng.int(1, FORECAST_STAGES) : null,
       };
       g.run = {
-        modality, family: a.family, budget: a.budget, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
+        modality, family: a.family, size, rent, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
       };
       g.lastRun = null;
       advanceRun(g, rng);
@@ -722,7 +745,7 @@ export function apply(before: Game, a: Action): Game {
       run.spike = false;
       run.rolledBackAt = run.stage;
       g.secret.run!.final =
-        trueCapability(g.secret.profiles[run.modality][run.family], effectiveBudget(g, run.budget, run.modality) * C.rollbackKeeps) +
+        trueCapability(g.secret.profiles[run.modality][run.family], effectiveSize(g, run.size, run.modality) * C.rollbackKeeps) +
         g.secret.run!.variation;
       run.forecasts[run.stage - 1] = forecast(g, rng, run.stage);
       break;
@@ -801,7 +824,7 @@ function forecast(g: Game, rng: Rng, stage: number) {
   return { value: g.secret.run!.final + rng.normal(margin), margin };
 }
 
-/** Runs the next quarter of the training budget, then pauses, or finishes the model. */
+/** Runs the next quarter of the training, then pauses, or finishes the model. */
 function advanceRun(g: Game, rng: Rng) {
   const run = g.run!;
   if (run.stage === FORECAST_STAGES) return finishRun(g, rng);
@@ -825,8 +848,8 @@ function finishRun(g: Game, rng: Rng) {
 
 /** Adds what a run showed to the evidence, at the size it came to after any rollback. */
 function learnFrom(g: Game, run: TrainingRun, kind: Evidence["kind"], reading: number, margin: number) {
-  const effective = effectiveBudget(g, run.budget, run.modality) * (run.rolledBackAt ? C.rollbackKeeps : 1);
-  g.evidence.push({ kind, modality: run.modality, family: run.family, effective, cost: run.budget, reading, margin, quarter: g.quarter });
+  const effective = effectiveSize(g, run.size, run.modality) * (run.rolledBackAt ? C.rollbackKeeps : 1);
+  g.evidence.push({ kind, modality: run.modality, family: run.family, effective, size: run.size, cost: run.rent, reading, margin, quarter: g.quarter });
 }
 
 /** Ends a run with no model. All that's left is its last forecast. */

@@ -154,10 +154,10 @@ export class Theatre {
 
   /** Money burned at the point the curve has reached. */
   get spent() {
-    if (this.result && !this.animating) return this.run.budget;
+    if (this.result && !this.animating) return this.run.rent;
     const pts = this.segments.at(-1)!.pts;
     const p = pts[Math.min(pts.length - 1, Math.floor(this.drawn * pts.length))]![0];
-    return this.run.budget * Math.min(this.pushing ? this.run.stage / PARTS : 1, p);
+    return this.run.rent * Math.min(this.pushing ? this.run.stage / PARTS : 1, p);
   }
 
   chart(): string {
@@ -211,7 +211,7 @@ export class Theatre {
       return `<p class="run-status">${this.pushing ? "Pushing on. Will it come back down?" : "Training…"}</p><button class="ghost" data-run="skip">Skip ahead</button>`;
     }
     if (result?.kind === "lost") {
-      return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.budget)} is gone and there is no model.</p><p>${this.kept}</p>
+      return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.rent)} is gone and there is no model.</p><p>${this.kept}</p>
         <button class="primary" data-run="close">Back to the company</button>`;
     }
     if (result?.kind === "finished") {
@@ -229,9 +229,9 @@ export class Theatre {
       return `<h3 class="alarm">The loss has spiked</h3>
         <p>Before this, the forecast was ${score(f.value)} ±${f.margin}.</p>
         <div class="choices">
-          <button class="primary" data-run="rollBack">Roll back<small>Safe, but wastes ${Math.round((1 - C.rollbackKeeps) * 100)}% of the budget's effect</small></button>
+          <button class="primary" data-run="rollBack">Roll back<small>Safe, but wastes ${Math.round((1 - C.rollbackKeeps) * 100)}% of the run's effect</small></button>
           <button class="danger" data-run="pushOn">Push on<small>A coin flip on the whole run</small>
-            <span class="odds"><span>It recovers</span><span>All ${money(run.budget)} is lost</span></span></button>
+            <span class="odds"><span>It recovers</span><span>All ${money(run.rent)} is lost</span></span></button>
           ${kill}</div>`;
     }
     return `<h3>Forecast: ${score(f.value)} ±${f.margin}</h3>

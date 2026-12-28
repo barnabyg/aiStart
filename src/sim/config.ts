@@ -1,4 +1,4 @@
-/** Every tunable number in the prototype. Money is in thousands of dollars. */
+/** Every tunable number in the prototype. Money is in thousands of dollars, and compute in what a thousand dollars rented in Q1 2017. */
 
 export const FAMILIES = ["Recurrent", "Convolutional", "Attention"] as const;
 export type Family = (typeof FAMILIES)[number];
@@ -6,7 +6,7 @@ export type Family = (typeof FAMILIES)[number];
 export const MARKETS = ["Enterprise", "Consumer"] as const;
 export type Market = (typeof MARKETS)[number];
 
-/** `base` is capability at a $50k run; `slope` is the gain per doubling of budget. */
+/** `base` is capability at a size of 50; `slope` is the gain per doubling of size. */
 export const PROFILES = {
   scaler: { base: 5, slope: 9 },
   steady: { base: 15, slope: 5 },
@@ -34,7 +34,7 @@ export interface ModalitySettings {
   /** The best rival's capability in that quarter, and what it gains each quarter after. */
   frontierStart: number;
   frontierGrowth: number;
-  /** How many times text's budget it takes to get as far. */
+  /** How many times text's compute it takes to get as far. */
   trainingCost: number;
   /** What its models can be sold as. Every product belongs to one modality. */
   products: readonly ProductId[];
@@ -134,17 +134,19 @@ export const CONFIG = {
   researcherSalary: 45,
   engineerSalary: 40,
   overhead: 20,
-  /** Extra budget effect from each researcher beyond the starting two. */
+  /** How much further each researcher makes compute go, beyond the starting two. */
   researcherBoost: 0.1,
   /** Extra revenue from each engineer beyond one per product, up to `engineerBoostCap`. */
   engineerBoost: 0.25,
   engineerBoostCap: 0.5,
 
   // Every margin is a typical error: about two readings in three land inside it.
-  testMinBudget: 30,
+  /** The smallest experiment. */
+  testMinSize: 30,
   testMargin: 2,
 
-  trainMinBudget: 200,
+  /** The smallest run. */
+  trainMinSize: 200,
   runVariation: 3,
   forecastMargins: [8, 5, 3],
   finalMargin: 2,
@@ -156,7 +158,7 @@ export const CONFIG = {
   wildLeap: 16,
   rollbackKeeps: 0.6,
   pushOnSurvival: 0.5,
-  /** The share of a run's unspent budget that comes back if it's killed. */
+  /** The share of a run's unspent rent that comes back if it's killed. */
   killReturns: 0.5,
   /** A run bets the company when it takes at least this share of the cash and leaves less than this many quarters of runway. */
   betShare: 0.5,
@@ -164,6 +166,9 @@ export const CONFIG = {
   /** What the likely score takes a doubling of size to gain until evidence says otherwise, and the margin on that. */
   likelyGain: 6,
   likelyGainMargin: 3,
+
+  /** How much cheaper compute gets each quarter, as a share of its price. It starts at 1. */
+  computePriceFall: 0.02,
 
   /** One step of a project. */
   researchCost: 50,
@@ -234,7 +239,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 116552,
+  careful: 135400,
   /** "Knows the answer" */
-  knowing: 155845,
+  knowing: 175229,
 };
