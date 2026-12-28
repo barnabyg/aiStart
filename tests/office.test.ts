@@ -5,7 +5,7 @@ import type { Market, ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, revenueChart } from "../src/ui/charts.ts";
-import { boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
+import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
@@ -293,4 +293,15 @@ test("what rivals gained in a quarter covers only text and what you have a model
   const model = (modality: Model["modality"]): Model => ({ modality, family: "Attention", score: 20, margin: 2, quarter: 25, techniques: [] });
   assert.equal(rivalGains(at(CONFIG.quarters)), "+1.5");
   assert.equal(rivalGains(at(CONFIG.quarters, { models: [model("audio"), model("image")] })), "+1.5, or +3 on images and audio");
+});
+
+test("the comparison with rivals keeps every kind of model in view", () => {
+  const model = (modality: Model["modality"], score: number): Model => ({ modality, family: "Attention", score, margin: 2, quarter: 1, techniques: [] });
+  const g: Game = { ...newGame(1), quarter: MODALITIES.audio.opens, models: [model("text", 41.2), model("image", 23.4)] };
+  const table = againstRivals(g, g);
+  for (const shown of ["Text", "Images", "Audio", "41.2", "23.4"]) assert.ok(table.includes(shown), shown);
+  assert.equal(table.match(/class="yours [^>]*style/g)?.length, 2);
+  assert.equal(table.match(/class="theirs [^>]*style/g)?.length, 3);
+  assert.equal(table.match(/None/g)?.length, 1, "only audio has no model");
+  assert.ok(!table.includes("Video"), "it hasn't opened");
 });

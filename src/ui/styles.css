@@ -187,6 +187,17 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .versus b { text-align: right; }
 .track { background: var(--wash); height: 14px; }
 .track i { display: block; height: 100%; border-radius: 0 3px 3px 0; }
+/* With several modalities, a row each: your bar above the rival's. The column names sit beside the heading. */
+.rivals { margin: -26px 0 3px; line-height: 16px; }
+.rivals th, .rivals td { padding: 0; border: 0; text-align: right; font-weight: 400; white-space: nowrap; }
+.rivals thead { font-size: 13px; color: var(--ink-2); line-height: 22px; }
+.rivals th:first-child { width: 54px; text-align: left; }
+.rivals th:nth-child(n + 3) { width: 46px; }
+.rivals .track { display: grid; align-content: center; grid-auto-rows: 5px; gap: 1px; height: 13px; background: none; }
+.rivals .theirs { background: #8fa398; }
+.rivals .none { color: var(--ink-2); }
+.side:has(.crowded) .rivals + .quiet { font-size: 13px; line-height: 1.35; }
+.rivals thead i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; }
 .theirs { background: var(--ink-2); } .yours { background: var(--press); }
 .big { font-size: 24px; font-weight: 700; font-stretch: 80%; }
 .big small { font-weight: 400; font-stretch: 100%; color: var(--ink-2); }

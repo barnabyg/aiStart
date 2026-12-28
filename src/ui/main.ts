@@ -14,7 +14,7 @@ import { Cinema } from "./cinema.ts";
 import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
-import { boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
+import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { sceneFor } from "./scenes.ts";
@@ -58,7 +58,7 @@ let queue: Cue[] = [];
 let waiting: Cue[] = [];
 let ui: {
   open: Pick | null;
-  /** What to experiment with or train, and what the evidence board and the comparison with rivals are about. */
+  /** What to experiment with or train, and what the evidence board and the details under the comparison with rivals are about. */
   modality: Modality;
   family: Family;
   test: number;
@@ -520,22 +520,24 @@ function side(from: Game) {
   const { modality } = ui;
   const rival = frontierAt(game.quarter, modality);
   const model = bestModel(game, modality);
-  const about = choices(game).length ? `${MODALITIES[modality].name}, ` : "";
+  const growth = `+${MODALITIES[modality].frontierGrowth} a quarter`;
+  const several = choices(game).length > 0;
   const lifts = liftLine(game, modality);
   // Every product on sale takes room from the rest of the column. The takeoff note goes first, as it's there
   // to help choose what to sell and is also beside Launch; then the chart, while a product's controls are open.
   const selling = game.products.length;
   const choosing = !!(ui.retiring || ui.tuning || (selling > ROOMY && ui.managing && onSale(game, ui.managing)));
   const crowded = selling > ROOMY - 1, full = selling > ROOMY;
+  // What the model is gives way to what it adds when room is short, as the evidence board shows it too.
+  const about = model ? `${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : `You have no ${modelWord(game, modality)} yet.`;
   const max = Math.max(60, rival, model?.score ?? 0);
   const wide = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
   const bar = (cls: string, v: number, was: number, label: string) =>
     `<div class="versus"><span>${label}</span><span class="track"><i class="${cls} ${was === v ? "" : "widen"}" style="width:${wide(v)};--from:${wide(was)}"></i></span><b>${score(v)}</b></div>`;
   return `<div class="side">
-    <section class="sheet"><div class="head"><h2>Against the best rival</h2><small>${about}+${MODALITIES[modality].frontierGrowth} a quarter</small></div>
-      ${bar("theirs", rival, frontierAt(from.quarter, modality), "Rival")}
-      ${model ? bar("yours", model.score, bestModel(from, modality)?.score ?? 0, "You") : ""}
-      <p class="quiet">${model ? `${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : `You have no ${modelWord(game, modality)} yet.`}${lifts && ` ${lifts}`}</p></section>
+    <section class="sheet"><div class="head"><h2>Against the best rival</h2>${several ? "" : `<small>${growth}</small>`}</div>
+      ${several ? againstRivals(game, from) : bar("theirs", rival, frontierAt(from.quarter, modality), "Rival") + (model ? bar("yours", model.score, bestModel(from, modality)?.score ?? 0, "You") : "")}
+      <p class="quiet">${several ? `<b>${MODALITIES[modality].name}:</b> rival ${growth}. ` : ""}${several && crowded && lifts ? "" : about}${lifts && ` ${lifts}`}</p></section>
     <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
       ${everSold(game) && !(choosing && full) ? revenueChart(game, from, crowded ? 50 : undefined) : ""}

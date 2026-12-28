@@ -4,10 +4,10 @@
  */
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS } from "../sim/config.ts";
 import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../sim/config.ts";
-import { bestModel, effectiveBudget, matchesRival, modalityOf, openModalities, soldModalities, spreadThin } from "../sim/game.ts";
+import { bestModel, effectiveBudget, frontierAt, matchesRival, modalityOf, openModalities, soldModalities, spreadThin } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
-import { listed, money } from "./format.ts";
+import { listed, money, score } from "./format.ts";
 
 const several = (g: Game) => openModalities(g).length > 1;
 
@@ -29,6 +29,23 @@ export function boardViews(g: Game, shown: Modality | "techniques", place: "view
   const kinds = several(g) ? openModalities(g).map((m) => view(m, MODALITIES[m].name)) : place === "view" ? [view("text", "Architectures")] : [];
   if (place === "view") kinds.push(view("techniques", "Techniques"));
   return kinds.length ? `<div class="views" role="group" aria-label="Evidence about">${kinds.join("")}</div>` : "";
+}
+
+/** Your best model of every modality that has opened against its best rival, on one scale. `from` is the state to animate from. */
+export function againstRivals(g: Game, from: Game): string {
+  const rows = openModalities(g).map((m) => ({
+    name: MODALITIES[m].name,
+    yours: bestModel(g, m)?.score ?? null,
+    yoursBefore: bestModel(from, m)?.score ?? 0,
+    rival: frontierAt(g.quarter, m),
+    rivalBefore: frontierAt(from.quarter, m),
+  }));
+  const max = Math.max(60, ...rows.flatMap((r) => [r.rival, r.yours ?? 0]));
+  const wide = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
+  const bar = (cls: string, v: number, was: number) => `<i class="${cls} ${was === v ? "" : "widen"}" style="width:${wide(v)};--from:${wide(was)}"></i>`;
+  return `<table class="rivals"><thead><tr><th><span class="sr">Modality</span></th><td></td><th scope="col"><i class="yours"></i>You</th><th scope="col"><i class="theirs"></i>Rival</th></tr></thead><tbody>${rows.map((r) =>
+    `<tr><th scope="row">${r.name}</th><td><span class="track">${r.yours === null ? "" : bar("yours", r.yours, r.yoursBefore)}${bar("theirs", r.rival, r.rivalBefore)}</span></td>
+      <td>${r.yours === null ? `<span class="none">None</span>` : `<b>${score(r.yours)}</b>`}</td><td>${score(r.rival)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 /** What a modality's best model does for products of the others, going by its benchmark score. Empty if it can't do anything. */
