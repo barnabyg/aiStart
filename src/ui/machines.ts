@@ -1,9 +1,12 @@
 /** What the player is told about machines of their own: what buying some would mean, and what those they have cost and save. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherWouldSave, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesUnusable, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, upkeep } from "../sim/game.ts";
+import { anotherWouldSave, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesUnusable, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, upkeep, usageSeen } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
 import { compute, money, people, percent, quarterName, quarters } from "./format.ts";
 import { leavesIn } from "./runs.ts";
+
+/** What to add about buying machines once customers use more every quarter. Empty before then. */
+const usageNote = (g: Game) => (g.quarter < C.usageFrom ? "" : "Customers use more compute every quarter, so your machines will cover less of that as time goes on.");
 
 /** What another cluster would do for the company, for the Buy panel. */
 export function buyLine(g: Game): string {
@@ -14,7 +17,7 @@ export function buyLine(g: Game): string {
   const saves = more ? `At last quarter's sales it would save ${covered ? "another " : ""}${money(more)} a quarter.`
     : covered ? "At last quarter's sales it would save nothing more, as the machines you've bought cover it all."
     : "Nothing you sell earned anything last quarter, so it would save nothing yet.";
-  return `A cluster costs ${money(clusterPrice(g))}, arrives in ${quarterName(g.quarter + 1)} and then takes ${money(C.clusterUpkeep)} a quarter to run. It gives ${compute(C.clusterCompute)} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first. That can go into a run or an experiment, or save up to ${money(C.clusterCompute)} of what serving customers costs. ${saves}`;
+  return `A cluster costs ${money(clusterPrice(g))}, arrives in ${quarterName(g.quarter + 1)} and then takes ${money(C.clusterUpkeep)} a quarter to run. It gives ${compute(C.clusterCompute)} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first. That can go into a run or an experiment, or save up to ${money(C.clusterCompute / usageSeen(g))} of what serving customers costs. ${[saves, usageNote(g)].filter(Boolean).join(" ")}`;
 }
 
 /** Whether machines will work on an experiment or a run of this size: as the player chose, or until they do, wherever saves more. */
@@ -77,8 +80,8 @@ export const soldNews = (before: Game) => `You sold a cluster for ${fetches(befo
 /** How much of the final score is the player's share of the machines, for the end screen. Empty without any. */
 export const machinesInScore = (g: Game) => (g.clusters.length ? ` That counts ${money(g.stake * machinesWorth(g))} for your machines, at what they'd sell for.` : "");
 
-/** What the player owns, what it costs, what it saved and what a cluster would sell for, with the second step of a sale if that's open. Empty, so that it takes no room, until some have been bought, and brief, as there's only room for two lines. */
-export function machinesView(g: Game, selling = false): string {
+/** What the player owns, what it costs, what it saved and what a cluster would sell for, with the second step of a sale if that's open. Empty until some have been bought, and brief, as there's only room for two lines. */
+export function machinesLine(g: Game, selling = false): string {
   if (!g.clusters.length) return "";
   const here = arrivedClusters(g);
   const coming = g.clusters.length - here.length;
@@ -87,5 +90,8 @@ export function machinesView(g: Game, selling = false): string {
     ${worked ? `Saved <b>${money(g.history.at(-1)!.saved)}</b> last quarter.` : "New this quarter."}`;
   const due = !coming ? "" : `${here.length ? `${coming} more` : `${people(coming, "cluster")} ${coming === 1 ? "arrives" : "arrive"}`} in ${quarterName(g.quarter + 1)}.`;
   const sell = `<button class="link" id="sell" data-toggle="sell" aria-expanded="${selling}" aria-label="Sell ${inFull(g)}">Sell ${[whichGoes(g), `for ${fetches(g)}`].filter(Boolean).join(" ")}</button>`;
-  return `<section class="sheet owned"><h2>Your machines</h2><p>${[owned, due].filter(Boolean).join(" ")}</p> ${sell}${selling ? sellDetail(g) : ""}</section>`;
+  return `<p>${[owned, due].filter(Boolean).join(" ")}</p> ${sell}${selling ? sellDetail(g) : ""}`;
 }
+
+/** The same in a sheet of its own, until the view of compute takes it in. It takes no room without any. */
+export const machinesView = (g: Game, selling = false) => (g.clusters.length ? `<section class="sheet owned"><h2>Your machines</h2>${machinesLine(g, selling)}</section>` : "");

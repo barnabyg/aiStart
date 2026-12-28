@@ -8,7 +8,9 @@ import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/ch
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
+import { computeView, usageTruth } from "../src/ui/usage.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
+import { cuesFor } from "../src/ui/milestones.ts";
 import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
 import { biggestRaise, optionsAfterRun, sizesFor } from "../src/ui/options.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
@@ -322,6 +324,79 @@ test("the view of your machines is empty until you buy some, then shows what the
   assert.equal(view(owning(9, 400, 7)), "Your machines 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k");
   assert.equal(view(owning(9, 400, 6, 7, 9, 9)), "Your machines 2 clusters give 463k of compute for $100k a quarter. Saved $200k last quarter. 2 more in Q2 2019. Sell the oldest for $361k");
   assert.match(view(owning(9, 400, 7, 7, 9)), /1 more in Q2 2019\. Sell one for \$380k$/, "they're all as old as each other");
+});
+
+/** The same company with what its customers needed in the last quarters, oldest first, and how much compute a dollar of that took. */
+const needing = (g: Game, usage: number, ...needs: (number | undefined)[]): Game => ({
+  ...g,
+  history: needs.map((need, i) => ({
+    ...g.history[0]!, quarter: g.quarter - needs.length + i, sales: { api: need === undefined ? 0 : (need / usage) * 4 }, ...(need !== undefined && { need, usage }),
+  })),
+});
+
+test("until 2023 there's only the view of your machines, and then one of compute with that inside it", () => {
+  const old = owning(CONFIG.usageFrom - 1, 400, 22);
+  assert.equal(computeView(old), machinesView(old));
+  assert.equal(computeView(owning(CONFIG.usageFrom - 1, 400)), "");
+  const view = (g: Game) => plain(computeView(g));
+  const rule = "The same sales take more compute every quarter: 6%, 10% or 14% more. Nobody will tell you which.";
+  assert.equal(view(needing(owning(28, 400), 1.21, 1060, 1210)), `Compute Customers needed last quarter 1.21M , up 14% from 1.06M ${rule}`);
+  assert.equal(view(needing(owning(28, 400, 26), 1.21, 1210, 605)),
+    `Compute Customers needed last quarter 605k , down 50% from 1.21M ${rule} 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k`);
+  assert.match(view(needing(owning(28, 400), 1, 500, 501)), /quarter 501k , much as before The same/);
+  assert.match(view(needing(owning(28, 400), 1, undefined, 500)), /quarter 500k The same/, "nothing to compare it with");
+  assert.match(view(needing(owning(28, 0), 1, 500, undefined)), /quarter none The same/);
+  assert.match(view(at(CONFIG.usageFrom)), /quarter none The same/, "before anything has been sold");
+  // The second step of a sale is still part of it.
+  assert.match(computeView(needing(owning(28, 400, 26), 1.21, 1210), true), /id="confirm-sell"/);
+});
+
+test("Buy counts what customers use, and says from 2023 that machines will cover less of it", () => {
+  const less = "Customers use more compute every quarter, so your machines will cover less of that as time goes on.";
+  assert.doesNotMatch(buyLine(owning(CONFIG.usageFrom - 1, 1200)), /Customers use more/);
+  // Serving cost $300k last quarter, and at 1.25 units a dollar it took 375k of compute.
+  const line = buyLine(needing(owning(28, 1200), 1.25, 375));
+  assert.match(line, /or save up to \$200k of what serving customers costs\./);
+  assert.ok(line.endsWith(`At last quarter's sales it would save $200k a quarter. ${less}`), line);
+});
+
+test("everything said about compute, and all that the office shows, is the same until a quarter ends whatever the usage will be", () => {
+  for (let quarter = CONFIG.usageFrom; quarter < CONFIG.quarters; quarter++) {
+    const said = (usageRate: number) => {
+      const made = { ...needing(owning(quarter, 800, quarter - 1, quarter - 2, quarter), 1.1, 200, 220), cash: 1500, focus: 9 };
+      const g: Game = { ...made, secret: { ...made.secret, usageRate } };
+      const bought = apply(g, { type: "buy" }), sold = apply(g, { type: "sell" });
+      const killed = play(g, [{ type: "train", family: "Attention", size: 800, machines: true }, { type: "kill" }]).at(-1)!;
+      return [
+        computeView(g, true), buyLine(g), whatBuyingLeaves(g), whatSellingLeaves(g), savingOn(g, 400, true), savingOn(g, 400, false), onRun(g, 200), whatItLeaves(g, 800), whatItLeaves(g, 800, true),
+        trainLabel(g, "text", "Attention", 900), usageTruth(g), optionsAfterRun(killed), ...[g, bought, sold, killed].flatMap((then) => [describeOffice(officeFor(then)), remarkFor(g, then), computeView(then, true)]),
+      ];
+    };
+    assert.deepEqual(said(0.06), said(0.14), `quarter ${quarter}`);
+  }
+});
+
+test("when a quarter ends, only what customers needed and your own machines tell how fast usage grows", () => {
+  const told = (usageRate: number) => {
+    const start = owning(CONFIG.usageFrom - 1, 400);
+    let g: Game = { ...start, cash: 1e5, models: [{ modality: "text", family: "Attention", score: 60, margin: 2, quarter: 1, techniques: [] }], secret: { ...start.secret, capabilities: [60], usageRate } };
+    const shown = [];
+    while (!g.outcome) {
+      const next = apply(g, { type: "endQuarter" });
+      shown.push([next.headlines, cuesFor(g, { type: "endQuarter" }, next, new Set()), remarkFor(g, next), describeOffice(officeFor(next)), buyLine({ ...next, history: [] })]);
+      g = next;
+    }
+    return shown;
+  };
+  assert.deepEqual(told(0.06), told(0.14));
+});
+
+test("the end screen says how fast usage grew, unless the game ended before it did", () => {
+  const over = (quarter: number, usageRate = 0.1): Game => ({ ...at(quarter), outcome: "bankrupt", secret: { ...newGame(1).secret, usageRate } });
+  assert.equal(usageTruth(over(CONFIG.usageFrom)), "");
+  assert.equal(plain(usageTruth(over(CONFIG.usageFrom + 1))), "Usage Grew 10% a quarter from Q1 2023");
+  assert.match(usageTruth(over(CONFIG.quarters, 0.14)), /Grew 14% a quarter/);
+  assert.equal(usageTruth({ ...over(30), outcome: null }), "", "nobody says while there's still a game to play");
 });
 
 test("Train and Experiment say what your machines would save on the job and on customers, or why they can't be used", () => {

@@ -23,7 +23,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | **Products** | The API, Chat, command line coding, GUI coding, an image generator, a voice assistant and a video studio, side by side | Pricing |
 | **Modalities** | Text, images, audio and video | Robotics |
 | **Rivals** | A steadily rising frontier in each modality; rivals that adopt techniques | Named rivals that act on their own |
-| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers or train on, and to sell when money is short | |
+| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers or train on, and to sell when money is short; customers who need more compute every quarter from 2023 | |
 | **Team** | Researchers and engineers, who both limit how much you can run at once | Named staff, founder backgrounds |
 | **World** | Headlines, including about techniques, new modalities and a compute shortage | Events, safety and trust, regulation |
 | **App** | Cut-scenes with sound, live office | Saving, sound outside the cut-scenes |
@@ -42,7 +42,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 ## Hidden truths
 
-Five things are drawn at random each game. The end screen reveals all but the fourth. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. The last two, when rivals adopt each technique and when compute runs short, come out in headlines as they happen.
+Six things are drawn at random each game. The end screen reveals all but the fourth. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. When rivals adopt each technique and when compute runs short come out in headlines as they happen. How fast usage grows never does: it's for the player to work out.
 
 ### 1. Which architecture scales
 
@@ -106,6 +106,17 @@ The player is told this rule, including the size of the rise, how long it lasts 
 - The end screen says when it came, unless the game ended first.
 
 What it does to prices is under [Size and price](#size-and-price).
+
+### 6. How fast usage grows
+
+From Q1 2023 the same sales take more compute to serve every quarter. Each game is dealt one rate, **6%, 10% or 14%**, each as likely as the others, and it never changes. What it does is under [What customers need](#what-customers-need).
+
+The player is told the rule and the three rates in the view of compute, but not which is theirs. They can work it out by setting what customers needed against what serving them cost. The first quarter with any growth is Q2 2023, so by the end of it a careful player can know exactly.
+
+- **Everything shown before a quarter ends goes by the usage of the last quarter in which something sold**: runway, what machines would save, and what buying or selling a cluster would do. Going by the current quarter's would give the rate away early.
+- No headline, scene, remark or picture depends on it.
+- The rate has its own random stream, so a seed keeps everything else it had.
+- The end screen says what it was, unless the game ended before there was any growth.
 
 ## Actions
 
@@ -300,6 +311,23 @@ With [your own machines](#using-them-on-a-run) on the run, only the rent you pay
 
 Runway counts what's still selling, so a company whose sales cover its costs never sees this. The settings are `betShare` and `betRunway` in `CONFIG`.
 
+## What customers need
+
+Serving customers takes compute as well as money. **A dollar of serving cost takes one unit of compute until the end of Q1 2023, and more each quarter from then on**, by [this game's rate](#6-how-fast-usage-grows).
+
+| A dollar of serving cost takes, in Q4 of | 2022 | 2023 | 2024 |
+|---|---|---|---|
+| At 6% a quarter | 1.00 | 1.19 | 1.50 |
+| At 10% | 1.00 | 1.33 | 1.95 |
+| At 14% | 1.00 | 1.48 | 2.50 |
+
+- **The bill in money doesn't grow with it.** Serving stays a share of revenue. So a company that owns no machines gets the same results whatever its rate, and nobody is turned away yet.
+- What's on sale, high effort and efficient serving change what customers need exactly as they change what serving costs.
+- **Your own machines cover the share of the bill that they cover of the need.** If customers need 500k of compute and your machines give 250k, they pay for half of what serving costs. Until Q1 2023 that comes to a dollar for each unit, as it always did.
+- From Q1 2023 the [view of compute](#screen) shows what customers needed last quarter and how that has changed.
+
+The settings are `usageFrom` and `usageRates` in `CONFIG`. In the rules, `needFor` says how much compute some sales take, and `usageSeen` how much a dollar of serving last took as far as the player has seen. Each quarter's record keeps both once it has ended. Only `endQuarter` may use the real figure for the current quarter.
+
 ## Owning machines
 
 You can buy machines, a **cluster** at a time, to take over the work of serving customers or to work on your runs. They're expensive, cost money every quarter and age, so buying before you sell much can sink the company.
@@ -314,13 +342,13 @@ You can buy machines, a **cluster** at a time, to take over the work of serving 
 | Sells for | 40% of the normal price in its first quarter, so $400k, then 5% less each quarter |
 | Focus to sell | None |
 
-- **When a quarter ends, machines cover what serving costs**, a dollar for each unit of compute, up to the full cost. What they can't cover is paid in cash as usual, and any compute left over is lost. The price of renting makes no difference to this.
+- **When a quarter ends, machines cover what serving costs**, a dollar for each unit of compute, up to the full cost. From Q2 2023 each unit covers less, as [customers need more](#what-customers-need). What they can't cover is paid in cash as usual, and any compute left over is lost. The price of renting makes no difference to this.
 - They work for products of every modality. Efficient serving and high effort change what serving costs first, and machines cover what's left.
 - You can own as many as you like. Each ages from the quarter it arrived.
 - Cash, the quarter's summary and runway count the upkeep and what the machines save. **Runway counts this quarter as it is**, and every quarter after it with all your machines here and serving customers, at what they give now. So any that are busy or still on their way make a difference from next quarter, both to what you pay and to what you save.
 - Revenue, the board and your valuation don't change. The final score counts machines at [what they'd sell for](#selling-them).
 - Buy is refused in the last quarter, as the machines would arrive after the end.
-- Buy says what a cluster costs to buy and run, when it arrives, what it covers, what it would save at last quarter's sales next to the machines you've already bought, and what cash and runway it leaves, which counts the upkeep to come: $600k lasts the starting team 3.25 quarters, not 4. If that won't last the quarter, it says so in red.
+- Buy says what a cluster costs to buy and run, when it arrives, what it covers, what it would save at last quarter's sales and usage next to the machines you've already bought, from 2023 that machines will cover less as usage grows, and what cash and runway it leaves, which counts the upkeep to come: $600k lasts the starting team 3.25 quarters, not 4. If that won't last the quarter, it says so in red.
 
 One new cluster is fully used by serving that costs $250k, which at 25% takes $1M of revenue a quarter. It then saves $200k a quarter after upkeep to begin with, and less as it ages. In 2017 nobody sells anything like that.
 
@@ -338,7 +366,7 @@ Once your machines have arrived, Train and Experiment offer one choice: **use th
 - While they're busy, [runway](#owning-machines) counts the rest of this quarter with serving at full cost. So a company that's profitable with its machines still shows a short runway if it can't pay for this one quarter.
 - With no machines here, there's no choice to see. If they've already been used, it says they're busy until next quarter.
 
-They save the full market price on a run, but only a dollar for each unit of compute on serving. So with enough customers to fill them, serving wins once rents are below their 2017 price, and a run big enough to use them all wins in a shortage, when rents are always above it. A new cluster on a big run in Q1 2020 saves $196k, or $392k in a shortage. Fully used by serving it saves $250k in either.
+They save the full market price on a run, but only a dollar for each unit of compute on serving, and less than that once usage grows. So with enough customers to fill them, serving wins once rents are below their 2017 price, and a run big enough to use them all wins in a shortage, when rents are always above it. A new cluster on a big run in Q1 2020 saves $196k, or $392k in a shortage. Fully used by serving it saves $250k in either.
 
 ### Selling them
 
@@ -382,7 +410,7 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 
 - **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four text products, reasoning effort, and one last run in Q4 2024 with whatever cash is left. It waits out a shortage before replacing a model, though not before training its first of a kind. It raises a small second round, for the managers, only while the first takeoff should at least double what it sells by the time the board looks. The rows starting "…" below it change one thing about that player, except that two also raise more, as they do better that way: $850k for the one that sells in one market, and $1.1M for the one that buys machines in 2017.
 - **… and bets everything when money is short** puts all but $100k into a run whenever it has less than eight quarters of runway and is behind the best rival. That nearly always includes its first run.
-- **… and buys machines** puts its spare focus and cash into a cluster once it should bring back at least 1.2 times its price by the end and leave $500k. It works that out from last quarter's sales, how fast markets grow and the chance of a takeoff, all of which a player can see. It puts them on a run when that saves more than serving would, or when it couldn't pay for a run without them. It sells one once it should bring in less than it fetches, or when it has less than two quarters of cash. It buys its first late in 2020 on average, and about five in all.
+- **… and buys machines** puts its spare focus and cash into a cluster once it should bring back at least 1.2 times its price by the end and leave $500k. It works that out from last quarter's sales, how fast markets grow, the chance of a takeoff and, from 2023, how fast usage grows, all of which a player can see. It takes that for the middle rate until it has seen enough to know. It puts them on a run when that saves more than serving would, or when it couldn't pay for a run without them. It sells one once it should bring in less than it fetches, or when it has less than two quarters of cash. It buys its first late in 2020 on average, and about five in all.
 - **… and buys machines in 2017** also buys a cluster straight after its first raise, in Q3 2017, and asks for $1.1M instead of $550k to pay for it.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. The last two never raise money, which suits them best, so they never get the fourth focus.
 - **… and adds images** starts on images as soon as they open: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. **Adds audio** and **adds video** do the same with those, aiming 30 points ahead. **Adds images and video** does both, and **tries everything** does all three. Every other player sticks to text.
@@ -400,8 +428,8 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 |   … and pushes through spikes | 0% | 15% | 132,495 | 151,794 | 74% | 3.7 | 1.3 | 0% | 20% |
 |   … and kills poor runs | 0% | 11% | 134,700 | 149,506 | 74% | 3.7 | 1.4 | 0% | 20% |
 |   … and bets everything when money is short | 0% | 5% | 135,740 | 149,260 | 74% | 3.7 | 1.4 | 0% | 18% |
-|   … and buys machines | 0% | 5% | 137,718 | 151,719 | 74% | 3.7 | 1.5 | 0% | 18% |
-|   … and buys machines in 2017 | 0% | 5% | 118,341 | 130,698 | 74% | 3.7 | 1.6 | 0% | 15% |
+|   … and buys machines | 0% | 5% | 136,497 | 150,548 | 74% | 3.7 | 1.5 | 0% | 19% |
+|   … and buys machines in 2017 | 0% | 5% | 117,299 | 129,527 | 74% | 3.7 | 1.5 | 0% | 16% |
 |   … and sells in one market | 0% | 20% | 59,266 | 71,034 | 74% | 3.7 | 1.2 | 0% | 24% |
 |   … and only retrains | 0% | 3% | 79,915 | 93,597 | 74% | 3.7 | 0.4 | 0% | 72% |
 |   … and raises only once | 1% | 5% | 137,351 | 151,780 | 74% | 3.0 | 1.3 | 0% | 21% |
@@ -448,9 +476,9 @@ Each was checked on four separate sets of 5,000 games, three of them never used 
 | Careful player goes bankrupt or is ousted * | 2–10% | 4.8–5.1% | Met, **with help**: this player raises less in its first round, $550k where it was $650k, and the usual chance of a spike is 30% where the spec had 25%. See [what tuning changed](#what-tuning-changed). `npm test` checks for 2–8%, as 1,000 games can be out by a point or two |
 | Ordinary play goes bankrupt or is ousted * | No more than 30% | 19% | Met |
 | Killing poor runs compared with never killing, careful player * | Within 1.25 times | Less than 1.01 times | Met |
-| Buying machines when they look worth it compared with always renting, careful player * | Within 1.25 times | 1.01–1.02 times | Met |
-| Buying machines in 2017 compared with always renting * | Lower median | 13% lower | Met |
-| Quarters with nothing but gigs or no action in 2022, 2023 and 2024, buying machines compared with always renting * | Lower in each year | 1%, 41–42% and 73–74%, against 1%, 49–51% and 74% | Met, but **only just in 2022 and 2024**: 0.3–0.7 points lower in each. `npm test` checks 2023 |
+| Buying machines when they look worth it compared with always renting, careful player * | Within 1.25 times | Less than 1.01 times | Met |
+| Buying machines in 2017 compared with always renting * | Lower median | 14% lower | Met |
+| Quarters with nothing but gigs or no action in 2022, 2023 and 2024, buying machines compared with always renting * | Lower in each year | 1%, 47–49% and 73–74%, against 1%, 49–51% and 74% | Met, but **only just in each**: 0.1–0.6 points lower in 2022 and 2024, and 1.6–2.0 in 2023. That was 9 points before usage grew, as machines now cover less and it buys fewer. `npm test` checks 2023 |
 | Focus used per quarter after launch without gigs, careful player | At least 2 of 4 | 1.36 | **Missed** |
 | Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 20% | **Missed**. It's 12% in 2018 and 0–1% a year from 2019 to 2021, and `npm test` guards the first three together |
 | The same, knowing the best architecture | 10% or less | 28% | **Missed** |
@@ -467,12 +495,12 @@ Each was checked on four separate sets of 5,000 games, three of them never used 
 
 About the misses:
 
-- **Real work after launch.** By about the start of 2023 every technique is finished and all four text products are on sale. After that there's only the odd training run, so 2023 and 2024 are 51% and 74% gigs. A sixth technique filled most of 2022, which used to be 34% gigs. Buying machines gives it a little more to do, mostly in 2023. Images help a company that goes into them: over the whole game its quarters with nothing but gigs fall from 20% to 10%, and its real work rises from 1.4 to 1.9. The more modalities a company goes into, the more it has to do. The table shows quarters with nothing but gigs. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
+- **Real work after launch.** By about the start of 2023 every technique is finished and all four text products are on sale. After that there's only the odd training run, so 2023 and 2024 are 51% and 74% gigs. A sixth technique filled most of 2022, which used to be 34% gigs. Buying machines gives it hardly any more to do. Images help a company that goes into them: over the whole game its quarters with nothing but gigs fall from 20% to 10%, and its real work rises from 1.4 to 1.9. The more modalities a company goes into, the more it has to do. The table shows quarters with nothing but gigs. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
 
   | Careful player | 2022 | 2023 | 2024 | Whole game |
   |---|---|---|---|---|
   | Stays with text | 1% | 51% | 74% | 20% |
-  | Buys machines | 1% | 42% | 74% | 18% |
+  | Buys machines | 1% | 49% | 74% | 19% |
   | Adds images | 0% | 11% | 44% | 10% |
   | Adds audio | 0% | 14% | 45% | 10% |
   | Adds video | 1% | 9% | 51% | 10% |
@@ -527,11 +555,11 @@ This tries the moment the game aims for: $1.1M in the bank, no model yet, a boar
 
 ### What owning machines is worth
 
-Two players buy machines: one when they look worth it, and one that also buys in 2017. What else was tried here is from before efficient training.
+Two players buy machines: one when they look worth it, and one that also buys in 2017. What else was tried here is from before efficient training and before usage grew.
 
-- **Buying at a sensible time is a matter of taste.** It adds 1–2% to the careful player's median, and to that of one that adds video. It's lost exactly as often, because it buys only once it's out of danger. How it judges matters little: asking for anything from 1.05 to 1.5 times the price back, and keeping anything from nothing to $4M, all came within 1%.
+- **Buying at a sensible time is a matter of taste.** It adds less than 1% to the careful player's median. It added 1–2% before usage grew, to that and to the median of one that adds video. It's lost exactly as often, because it buys only once it's out of danger. How it judges matters little: asking for anything from 1.05 to 1.5 times the price back, and keeping anything from nothing to $4M, all came within 1%.
 - **Buying too many is a mistake.** One that buys a cluster whenever it has the cash, and sells each once it stops paying, has a median 15% below renting.
-- **Buying in 2017 costs 13%, even played as well as we could find.** It has to sell nearly twice as much of the company before it has a model, and the machines have hardly any customers to serve. Its best plan is to sell them the quarter they arrive. Keeping them for its first run and later customers takes a $1.5M raise, and a median about 18% below renting.
+- **Buying in 2017 costs 14%, even played as well as we could find.** It has to sell nearly twice as much of the company before it has a model, and the machines have hardly any customers to serve. Its best plan is to sell them the quarter they arrive. Keeping them for its first run and later customers takes a $1.5M raise, and a median about 18% below renting.
 - **Machines nearly always serve customers.** The sensible owner puts them on a run less than once a game. It waits out the shortage before training, as the renter does, so it never uses them when they'd save most.
 - **Selling is a way out, not a plan.** The sensible owner hardly ever does it. Selling everything to fund the last run of the game made its median slightly worse.
 
@@ -689,12 +717,12 @@ One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Machines of your own are low cabinets in the company's orange, in front of the tall dark racks you rent, with the cat asleep on the first of them. Only compute you really rented counts towards the racks. It shows what you own now: one cabinet for each cluster up to six, and tape on the floor for any on their way. Like the cut-scenes, it shows only what the player already knows.
-- **Left, between them:** your machines, once you've bought some: how many clusters, the compute they give, what they cost, what they saved on serving last quarter, any on their way, and a button to [sell one](#selling-them) that says what it would fetch. That's two lines at 1280×720, and two more while the button is open, which the evidence board gives up. Until you've bought some it takes no room. At 1280×720 the office above gives up some height for it, so that all six techniques still fit on the evidence board.
+- **Left, between them:** until 2023, your machines, once you've bought some: how many clusters, the compute they give, what they cost, what they saved on serving last quarter, any on their way, and a button to [sell one](#selling-them) that says what it would fetch. That's two lines at 1280×720, and two more while the button is open, which the evidence board gives up. Until you've bought some it takes no room. **From Q1 2023 it becomes the view of compute**, which everyone sees: what customers needed last quarter, how that compares with the quarter before, the rule for how usage grows, and then all of the above for anyone with machines. That's three lines at 1280×720, or four with machines, and the office gives up the difference. At 1280×720 the office above gives up some height for it, so that all six techniques still fit on the evidence board.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The axis is size, or what each size counts as for video and once efficient training is finished. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. A finished technique says so in place of its progress. Opening an action turns the board to the view that bears on it. On short screens Research leaves it to that view to say how strengths are dealt.
 - **Centre:** available actions and remaining focus. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Experiment leaves that out once you have machines, to make room for the choice of [what they do](#using-them-on-a-run), which sits under the slider in both. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. Train also shows the [likely score](#the-likely-score) and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open.
 - **Overlay:** the training run. Beside the curve are the machines doing it, drawn as in the office: tall dark racks for what's rented, orange cabinets for your own, or both.
-- **The end:** opens at the top, with the score, and the keyboard starts at its title. The button that starts another company is at the bottom.
+- **The end:** opens at the top, with the score and what was true all along, including how fast usage grew, and the keyboard starts at its title. The button that starts another company is at the bottom.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
 

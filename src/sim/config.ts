@@ -197,6 +197,11 @@ export const CONFIG = {
   /** The share of the normal price that a new cluster sells for. It falls with the cluster's compute, and a shortage doesn't raise it. */
   resaleShare: 0.4,
 
+  /** The first quarter in which the compute that customers use is counted: Q1 2023. Usage grows from then on. */
+  usageFrom: 25,
+  /** How much more compute the same sales take each quarter after that. Each game is dealt one of these. */
+  usageRates: [0.06, 0.1, 0.14],
+
   /** One step of a project. */
   researchCost: 50,
   researchSteps: 3,

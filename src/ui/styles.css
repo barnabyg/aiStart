@@ -82,6 +82,10 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .sheet.owned { font-size: 13px; line-height: 1.35; padding-block: 5px; }
 .owned h2, .owned p { display: inline; font-size: inherit; line-height: inherit; }
 .owned h2 { margin-right: 8px; }
+/* The figures share the heading's line for as long as they fit. */
+.compute dl, .compute dl div, .compute dt, .compute dd { display: inline; }
+.compute dl div { margin-right: 12px; }
+.compute dl::after { content: "\A"; white-space: pre; }
 .owned .link { padding: 0; font-size: inherit; line-height: inherit; }
 .owned .detail { grid-template-columns: 1fr auto; align-items: center; margin-top: 5px; padding: 5px 8px; background: var(--wash); }
 .owned .detail p { display: block; font-size: 13px; }
@@ -407,6 +411,8 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   /* The evidence board says how they're dealt, and turns to them when Research opens. */
   .deal { display: none; }
   .left:has(.owned) { grid-template-rows: clamp(150px, 24vh, 262px) auto minmax(0, 1fr); }
+  /* The view of compute is two lines taller than that, and they come off the office too. */
+  .left:has(.compute) { grid-template-rows: clamp(130px, 19vh, 262px) auto minmax(0, 1fr); }
   .truths.brief > div { padding-block: 1px; }
   .side { grid-template-rows: auto auto minmax(90px, 1fr); }
   .side h2 { margin-bottom: 4px; }

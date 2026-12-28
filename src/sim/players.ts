@@ -261,11 +261,22 @@ function servingIn(g: Game, quarter: number): number {
 }
 
 /**
+ * The compute that a dollar of serving cost should take in some later quarter. Nobody is told that it will grow until
+ * it starts to. Then it goes by the middle one of the three rates, until it has seen enough to work out its own.
+ */
+function usageIn(g: Game, quarter: number): number {
+  if (g.quarter < C.usageFrom) return 1;
+  const seen = g.history.filter((h) => h.usage !== undefined && h.quarter > C.usageFrom).at(-1);
+  const growth = seen ? seen.usage! ** (1 / (seen.quarter - C.usageFrom)) : 1 + C.usageRates[1]!;
+  return growth ** Math.max(0, quarter - C.usageFrom);
+}
+
+/**
  * The most that one cluster should bring in, on top of what the others do, before it's sold in the best quarter
  * for that. Everything else it owns is taken to stay. It counts serving only, as runs are too few to buy for.
  */
 function clusterBrings(g: Game, cluster: Cluster, others: Cluster[]): number {
-  const covers = (clusters: Cluster[], quarter: number) => Math.min(machineCompute({ ...g, clusters, quarter }), servingIn(g, quarter));
+  const covers = (clusters: Cluster[], quarter: number) => Math.min(machineCompute({ ...g, clusters, quarter }) / usageIn(g, quarter), servingIn(g, quarter));
   let earned = 0;
   let most = -Infinity;
   for (let quarter = Math.max(g.quarter, cluster.bought + 1); quarter <= C.quarters; quarter++) {
