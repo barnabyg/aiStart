@@ -8,7 +8,7 @@ import { machinesLine, machinesView } from "./machines.ts";
 import { compute, percent, quarterName } from "./format.ts";
 
 const rates = C.usageRates.map(percent).join(", ").replace(/, ([^,]*)$/, " or $1");
-const RULE = `The same sales take more compute every quarter: ${rates} more. Nobody will tell you which.`;
+const RULE = `Each quarter the same sales need ${rates} more. Nobody will tell you which.`;
 
 /** What customers needed in the quarter just ended, next to the one before it. */
 function neededLast(g: Game): string {

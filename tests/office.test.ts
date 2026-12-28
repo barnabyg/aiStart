@@ -339,14 +339,14 @@ test("until 2023 there's only the view of your machines, and then one of compute
   assert.equal(computeView(old), machinesView(old));
   assert.equal(computeView(owning(CONFIG.usageFrom - 1, 400)), "");
   const view = (g: Game) => plain(computeView(g));
-  const rule = "The same sales take more compute every quarter: 6%, 10% or 14% more. Nobody will tell you which.";
+  const rule = "Each quarter the same sales need 6%, 10% or 14% more. Nobody will tell you which.";
   assert.equal(view(needing(owning(28, 400), 1.21, 1060, 1210)), `Compute Customers needed last quarter 1.21M , up 14% from 1.06M ${rule}`);
   assert.equal(view(needing(owning(28, 400, 26), 1.21, 1210, 605)),
     `Compute Customers needed last quarter 605k , down 50% from 1.21M ${rule} 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k`);
-  assert.match(view(needing(owning(28, 400), 1, 500, 501)), /quarter 501k , much as before The same/);
-  assert.match(view(needing(owning(28, 400), 1, undefined, 500)), /quarter 500k The same/, "nothing to compare it with");
-  assert.match(view(needing(owning(28, 0), 1, 500, undefined)), /quarter none The same/);
-  assert.match(view(at(CONFIG.usageFrom)), /quarter none The same/, "before anything has been sold");
+  assert.match(view(needing(owning(28, 400), 1, 500, 501)), /quarter 501k , much as before Each quarter/);
+  assert.match(view(needing(owning(28, 400), 1, undefined, 500)), /quarter 500k Each quarter/, "nothing to compare it with");
+  assert.match(view(needing(owning(28, 0), 1, 500, undefined)), /quarter none Each quarter/);
+  assert.match(view(at(CONFIG.usageFrom)), /quarter none Each quarter/, "before anything has been sold");
   // The second step of a sale is still part of it.
   assert.match(computeView(needing(owning(28, 400, 26), 1.21, 1210), true), /id="confirm-sell"/);
 });
