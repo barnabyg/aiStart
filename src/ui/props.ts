@@ -201,6 +201,9 @@ export function catOutside(c: CanvasRenderingContext2D, x: number, y: number, bl
 export const WOOD = "#c9a36b", CARD = "#c79c63", PINE = "#2f5d4b", WARM = "#ffe2a0";
 export const CREAM = "#e9efdc", STEEL = "#5b6c66";
 
+/** Machines the company owns are painted in its own colour. Rented ones come in whatever colour they come in. */
+export const OURS = "#e0701f", RENTED = "#2b3a35";
+
 // --- Furniture --------------------------------------------------------------------------
 
 export function room(s: Iso, w: number, d: number, h: number, wall = CREAM, floor = "#cbd8b8") {
