@@ -13,7 +13,7 @@ import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./ch
 import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
-import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
+import { boughtNews, buyLine, machinesInScore, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
@@ -26,6 +26,7 @@ import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shor
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { companyNote, dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
+import { computeView, usageTruth } from "./usage.ts";
 
 type Pick = keyof typeof FOCUS_COST;
 
@@ -618,7 +619,7 @@ function render() {
   const scrolls = [".news ol", ".list"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
-    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${machinesView(game, ui.selling)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
+    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${computeView(game, ui.selling)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
   app.querySelector(".office")!.append(office!.live.canvas);
   for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
   drawBoards(from);
@@ -803,7 +804,7 @@ function openEnding() {
   // The keyboard starts at the title. Starting at the button would scroll past the score to reach it.
   show("letter ending", `<div class="cols"><div><h2 id="ending" tabindex="-1" autofocus>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
-    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}</dl>
+    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}${usageTruth(game)}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
     <div>${boardViews(game, ui.modality, "reveal")}<p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);

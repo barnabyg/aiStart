@@ -295,6 +295,129 @@ test("the shortage leaves the game's own dice and every other headline as they w
   assert.deepEqual(told(13), told(99));
 });
 
+/** The same game with usage growing at a chosen rate. */
+const withUsage = (g: Game, usageRate: number): Game => ({ ...g, secret: { ...g.secret, usageRate } });
+
+test("each game is dealt one of three rates at which usage grows, each as likely as the others", () => {
+  const dealt = Array.from({ length: 3000 }, (_, seed) => newGame(seed).secret.usageRate);
+  for (const rate of [0.06, 0.1, 0.14]) {
+    const share = dealt.filter((r) => r === rate).length / dealt.length;
+    assert.ok(share > 0.3 && share < 0.37, `${rate}: ${share}`);
+  }
+  assert.deepEqual([...new Set(dealt)].sort(), [0.06, 0.1, 0.14]);
+});
+
+/** A company selling the API and Chat from some quarter, with a model good enough to keep selling, and clusters bought in these ones. */
+const serving = (quarter: number, ...bought: number[]): Game =>
+  play(withMachines({ ...withModel(70), quarter, cash: 1e5, engineers: 2 }, ...bought), launch("api"), launch("chat"));
+
+test("a dollar of serving cost needs a unit of compute until Q1 2023, and more each quarter after, by the game's own rate", () => {
+  assert.equal(quarterName(C.usageFrom), "Q1 2023");
+  for (const [rate, times] of [[0.06, [1, 1, 1, 1.06, 1.1236]], [0.1, [1, 1, 1, 1.1, 1.21]], [0.14, [1, 1, 1, 1.14, 1.2996]]] as const) {
+    let g = withUsage(serving(23), rate);
+    for (const usage of times) {
+      g = apply(g, end);
+      const { revenue, need } = g.history.at(-1)!;
+      near(need!, revenue * 0.25 * usage);
+    }
+  }
+});
+
+test("high effort, efficient serving and what's on sale change what customers need as they change the cost", () => {
+  // Two quarters of 10% on top of the first.
+  const company = withUsage(withStrengths(reasoningCompany(), { serving: "breakthrough" }), 0.1);
+  const g: Game = { ...company, quarter: 27, cash: 1e4 };
+  const closed = (g: Game) => { const { sales, need } = apply(g, end).history.at(-1)!; return { api: sales.api ?? 0, chat: sales.chat ?? 0, need: need! }; };
+  const served: Game["projects"] = [{ technique: "serving", steps: 3, readings: [], worked: 1 }];
+  for (const [then, onApi, onChat] of [
+    [g, 0.25, 0.25], [apply(g, effort("api", "high")), 0.35, 0.25], [{ ...g, projects: served }, 0.1, 0.1], [apply(g, { type: "retire", product: "chat" }), 0.25, 0],
+  ] as const) {
+    const { api, chat, need } = closed(then);
+    near(need, (api * onApi + chat * onChat) * 1.21);
+  }
+  const none = apply(play(g, { type: "retire", product: "chat" }, { type: "retire", product: "api" }), end).history.at(-1)!;
+  assert.deepEqual([none.need, none.usage, none.saved], [undefined, undefined, 0], "nobody to serve, and no usage to see");
+});
+
+test("machines cover the share of the serving bill that they cover of what customers need", () => {
+  for (const [quarter, usage] of [[24, 1], [25, 1], [26, 1.14], [28, 1.481544]] as const) {
+    const g = withUsage(serving(quarter, quarter - 1), 0.14);
+    const after = apply(g, end), { revenue, saved } = after.history.at(-1)!;
+    const bill = revenue * 0.25;
+    assert.ok(bill * usage > 250, "more than the machines can serve");
+    near(saved, 250 / usage);
+    near(kept(g, after), revenue - bill + 250 / usage);
+    // With machines to spare, the whole bill, however much each customer uses.
+    const plenty = withMachines(g, ...Array<number>(9).fill(quarter - 1));
+    near(apply(plenty, end).history.at(-1)!.saved, bill);
+  }
+});
+
+test("once usage has grown, what a job leaves of the machines serves fewer customers too", () => {
+  // Two quarters of 10%, of which the player has seen one.
+  const g = apply(withUsage(serving(26, 26), 0.1), end);
+  const probe: Action = { type: "test", family: "Attention", size: 100, machines: true };
+  near(machinesWouldSave(g, 100).run, 100 * computePrice(g) + 150 / 1.1);
+  near(apply(apply(g, probe), end).history.at(-1)!.saved, 150 / 1.21);
+});
+
+test("a company without machines gets the same results whatever its usage", () => {
+  const results = (rate: number) => {
+    let g = withUsage(serving(22), rate);
+    while (!g.outcome) g = apply(g, end);
+    const { secret: _, history, ...rest } = g;
+    return { ...rest, score: finalScore(g), history: history.map(({ need: _, usage: __, ...h }) => h) };
+  };
+  assert.deepEqual(results(0.06), results(0.14));
+});
+
+/** Everything the rules offer for showing about machines and serving, for a company that may buy or sell one. */
+const shownOfServing = (g: Game) => {
+  const [bought, sold] = [buy, sell].map((a) => (blocked(g, a) ? null : apply(g, a)));
+  const { secret: _, ...rest } = g;
+  return [
+    rest, runway(g), anotherWouldSave(g), machinesWouldSave(g, 500), betterOnRun(g, 300), betsCompany(g, g.cash * 0.6, true),
+    ...[bought, sold].map((then) => then && [then.cash, runway(then), anotherWouldSave(then)]),
+  ];
+};
+
+test("until a quarter ends, nothing a player can see depends on how much compute its customers will use", () => {
+  for (const sold of [true, false]) {
+    for (let g: Game = { ...serving(22, 20, 21, 21), focus: 9, cash: 3000 }; !g.outcome; g = { ...apply(g, end), focus: 9 }) {
+      if (!sold) g = { ...g, products: [] };
+      const [slow, middling, fast] = [0.06, 0.1, 0.14].map((rate) => shownOfServing(withUsage(g, rate)));
+      assert.deepEqual(slow, fast, quarterName(g.quarter));
+      assert.deepEqual(middling, fast, quarterName(g.quarter));
+    }
+  }
+});
+
+test("the end of Q2 2023 is the first to show how fast usage grows", () => {
+  const seen = (rate: number) => {
+    const shown = [];
+    for (let g = withUsage(serving(23, 22, 22), rate); g.quarter < 28; g = apply(g, end)) shown.push(shownOfServing(g));
+    return shown;
+  };
+  const [slow, fast] = [seen(0.06), seen(0.14)];
+  assert.deepEqual(slow.slice(0, 4), fast.slice(0, 4), "Q3 2022 to Q2 2023");
+  assert.notDeepEqual(slow[4], fast[4], "from Q3 2023");
+});
+
+test("runway, another cluster and what machines save on customers all go by the usage last seen", () => {
+  // Serving cost $500k last quarter, and took 1.5 units of compute for each dollar.
+  const g: Game = {
+    ...withMachines(newGame(1), 29), quarter: 30, cash: 1000, researchers: 40, products: [{ id: "api", since: 1, effort: "normal" }],
+    history: [{ quarter: 29, revenue: 2000, sales: { api: 2000 }, saved: 0, need: 750, usage: 1.5, cash: 0 }],
+  };
+  near(machinesWouldSave(g, 100).customers, 250 / 1.5);
+  // Next quarter the first gives 237.5, and the two together cover 487.5 of the 750.
+  near(anotherWouldSave(g), 250 / 1.5);
+  near(anotherWouldSave(withMachines(g, 29, 29, 29)), (750 - 3 * 237.5) / 1.5);
+  near(runway(g), 1000 / (burn(g) - 1500 - 250 / 1.5));
+  // A quarter with nothing to sell shows nothing new about usage.
+  near(machinesWouldSave({ ...g, history: [...g.history, { quarter: 30, revenue: 0, sales: { api: 2000 }, saved: 0, cash: 0 }] }, 100).customers, 250 / 1.5);
+});
+
 test("the same size shows the same thing whatever it costs, and only the rent follows the price", () => {
   const now = { ...newGame(calmSeed()), cash: 1100 }, later = { ...now, quarter: 5 };
   const probe: Action = { type: "test", family: "Recurrent", size: 100 };
@@ -402,13 +525,13 @@ test("efficient serving and high effort change what serving costs first, and mac
   known.secret.capabilities = [70];
   // High effort on both and no efficient serving, then both together: 35% of revenue, then 20%.
   for (const [projects, share] of [[[], 0.35], [[{ technique: "serving", steps: 3, readings: [], worked: 1 }], 0.2]] as [Game["projects"], number][]) {
-    const g = play({ ...known, projects, quarter: 28, cash: 1e4 }, effort("api", "high"), effort("chat", "high"));
-    // This old, a cluster gives 250k x 0.95^26, far less than serving costs.
+    const g = play({ ...known, projects, quarter: 24, cash: 1e4 }, effort("api", "high"), effort("chat", "high"));
+    // This old, a cluster gives 250k x 0.95^22, far less than serving costs.
     const helped = withMachines(g, 1);
     const [plain, after] = [apply(g, end), apply(helped, end)];
     near(kept(g, plain), plain.revenue * (1 - share));
-    near(after.history.at(-1)!.saved, 65.88002361643551);
-    near(kept(helped, after), plain.revenue * (1 - share) + 65.88002361643551);
+    near(after.history.at(-1)!.saved, 80.88338624342725);
+    near(kept(helped, after), plain.revenue * (1 - share) + 80.88338624342725);
   }
 });
 

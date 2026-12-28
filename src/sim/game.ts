@@ -105,6 +105,9 @@ export interface QuarterRecord {
   sales: Partial<Record<ProductId, number>>;
   /** What your machines saved on serving customers. */
   saved: number;
+  /** The compute its customers took to serve, and how much that was for each dollar of what serving cost. Neither is there if nothing sold. */
+  need?: number;
+  usage?: number;
   cash: number;
 }
 
@@ -159,6 +162,8 @@ export interface Game {
     adoptions: Record<TechniqueId, number>;
     /** The quarter in which compute runs short. */
     shortage: number;
+    /** How much more compute the same sales take each quarter from Q1 2023 on. Only the end of a quarter may use it. */
+    usageRate: number;
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
@@ -243,6 +248,9 @@ const dateSecondTakeoff = (seed: number) => new Rng(seed ^ 0x1f83d9ab).int(C.sec
 /** And once more, so that a shortage left everything else where it was. */
 const dateShortage = (seed: number) => new Rng(seed ^ 0x2f3a9c61).int(C.shortageEarliest, C.shortageLatest);
 
+/** The same again for how fast usage grows. */
+const dealUsageRate = (seed: number) => new Rng(seed ^ 0x6a09e667).pick(C.usageRates);
+
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const text = dealProfiles(rng);
@@ -280,7 +288,7 @@ export function newGame(seed: number): Game {
     outcome: null,
     secret: {
       profiles: { text, image: dealt("image"), audio: dealt("audio"), video: dealt("video") }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
-      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), capabilities: [], run: null,
+      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), usageRate: dealUsageRate(seed), capabilities: [], run: null,
     },
   };
 }
@@ -367,12 +375,27 @@ const lastSales = (g: Game): Sales => g.history.at(-1)?.sales ?? {};
 const overSales = (g: Game, sales: Sales, each: (sold: number, id: ProductId) => number) =>
   PRODUCT_IDS.filter((id) => onSale(g, id)).reduce((sum, id) => sum + each(sales[id] ?? 0, id), 0);
 
+/** What it costs to serve the customers behind some sales, before your machines help. */
+const servingBill = (g: Game, sales: Sales) => overSales(g, sales, (sold, id) => sold * servingCost(g, id));
+
+/** The compute that a dollar of serving cost really takes this quarter. Hidden until the quarter ends, so nothing on show may use it. */
+const usageNow = (g: Game) => (1 + g.secret.usageRate) ** Math.max(0, g.quarter - C.usageFrom);
+
+/** The same as the player last saw it, when a quarter in which they sold something ended. Everything shown before this one ends goes by it. */
+export const usageSeen = (g: Game) => g.history.filter((h) => h.usage !== undefined).at(-1)?.usage ?? 1;
+
+/** The compute it takes to serve the customers behind some sales. */
+export const needFor = (g: Game, sales = lastSales(g), usage = usageSeen(g)) => servingBill(g, sales) * usage;
+
 /**
- * What your machines save on serving the customers behind some sales. A unit of their compute covers a dollar
- * of what serving costs, whatever compute rents for, and any left over is lost. What runs and experiments have taken this quarter can't be used here.
+ * What your machines save on serving the customers behind some sales. They cover the same share of the bill as they
+ * do of the compute it takes, whatever compute rents for, and any left over is lost. What runs and experiments have
+ * taken this quarter can't be used here.
  */
-export const savedOnServing = (g: Game, sales = lastSales(g)) =>
-  Math.min(freeCompute(g), overSales(g, sales, (sold, id) => sold * servingCost(g, id)));
+export function savedOnServing(g: Game, sales = lastSales(g), usage = usageSeen(g)): number {
+  const [bill, need, free] = [servingBill(g, sales), needFor(g, sales, usage), freeCompute(g)];
+  return need <= free ? bill : free * (bill / need);
+}
 
 /** What a cluster bought now would add to that in the quarter it arrives, if what's on sale sold as it did last quarter. */
 export function anotherWouldSave(g: Game): number {
@@ -381,8 +404,8 @@ export function anotherWouldSave(g: Game): number {
 }
 
 /** What's left of some sales once the customers have been served, by your machines as far as they go. */
-const afterServing = (g: Game, sales: Sales) =>
-  overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales);
+const afterServing = (g: Game, sales: Sales, usage = usageSeen(g)) =>
+  overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales, usage);
 
 /** The company once machines that have worked are free again and those on their way have arrived. The rest are as they are now. */
 const machinesSettled = (g: Game): Game =>
@@ -1092,8 +1115,11 @@ function endQuarter(g: Game, rng: Rng) {
   // Nothing is said about a market the player isn't in, or scouting would lose its point.
   const selling = MARKETS.filter((m) => g.products.some((p) => PRODUCTS[p.id].market === m));
   g.tookOff.push(...selling.filter((m) => hasTakenOff(g, m) && !g.tookOff.includes(m)));
-  g.cash += afterServing(g, sales) - burn(g);
-  g.history.push({ quarter: g.quarter, revenue: g.revenue, sales, saved: savedOnServing(g, sales), cash: g.cash });
+  const usage = usageNow(g);
+  g.cash += afterServing(g, sales, usage) - burn(g);
+  g.history.push({
+    quarter: g.quarter, revenue: g.revenue, sales, saved: savedOnServing(g, sales, usage), ...(g.revenue > 0 && { need: needFor(g, sales, usage), usage }), cash: g.cash,
+  });
 
   if (g.board && g.quarter >= g.board.due) {
     const met = g.revenue >= g.board.target;
