@@ -169,6 +169,12 @@ export const CONFIG = {
 
   /** How much cheaper compute gets each quarter, as a share of its price. It starts at 1. */
   computePriceFall: 0.02,
+  /** How many times its usual price compute costs in the one shortage of the game, and how many quarters that lasts. What the player reads says "double". */
+  shortagePrice: 2,
+  shortageQuarters: 4,
+  /** The quarters in which it can start: Q1 2020 to Q4 2022. */
+  shortageEarliest: 13,
+  shortageLatest: 24,
 
   /** One step of a project. */
   researchCost: 50,
@@ -239,7 +245,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 135400,
+  careful: 134639,
   /** "Knows the answer" */
-  knowing: 175229,
+  knowing: 174679,
 };

@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  apply, bestModel, betsCompany, blocked, burn, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, likelyScore, maxRaise, modelFor,
-  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, rivalQuality, runway, servingCost, servingCostAt, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  apply, bestModel, betsCompany, blocked, burn, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, inShortage, likelyScore, maxRaise, modelFor,
+  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, rivalQuality, runway, servingCost, servingCostAt, shortageSoFar, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
-import { adoptionHeadline, openingHeadline, RIVALS } from "../src/sim/headlines.ts";
+import { adoptionHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
 import type { Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Evidence, Game } from "../src/sim/game.ts";
@@ -226,6 +226,61 @@ test("compute starts at a price of 1 and gets 2% cheaper every quarter", () => {
   [[1, 1], [2, 0.98], [3, 0.9604], [5, 0.92236816], [32, 0.53457463]].forEach(([quarter, expected]) => near(price(quarter!), expected!));
   near(computePrice(play(newGame(1), end)), 0.98);
   near(rentFor({ ...newGame(1), quarter: 5 }, 1000), 922.36816);
+});
+
+/** The same game with compute running short from a chosen quarter. */
+const withShortage = (g: Game, shortage: number): Game => ({ ...g, secret: { ...g.secret, shortage } });
+
+test("compute runs short once a game, from any quarter from Q1 2020 to Q4 2022", () => {
+  const seen = new Set(Array.from({ length: 300 }, (_, seed) => newGame(seed).secret.shortage));
+  assert.deepEqual([...seen].sort((a, b) => a - b), [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  assert.deepEqual([13, 24].map(quarterName), ["Q1 2020", "Q4 2022"]);
+});
+
+test("a shortage doubles what the falling price would have been, for four quarters", () => {
+  const g = withShortage({ ...newGame(1), cash: 1e5 }, 15);
+  const price = (quarter: number) => computePrice({ ...g, quarter });
+  // 0.98 to the power of 13 to 18.
+  [[14, 0.76902239], [15, 2 * 0.75364194], [16, 2 * 0.73856910], [18, 2 * 0.70932177], [19, 0.69513533], [32, 0.53457463]].forEach(([quarter, expected]) => near(price(quarter!), expected!));
+  assert.deepEqual([14, 15, 18, 19].map((quarter) => inShortage({ ...g, quarter })), [false, true, true, false]);
+  // What a size costs follows, and so does what killing a run returns.
+  near(rentFor({ ...g, quarter: 15 }, 1000), 1507.283883);
+  const killed = play({ ...withShortage(newGame(calmSeed()), 15), cash: 2000, quarter: 15 }, atSize(1000), { type: "kill" });
+  near(killed.lastRun!.refund, 1507.283883 * 0.375);
+});
+
+test("a headline announces the shortage in the quarter it starts, and another its end", () => {
+  for (const shortage of [13, 24]) {
+    let g: Game = withShortage({ ...newGame(1), cash: 1e6 }, shortage);
+    while (!g.outcome) g = apply(g, end);
+    const said = (text: string) => g.headlines.filter((h) => h.text === text).map((h) => h.quarter);
+    assert.deepEqual([said(SHORTAGE_STARTS), said(SHORTAGE_ENDS)], [[shortage], [shortage + 4]]);
+  }
+});
+
+test("until it starts, nothing a player can see gives away when compute will run short", () => {
+  const seen = (shortage: number) => {
+    let g: Game = withShortage({ ...withModel(40), quarter: 11, cash: 1e5 }, shortage);
+    const shown = [];
+    for (; g.quarter < 23; g = apply(g, end)) {
+      g = play({ ...g, focus: 9 }, { type: "test", family: "Attention", size: 100 }, atSize(1000), { type: "kill" });
+      const { secret: _, ...rest } = g;
+      shown.push({ ...rest, price: computePrice(g), short: inShortage(g), dates: shortageSoFar(g) });
+    }
+    return shown;
+  };
+  const [sooner, later] = [seen(18), seen(23)];
+  assert.deepEqual(sooner.slice(0, 7), later.slice(0, 7));
+  assert.notDeepEqual(sooner[7], later[7], "from Q2 2021 they differ");
+});
+
+test("the shortage leaves the game's own dice and every other headline as they were", () => {
+  const told = (shortage: number) => {
+    let g: Game = withShortage({ ...newGame(7), cash: 1e6 }, shortage);
+    while (!g.outcome) g = apply(g, end);
+    return [g.rng, g.headlines.filter((h) => h.text !== SHORTAGE_STARTS && h.text !== SHORTAGE_ENDS)];
+  };
+  assert.deepEqual(told(13), told(99));
 });
 
 test("the same size shows the same thing whatever it costs, and only the rent follows the price", () => {
@@ -1074,7 +1129,8 @@ test("adoption leaves the game's own dice and its other headlines as they were",
     let g: Game = { ...newGame(seed), cash: 1e5 };
     while (g.quarter < 16) g = apply(g, end);
     assert.equal(g.rng, dice);
-    assert.equal(g.headlines.find((h) => h.quarter === 16 && !TECHNIQUE_IDS.some((t) => h.text === adoptionHeadline(t)))!.text, last);
+    const announced = [...TECHNIQUE_IDS.map(adoptionHeadline), SHORTAGE_STARTS, SHORTAGE_ENDS];
+    assert.equal(g.headlines.find((h) => h.quarter === 16 && !announced.includes(h.text))!.text, last);
   }
 });
 
@@ -1084,7 +1140,8 @@ test("no headline is told twice in a game, whichever lab it's about", () => {
     while (!g.outcome) g = apply(g, end);
     const told = g.headlines.map((h) => RIVALS.reduce((text, r) => text.replace(r, "A lab"), h.text));
     const openings = Object.values(MODALITIES).filter((m) => m.opens > 1).length;
-    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length + openings);
+    // The last two are the start and the end of the shortage.
+    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length + openings + 2);
     assert.equal(new Set(told).size, told.length, `seed ${seed}`);
   }
 });

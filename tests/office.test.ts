@@ -10,6 +10,7 @@ import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
+import { priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
@@ -113,7 +114,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, shortage: 24, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -182,11 +183,64 @@ test("a size reads as compute, never as money", () => {
   assert.deepEqual([30, 400, 1200, 32000].map(compute), ["30k", "400k", "1.20M", "32.00M"]);
 });
 
-test("the rent of a size is shown at today's price, with which way it's going", () => {
-  assert.equal(rentLine(at(1), 400), "Rent today: <b>$400k</b>. The price falls 2% a quarter.");
-  assert.equal(rentLine(at(5), 1000), "Rent today: <b>$922k</b>, at 92% of the Q1 2017 price. It falls 2% a quarter.");
-  // There's no later quarter for it to fall in.
+test("the rent of a size is shown at today's price", () => {
+  assert.equal(rentLine(at(1), 400), "Rent today: <b>$400k</b>.");
+  assert.equal(rentLine(at(5), 1000), "Rent today: <b>$922k</b>, at 92% of the Q1 2017 price.");
   assert.equal(rentLine(at(CONFIG.quarters), 1000), "Rent today: <b>$535k</b>, at 53% of the Q1 2017 price.");
+});
+
+/** A quarter of a game in which compute runs short from a chosen one. */
+const shortFrom = (shortage: number, quarter: number): Game => {
+  const g = at(quarter);
+  return { ...g, secret: { ...g.secret, shortage } };
+};
+
+test("the rent is right before, during and after a shortage", () => {
+  for (const [quarter, says] of [[14, "$769k</b>, at 77%"], [15, "$1.51M</b>, at 151%"], [18, "$1.42M</b>, at 142%"], [19, "$695k</b>, at 70%"]] as const) {
+    assert.equal(rentLine(shortFrom(15, quarter), 1000), `Rent today: <b>${says} of the Q1 2017 price.`);
+  }
+});
+
+test("the player is told which way the price is going, that a shortage is coming and between which dates, then when it ends, then that it's over", () => {
+  assert.equal(shortageRule(), "a shortage will double the price for four quarters, starting between Q1 2020 and Q4 2022");
+  const falls = "It falls 2% a quarter";
+  for (const [quarter, says] of [
+    [1, `The price falls 2% a quarter, but a shortage will double it for four quarters, starting between Q1 2020 and Q4 2022.`],
+    [12, `${falls}, but a shortage will double it for four quarters, starting between Q1 2020 and Q4 2022.`],
+    // Some of its dates have passed by now, so only the last still means anything.
+    [13, `${falls}, but a shortage will double it for four quarters, starting by Q4 2022.`],
+    [18, `${falls}, but a shortage will double it for four quarters, starting by Q4 2022.`],
+    [19, "A shortage has doubled the price. It halves in Q3 2022."],
+    [22, "A shortage has doubled the price. It halves in Q3 2022."],
+    [23, `${falls}. The shortage ended in Q3 2022.`],
+    // There's no later quarter for it to fall in.
+    [32, "The shortage ended in Q3 2022."],
+  ] as const) assert.equal(priceNote(shortFrom(19, quarter)), says, `quarter ${quarter}`);
+});
+
+test("until the shortage starts, everything said about compute is the same whenever it will", () => {
+  for (let quarter = 1; quarter < CONFIG.shortageLatest; quarter++) {
+    const said = (shortage: number) => {
+      const g = shortFrom(shortage, quarter);
+      return [rentLine(g, 1000), priceNote(g), trainLabel(g, "text", "Attention", 400), whatItLeaves(g, 400), whatItLeaves(g, 900)];
+    };
+    assert.deepEqual(said(quarter + 1), said(CONFIG.shortageLatest), `quarter ${quarter}`);
+  }
+});
+
+test("until the shortage starts, the office and what people say are the same whenever it will", () => {
+  const seen = (shortage: number) => {
+    const year = Array<Action[]>(8).fill([{ type: "train", family: "Attention", size: 400 }, { type: "kill" }, { type: "endQuarter" }]).flat();
+    const start = { ...smooth(), quarter: 12 };
+    const states = play({ ...start, focus: 20, secret: { ...start.secret, shortage } }, year);
+    return states.map((g, i) => [g.quarter, officeFor(g), describeOffice(officeFor(g)), i ? remarkFor(states[i - 1]!, g) : null]);
+  };
+  assert.deepEqual(seen(21), seen(24));
+});
+
+test("the end screen says when the shortage came, unless the game ended first", () => {
+  assert.equal(shortageTruth(shortFrom(15, 14)), "");
+  for (const quarter of [15, 18, 19, 32]) assert.match(shortageTruth(shortFrom(15, quarter)), /Q3 2020/);
 });
 
 test("what the player reads about a run separates its size from its rent", () => {

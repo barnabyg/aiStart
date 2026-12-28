@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
-import { betsCompany, finishedTechniques, rentFor, sizeOf } from "../src/sim/game.ts";
+import { betsCompany, finishedTechniques, inShortage, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player, Summary, Year } from "../src/sim/players.ts";
@@ -267,4 +267,27 @@ test("a player that goes for coding products usually gets to sell them, alongsid
   assert.ok(survived > games / 2, `finished ${survived}`);
   assert.ok(coded > survived * 0.6, `${coded} of ${survived} sold one`);
   assert.ok(both > survived * 0.3, `${both} of ${survived} sold both`);
+});
+
+test("the players that play the whole game can't tell when a shortage will come, and wait one out before replacing a model", () => {
+  for (const name of ["Experiments at two sizes", "tries everything"]) {
+    for (let seed = 0; seed < 10; seed++) {
+      const game = (shortage: number) => {
+        const t = new Table(seed, rollBack);
+        t.g = { ...t.g, secret: { ...t.g.secret, shortage } };
+        const shown = [];
+        while (!t.g.outcome) {
+          const before = t.g;
+          player(name).quarter(t);
+          const fresh = t.g.models.slice(before.models.length);
+          if (inShortage(before)) assert.ok(fresh.every((m) => !before.models.some((old) => old.modality === m.modality)), `${name}, seed ${seed}, quarter ${before.quarter}`);
+          const { secret: _, ...seen } = t.g;
+          shown.push(seen);
+          t.try({ type: "endQuarter" });
+        }
+        return shown;
+      };
+      assert.deepEqual(game(19).slice(0, 18), game(24).slice(0, 18), `${name}, seed ${seed}`);
+    }
+  }
 });

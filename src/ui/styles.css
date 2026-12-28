@@ -160,6 +160,7 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .detail p { font-size: 14px; }
 .detail .finding { font-size: 18px; }
 .why { color: var(--bad); font-weight: 600; }
+.detail .price { font-size: 13px; line-height: 1.3; margin-top: -6px; }
 .likely dl { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; }
 .likely dt { font-size: 13px; color: var(--ink-2); line-height: 1.2; }
 .likely dd { font-size: 20px; font-weight: 700; font-stretch: 80%; line-height: 1.2; }

@@ -16,12 +16,9 @@ export function spikeLine(g: Game, m: Modality, size: number): string {
   return `Spike chance ${chance}: ${Number(times.toFixed(times < 10 ? 1 : 0))} times ${than}.`;
 }
 
-/** What an experiment or a run of this size would cost today, and which way the price of compute is going. */
-export function rentLine(g: Game, size: number): string {
-  const price = g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`;
-  const falls = g.quarter === C.quarters ? "" : ` ${price ? "It" : "The price"} falls ${percent(C.computePriceFall)} a quarter.`;
-  return `Rent today: <b>${money(rentFor(g, size))}</b>${price}.${falls}`;
-}
+/** What an experiment or a run of this size would cost today, on one line. `priceNote` says which way that's going. */
+export const rentLine = (g: Game, size: number) =>
+  `Rent today: <b>${money(rentFor(g, size))}</b>${g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`}.`;
 
 /** What the button that starts a run says. */
 export const trainLabel = (g: Game, m: Modality, family: Family, size: number) =>
