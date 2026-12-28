@@ -1,6 +1,6 @@
 import { CONFIG as C, FAMILIES, MODALITIES } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { frontierAt, trueCapability } from "../sim/game.ts";
+import { frontierAt, likelyScore, trueCapability } from "../sim/game.ts";
 import type { Evidence, Game } from "../sim/game.ts";
 import { money, quarterName, score } from "./format.ts";
 
@@ -30,7 +30,8 @@ export interface BoardOptions {
   width: number;
   height: number;
   modality?: Modality;
-  plan?: { effective: number; label: string } | null;
+  /** The size being considered. With an architecture it's a full run, which has a likely score to draw. */
+  plan?: { effective: number; label: string; family?: Family } | null;
   /** Shows how each architecture really scales. Only for when the game is over. */
   reveal?: boolean;
   /** The state last on screen, to animate from. */
@@ -44,7 +45,9 @@ interface Box { x0: number; x1: number; y0: number; y1: number }
 export function evidenceBoard(g: Game, { width: W, height: H, modality = "text", plan = null, reveal = false, from = g }: BoardOptions): string {
   const evidence = evidenceOn(g, modality);
   const L = 34, R = 14, T = 24, B = 38;
-  const top = Math.max(60, ...evidence.map((e) => e.reading + 6), frontierAt(g.quarter, modality) + 6);
+  const likely = plan?.family ? likelyScore(g, plan.family, plan.effective, modality) : null;
+  const ends = likely ? [likely.score + likely.margin, likely.score - likely.margin] as const : null;
+  const top = Math.max(60, (ends?.[0] ?? 0) + 6, ...evidence.map((e) => e.reading + 6), frontierAt(g.quarter, modality) + 6);
   const xMax = Math.max(3200, plan?.effective ?? 0, ...evidence.map((e) => e.effective)) * 1.1;
   // A small budget counts as very little in a modality that takes more to get as far.
   const xMin = Math.min(25, 0.9 * (plan?.effective ?? 25), ...evidence.map((e) => 0.9 * e.effective));
@@ -72,6 +75,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   const f = frontierAt(g.quarter, modality);
   const bars = spots.map(({ e, cx }): Box => ({ x0: cx - 10, x1: cx + 10, y0: y(e.reading + e.margin) - 6, y1: y(e.reading - e.margin) + 6 }));
+  if (plan && ends) bars.push({ x0: x(plan.effective) - 10, x1: x(plan.effective) + 10, y0: y(ends[0]) - 6, y1: y(ends[1]) + 6 });
   const middle = (L + W - R) / 2;
   const blank = !evidence.length && !reveal;
   if (blank) bars.push({ x0: middle - 140, x1: middle + 140, y0: y(38) - 16, y1: y(38) + 26 });
@@ -88,6 +92,11 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
     const px = x(plan.effective);
     const flip = px > W - 130;
     planned = `<line class="plan" x1="${px}" x2="${px}" y1="${T}" y2="${H - B}"/><text class="note" x="${px + (flip ? -6 : 6)}" y="${T + 10}" text-anchor="${flip ? "end" : "start"}">${plan.label}</text>`;
+    if (likely && ends) {
+      const says = `Likely score of this run: ${score(likely.score)} ±${likely.margin.toFixed(1)}`;
+      const [high, low, mid] = [...ends, likely.score].map((c) => y(Math.max(y0, c))) as [number, number, number];
+      planned += `<g class="range" tabindex="0" role="img" aria-label="${says}" data-tip="${says}"><rect class="m-${plan.family}" x="${px - 9}" y="${high}" width="18" height="${low - high}"/><line class="s-${plan.family}" x1="${px - 9}" x2="${px + 9}" y1="${mid}" y2="${mid}"/></g>`;
+    }
   }
 
   const truth = reveal

@@ -286,6 +286,33 @@ export function trueCapability(profile: Profile, effective: number): number {
   return p.base + p.slope * Math.log2(effective / 50);
 }
 
+/**
+ * What a full run of this effective size would probably score, going only by the player's own evidence
+ * for the architecture in that modality, or null if there is none. It's a straight line in doublings of
+ * size. How high the line sits comes from the evidence alone; how steeply it climbs starts as a guess
+ * and gives way to evidence at different sizes. The margin covers the luck of the run but not spikes.
+ */
+export function likelyScore(g: Game, family: Family, effective: number, modality: Modality = "text"): { score: number; margin: number } | null {
+  const seen = g.evidence.filter((e) => e.modality === modality && e.family === family).map((e) => ({
+    x: Math.log2(e.effective),
+    y: e.reading,
+    // A run's own luck stands between its reading, finished or not, and what the architecture usually does.
+    weight: 1 / (e.margin ** 2 + (e.kind === "test" ? 0 : C.runVariation ** 2)),
+  }));
+  if (!seen.length) return null;
+  const sum = (of: (e: (typeof seen)[number]) => number) => seen.reduce((total, e) => total + e.weight * of(e), 0);
+  const weight = sum(() => 1);
+  const [x, y] = [sum((e) => e.x) / weight, sum((e) => e.y) / weight];
+  const guess = 1 / C.likelyGainMargin ** 2;
+  const certainty = guess + sum((e) => (e.x - x) ** 2);
+  const gain = (guess * C.likelyGain + sum((e) => (e.x - x) * (e.y - y))) / certainty;
+  const away = Math.log2(effective) - x;
+  return {
+    score: y + gain * away,
+    margin: Math.sqrt(1 / weight + away ** 2 / certainty + C.runVariation ** 2 + C.finalMargin ** 2),
+  };
+}
+
 /** The highest-rated of some models, or null if there are none. The oldest wins a tie. */
 const topModel = (models: Model[], rate: (m: Model) => number): Model | null =>
   models.reduce<Model | null>((best, m) => (best && rate(best) >= rate(m) ? best : m), null);

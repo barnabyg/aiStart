@@ -12,6 +12,7 @@ import { inWords } from "../sim/words.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
+import { likelyFigures, likelyWords } from "./likely.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
@@ -27,8 +28,8 @@ type Pick = keyof typeof FOCUS_COST;
 const BUDGETS = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
 
 const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
-  { id: "test", name: "Experiment", blurb: "Try an architecture small before you bet on it" },
-  { id: "train", name: "Train", blurb: "Commit to a full run and get a model" },
+  { id: "test", name: "Experiment", blurb: "Try an architecture small first" },
+  { id: "train", name: "Train", blurb: "Commit to a full run for a model" },
   { id: "research", name: "Research", blurb: "Develop a technique for your models" },
   { id: "update", name: "Update", blurb: "Add finished techniques to your text model" },
   { id: "launch", name: "Launch", blurb: "Turn your models into something to sell" },
@@ -135,11 +136,15 @@ const productLabel = (id: string) => {
   return `<b>${name}</b> <small>for ${market}</small>${missing ? `<small class="missing">${missing}</small>` : ""}`;
 };
 
+/** How a slider's setting is read out. For a run that includes its likely score, which changes as it moves. */
+const spoken = (kind: "test" | "train", budget: number) =>
+  kind === "test" ? money(budget) : `${money(budget)}, ${likelyWords(game, ui.family, budget, ui.modality)}`;
+
 function budgetSlider(kind: "test" | "train") {
   const list = budgetsFor(kind);
   return `<label class="slider"><span>Budget</span>
-    <input type="range" id="budget" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenBudget(kind))}" aria-valuetext="${money(chosenBudget(kind))}"/>
-    <output id="amount">${money(chosenBudget(kind))}</output></label>`;
+    <input type="range" id="budget" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenBudget(kind))}" aria-valuetext="${spoken(kind, chosenBudget(kind))}"/>
+    <output id="amount">${money(chosenBudget(kind))}</output></label>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenBudget(kind), ui.modality)}</div>` : ""}`;
 }
 
 /** What the open action will do, in numbers. Refreshed as sliders move. */
@@ -393,7 +398,7 @@ function header(from: Game) {
 function plan() {
   if (ui.open !== "test" && ui.open !== "train") return null;
   const budget = chosenBudget(ui.open);
-  return { effective: effectiveBudget(game, budget, ui.modality), label: `This ${ui.open === "test" ? "experiment" : "run"}` };
+  return { effective: effectiveBudget(game, budget, ui.modality), label: `This ${ui.open === "test" ? "experiment" : "run"}`, family: ui.open === "train" ? ui.family : undefined };
 }
 
 function evidence() {
@@ -815,7 +820,8 @@ app.addEventListener("input", (e) => {
   ui[kind] = kind === "raise" ? Number(el.value) : budgetsFor(kind)[Number(el.value)]!;
   // Redraw around the slider, not the slider itself, or the drag would be lost.
   const text = money(ui[kind]);
-  el.setAttribute("aria-valuetext", text);
+  el.setAttribute("aria-valuetext", kind === "raise" ? text : spoken(kind, ui[kind]));
+  if (kind === "train") app.querySelector("#likely")!.innerHTML = likelyFigures(game, ui.family, ui.train, ui.modality);
   app.querySelector("#amount")!.textContent = text;
   app.querySelector("#consequence")!.innerHTML = consequence(ui.open);
   app.querySelector("#confirm")!.textContent = confirmLabel(ui.open);

@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  apply, bestModel, blocked, burn, consultIncome, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, maxRaise, modelFor,
+  apply, bestModel, blocked, burn, consultIncome, effectiveBudget, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, likelyScore, maxRaise, modelFor,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, spareEngineers, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, openingHeadline, RIVALS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
 import type { Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
-import type { Action, Game } from "../src/sim/game.ts";
+import type { Action, Evidence, Game } from "../src/sim/game.ts";
 
 const play = (g: Game, ...actions: Action[]) => actions.reduce(apply, g);
 const end: Action = { type: "endQuarter" };
@@ -1461,4 +1461,98 @@ test("selling in two modalities is easy, and each one past that takes 6 points o
   assert.ok(spread! < two! * 0.95, `the API sells ${spread} against ${two}`);
   assert.equal(rivalQuality(three, "api"), rivalQuality(ready, "api"), "it's nothing to rivals");
   assert.equal(valuation({ ...three, revenue: 0 }), valuation({ ...ready, revenue: 0 }), "and investors go by the benchmark");
+});
+
+// --- The likely score -----------------------------------------------------------------------
+
+/** A reading of Attention at text, unless told otherwise. */
+const readingOf = (effective: number, reading: number, more: Partial<Evidence> = {}): Evidence =>
+  ({ kind: "test", modality: "text", family: "Attention", effective, cost: effective, reading, margin: 2, quarter: 1, ...more });
+const having = (...evidence: Evidence[]): Game => ({ ...newGame(1), evidence });
+const likely = (g: Game, effective: number) => likelyScore(g, "Attention", effective)!;
+
+test("there's no likely score without evidence for that architecture in that modality", () => {
+  const g = having(readingOf(100, 20));
+  assert.equal(likelyScore(newGame(1), "Attention", 400), null);
+  assert.equal(likelyScore(g, "Recurrent", 400), null);
+  assert.equal(likelyScore(g, "Attention", 400, "image"), null);
+  assert.ok(likelyScore(g, "Attention", 400));
+});
+
+test("with evidence at one size, the likely score rises by a middling 6 a doubling, and its range is narrowest at that size and widens either side", () => {
+  const g = having(readingOf(400, 30));
+  near(likely(g, 400).score, 30);
+  near(likely(g, 1600).score, 42);
+  near(likely(g, 200).score, 24);
+  const margins = [400, 800, 1600, 3200, 6400].map((size) => likely(g, size).margin);
+  for (const [i, m] of margins.entries()) if (i) assert.ok(m > margins[i - 1]! + 0.9, margins.join());
+  near(likely(g, 100).margin, likely(g, 1600).margin);
+  // Two readings of one size say more about that size, but hardly more about any other.
+  assert.ok(likely(having(readingOf(400, 30), readingOf(400, 30)), 6400).margin > 0.95 * margins[4]!);
+});
+
+test("evidence at a second size narrows the range, more so the further apart the two are, and shows how steeply it climbs", () => {
+  const one = having(readingOf(50, 10));
+  const close = having(readingOf(50, 10), readingOf(100, 19));
+  const apart = having(readingOf(50, 10), readingOf(800, 46));
+  for (const size of [1600, 6400]) {
+    const [a, b, c] = [one, close, apart].map((g) => likely(g, size).margin) as [number, number, number];
+    assert.ok(a > b && b > c, `${size}: ${[a, b, c].join()}`);
+  }
+  // It gained 9 a doubling, which one size alone couldn't have shown.
+  assert.ok(likely(apart, 1600).score > 53 && likely(apart, 1600).score < 55.1);
+  assert.ok(likely(having(readingOf(800, 46)), 1600).score < 53);
+});
+
+test("each piece of evidence counts by its margin, a run is less telling than an experiment as sharp, and the range is never narrower than a run's own luck", () => {
+  const at400 = (...more: Evidence[]) => likely(having(readingOf(400, 30), ...more), 400);
+  const [sharp, vague] = [2, 8].map((margin) => at400(readingOf(400, 40, { margin }))) as [{ score: number; margin: number }, { score: number; margin: number }];
+  near(sharp.score, 35);
+  assert.ok(vague.score > 30 && vague.score < 31);
+  assert.ok(sharp.margin < vague.margin && vague.margin < at400().margin);
+  const run = at400(readingOf(400, 40, { kind: "run" }));
+  assert.ok(run.score > vague.score && run.score < sharp.score);
+  // The luck of a run is ±3 and its score is read to ±2, however much is known.
+  const certain = at400(...Array<Evidence>(5000).fill(readingOf(400, 30)));
+  assert.ok(certain.margin > Math.hypot(3, 2) && certain.margin < Math.hypot(3, 2) + 0.01);
+});
+
+test("about two finished runs in three score inside the likely range when no spike hits, for the evidence a real player has", () => {
+  // What a player tends to know of an architecture before a run: one cheap experiment, one bigger one, two or
+  // three sizes, a cheap one and the last run, or two runs. Each is played for real, then scaled up from.
+  const spike = (g: Game) => g.secret.run!.spikeAt !== null;
+  const experiment = (budget: number): Action => ({ type: "test", family: "Attention", budget });
+  const histories: Record<string, number[]> = {
+    "one cheap experiment": [50], "one bigger experiment": [200], "two sizes": [30, 120], "three sizes": [30, 100, 300],
+    "an experiment and a run": [50, 400], "two runs": [400, 1000],
+  };
+  const all = { inside: 0, runs: 0 };
+  for (const [name, budgets] of Object.entries(histories)) {
+    const here = { inside: 0, runs: 0 };
+    for (const budget of [400, 1000, 4000]) {
+      for (let seed = 1; seed <= 400; seed++) {
+        let g: Game = { ...newGame(seed), cash: 1e6, focus: 99 };
+        for (const known of budgets) g = known < 400 ? apply(g, experiment(known)) : trainOut(g, known);
+        const { score, margin } = likely(g, effectiveBudget(g, budget));
+        g = apply(g, { ...train, budget } as Action);
+        if (spike(g)) continue;
+        while (g.run) g = apply(g, { type: "continue" });
+        here.runs++;
+        if (Math.abs(g.lastRun!.score! - score) <= margin) here.inside++;
+      }
+    }
+    const share = here.inside / here.runs;
+    assert.ok(share > 0.58 && share < 0.78, `${name}: ${share}`);
+    all.inside += here.inside;
+    all.runs += here.runs;
+  }
+  const share = all.inside / all.runs;
+  assert.ok(share > 0.63 && share < 0.71, `${share} of ${all.runs}`);
+});
+
+test("the likely score is the same whatever the hidden truth is, given the same evidence", () => {
+  const g = having(readingOf(50, 10), readingOf(400, 25, { kind: "run" }));
+  const seen = (seed: number) => likely({ ...g, secret: newGame(seed).secret }, 1000);
+  assert.ok(new Set([1, 2, 3, 4, 5, 6].map((seed) => newGame(seed).secret.profiles.text.Attention)).size > 1, "they differ");
+  for (const seed of [2, 3, 4, 5, 6]) assert.deepEqual(seen(seed), seen(1));
 });
