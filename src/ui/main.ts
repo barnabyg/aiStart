@@ -23,7 +23,7 @@ import { leaves, rentLine, rentWords, trainLabel, unfinishedNews, whatItLeaves }
 import { sceneFor } from "./scenes.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
-import { dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
+import { companyNote, dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
@@ -260,7 +260,7 @@ function nextStep(t: TechniqueId): string {
 
 function finishedNote(t: TechniqueId) {
   if (TECHNIQUES[t].inModels) return `Every new ${modelWord(game, "text")} you train will have it.${bestModel(game) ? " Update adds it to the one you have." : ""}${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
-  return isFinished(game, t) ? `Serving customers now costs ${percent(baseServingCost(game))} of revenue instead of ${percent(C.servingCost)}.` : "It then works for everything you sell, straight away.";
+  return companyNote(game, t);
 }
 
 /** How far off the next research project is, if there'd be anything for it to do. */
@@ -287,7 +287,7 @@ function controls(id: Pick, from: Game): string {
       return (id === "test" && !arrivedClusters(game).length ? `<p class="quiet">${experimentAdvice(game)}</p>` : "") + (kinds.length ? radios("modality", kinds, ui.modality, (m) => MODALITIES[m as Modality].name) : "") + radios("family", FAMILIES, ui.family, familyLabel) + sizeSlider(id);
     }
     case "launch": return (unsold(game).length ? radios("product", unsold(game), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote(game)}</p>` + scoutNotes();
-    case "research": return `<p class="quiet">${dealLine()} Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
+    case "research": return `<p class="quiet"><span class="deal">${dealLine()} </span>Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
       + radios("technique", TECHNIQUE_IDS, ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
       + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
     case "scout": return scoutFinding(from) + scoutNotes();

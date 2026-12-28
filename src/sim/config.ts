@@ -55,7 +55,7 @@ export const MODALITY_IDS = Object.keys(MODALITIES) as Modality[];
 /** How strong a technique can be, in capability points at full effect, and how many of the techniques are dealt it. */
 export const STRENGTHS = {
   breakthrough: { points: 10, count: 1 },
-  solid: { points: 5, count: 3 },
+  solid: { points: 5, count: 4 },
   deadEnd: { points: 1, count: 1 },
 } as const;
 export type Strength = keyof typeof STRENGTHS;
@@ -108,6 +108,13 @@ export const TECHNIQUES = {
     name: "Efficient serving",
     helps: {},
     blurb: "The same answers from fewer machines.",
+    highEffortOnly: false,
+    inModels: false,
+  },
+  training: {
+    name: "Efficient training",
+    helps: {},
+    blurb: "It learns as much from less homework.",
     highEffortOnly: false,
     inModels: false,
   },
@@ -217,6 +224,8 @@ export const CONFIG = {
   servingCost: 0.25,
   /** What efficient serving cuts it to, by how strong the technique is. */
   servingCostWith: { breakthrough: 0.1, solid: 0.15, deadEnd: 0.23 } satisfies Record<Strength, number>,
+  /** How much further efficient training makes every experiment and run go, by how strong the technique is. */
+  runsFurtherWith: { breakthrough: 0.75, solid: 0.35, deadEnd: 0.05 } satisfies Record<Strength, number>,
   /** Added to a product's serving cost while it runs at high reasoning effort. */
   highEffortCost: 0.1,
   takeoffMultiplier: 3,
@@ -254,7 +263,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 134567,
+  careful: 138485,
   /** "Knows the answer" */
-  knowing: 174679,
+  knowing: 179227,
 };

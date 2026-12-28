@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { createHash } from "node:crypto";
+import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   anotherWouldSave, apply, bestModel, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor,
-  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
@@ -1124,14 +1125,14 @@ test("the game ends after Q4 2024 and scores true capability, not the benchmark"
   near(finalScore(over), 3000 + 250 * (60 - 62.5 + 8) + 850);
 });
 
-test("strengths are one breakthrough, one dead end and three solid, and any technique can be either extreme", () => {
+test("strengths are one breakthrough, one dead end and four solid, and any technique can be either extreme", () => {
   const extremes = { breakthrough: new Set<string>(), deadEnd: new Set<string>() };
   for (let seed = 0; seed < 200; seed++) {
     const { strengths } = newGame(seed).secret;
-    assert.deepEqual(TECHNIQUE_IDS.map((t) => strengths[t]).sort(), ["breakthrough", "deadEnd", "solid", "solid", "solid"]);
+    assert.deepEqual(TECHNIQUE_IDS.map((t) => strengths[t]).sort(), ["breakthrough", "deadEnd", "solid", "solid", "solid", "solid"]);
     for (const kind of ["breakthrough", "deadEnd"] as const) extremes[kind].add(TECHNIQUE_IDS.find((t) => strengths[t] === kind)!);
   }
-  assert.deepEqual([extremes.breakthrough.size, extremes.deadEnd.size], [5, 5]);
+  assert.deepEqual([extremes.breakthrough.size, extremes.deadEnd.size], [6, 6]);
 });
 
 test("old seeds keep the text architectures, hot market, takeoff and dice they had before techniques and modalities", () => {
@@ -1198,7 +1199,7 @@ test("the next research project is a known number of researchers away, counting 
   assert.deepEqual(nextProject(apply(joining, end)), { hires: 1, projects: 2 });
   assert.deepEqual(nextProject({ ...start, researchers: 4 }), { hires: 2, projects: 3 });
   assert.deepEqual(nextProject(knowing(start, "feedback", "context", "tools")), { hires: 2, projects: 2 }, "two are left to research");
-  assert.equal(nextProject(knowing(start, "feedback", "context", "tools", "serving")), null, "one is left, and there are people for it");
+  assert.equal(nextProject(knowing(start, "feedback", "context", "tools", "serving", "training")), null, "one is left, and there are people for it");
 });
 
 test("a paused project keeps its progress", () => {
@@ -1414,7 +1415,7 @@ test("the coding products sell to Enterprise and Consumer, with 0.4 of the API's
 });
 
 test("each coding product gets its share of every technique in the game", () => {
-  const shares = { feedback: [0, 0.5], context: [1, 0.5], reasoning: [1, 0.5], tools: [0.5, 1], serving: [0, 0] } as const;
+  const shares = { feedback: [0, 0.5], context: [1, 0.5], reasoning: [1, 0.5], tools: [0.5, 1], serving: [0, 0], training: [0, 0] } as const;
   const sells = (id: ProductId, points: number, ...techniques: TechniqueId[]) => {
     const g = withStrengths(withModels([30, "tools", ...techniques]), { tools: "deadEnd", ...Object.fromEntries(techniques.map((t) => [t, "breakthrough"])) });
     g.secret.capabilities = [20 + points];
@@ -1460,7 +1461,7 @@ const withAdoptions = (g: Game, adoptions: Partial<Record<TechniqueId, number>>)
 };
 
 test("a headline names each technique the quarter rivals adopt it", () => {
-  const dates = { feedback: 6, context: 8, reasoning: 7, tools: 9, serving: 8 };
+  const dates = { feedback: 6, context: 8, reasoning: 7, tools: 9, serving: 8, training: 10 };
   let g: Game = withAdoptions({ ...newGame(1), cash: 1e5 }, dates);
   while (g.quarter < 16) g = apply(g, end);
   for (const t of TECHNIQUE_IDS) {
@@ -1673,6 +1674,96 @@ test("what serving will cost stays hidden until efficient serving is finished", 
     return { ...rest, runway: runway({ ...g, ...rest }) };
   };
   assert.deepEqual(seen("breakthrough"), seen("deadEnd"));
+});
+
+/** What an experiment and a run of this size count as, and what a run would, for a company as it stands. */
+const countsAs = (g: Game, size: number, modality: Modality = "text") => {
+  const ready = { ...rich(g), run: null };
+  const [tested, trained] = [apply(ready, testOf(modality, "Attention", size)), apply(ready, atSize(size, modality))];
+  return [tested.evidence.at(-1)!.effective, apply(trained, { type: "kill" }).evidence.at(-1)!.effective, effectiveSize(g, size, modality)];
+};
+
+test("efficient training makes every experiment and run go further from the quarter it's finished, in every modality", () => {
+  for (const [strength, further] of [["breakthrough", 1.75], ["solid", 1.35], ["deadEnd", 1.05]] as const) {
+    let g: Game = withStrengths({ ...newGame(calmSeed()), cash: 1e5, quarter: MODALITIES.video.opens }, { training: strength });
+    for (let step = 1; step <= 3; step++) {
+      for (const counts of countsAs(g, 400)) near(counts, 400);
+      g = apply({ ...g, focus: 3 }, research("training"));
+      if (step < 3) g = apply(g, end);
+    }
+    for (const modality of ["text", "image", "audio"] as const) for (const counts of countsAs(g, 400, modality)) near(counts, 400 * further);
+    for (const counts of countsAs(g, 1200, "video")) near(counts, 400 * further);
+    // Each two researchers past the first two add 20% to what's there already.
+    for (const counts of countsAs({ ...g, researchers: 4 }, 400)) near(counts, 400 * 1.2 * further);
+    // What comes out follows, and what it costs doesn't.
+    const [before, after] = [{ ...g, projects: [] }, g].map((from) => apply(rich(from), atSize(400))) as [Game, Game];
+    near(after.secret.run!.final - before.secret.run!.final, PROFILES[g.secret.profiles.text.Attention].slope * Math.log2(further));
+    assert.deepEqual([after.run!.rent, after.cash], [before.run!.rent, before.cash]);
+  }
+});
+
+test("a run already under way gains nothing from efficient training, however it ends", () => {
+  const known = withStrengths({ ...newGame(1), cash: 1e5 }, { training: "breakthrough" });
+  const done = finish(known, "training").projects;
+  // A run plays out within a quarter, so this can only be staged.
+  const ends = (seed: number, first: Action["type"], projects: Game["projects"]) => {
+    let g = apply({ ...newGame(seed), cash: 1e5, secret: { ...newGame(seed).secret, strengths: known.secret.strengths } }, train);
+    g = apply({ ...g, projects }, { type: first } as Action);
+    while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
+    return [g.evidence, g.models, g.secret.capabilities];
+  };
+  for (const [seed, first] of [[calmSeed(), "continue"], [calmSeed(), "kill"], [runWith(true).seed, "rollBack"]] as const) {
+    assert.deepEqual(ends(seed, first, done), ends(seed, first, []), first);
+  }
+});
+
+test("once efficient training is finished, the likely score and the chance of a spike go by the bigger size, and evidence already gathered stays where it was", () => {
+  const start = play(withStrengths({ ...newGame(1), cash: 1e5 }, { training: "breakthrough" }), testOf("text", "Attention", 400), end);
+  const done = finish(start, "training");
+  assert.deepEqual(done.evidence, start.evidence);
+  assert.deepEqual(likely(done, effectiveSize(done, 400)), likely(start, 700));
+  // Next to what was tried before, the same compute is now a bigger leap: 1,400 is 3.5 times 400.
+  near(spikeChance(start, 800), 0.3);
+  near(spikeChance(done, 800), 0.3 + (0.2 * Math.log2(3.5 / 2)) / 3);
+  // With nothing tried yet there's still a run anyone can start with.
+  near(spikeChance(finish(withStrengths({ ...newGame(1), cash: 1e5 }, { training: "breakthrough" }), "training"), 400), 0.3);
+});
+
+test("a reading of efficient training stands for how much further a run would go, matching the design at each possible strength", () => {
+  assert.deepEqual([1, 5, 10].map(runsFurtherAt), [0.05, 0.35, 0.75]);
+  near(runsFurtherAt(3), 0.2);
+  near(runsFurtherAt(7.5), 0.55);
+  assert.deepEqual([runsFurtherAt(-4), runsFurtherAt(16)], [0.05, 0.75], "never outside what is possible");
+});
+
+test("efficient training adds nothing to quality, isn't part of a model, and does nothing for rivals but halve what's left to pay", () => {
+  const g = withStrengths({ ...withModel(20), cash: 1e4, engineers: 2 }, { training: "breakthrough" });
+  const [plain, done] = [play(g, end, end), finish(g, "training")];
+  const adopted: Game = { ...plain, rivalTechniques: [...plain.rivalTechniques, "training"] };
+  for (const id of Object.keys(PRODUCTS) as ProductId[]) {
+    assert.deepEqual([quality(done, id), rivalQuality(done, id), rivalQuality(adopted, id)], [quality(plain, id), rivalQuality(plain, id), rivalQuality(plain, id)]);
+  }
+  const sells = (from: Game) => quarterRevenue(apply({ ...from, focus: 3 }, { type: "launch", product: "api" }));
+  assert.deepEqual([sells(done), sells(adopted)], [sells(plain), sells(plain)]);
+  assert.deepEqual(bestModel(trainOut({ ...done, focus: 3 }))!.techniques, []);
+  assert.equal(blocked({ ...done, focus: 3 }, update), "You haven't finished a technique to add.");
+  near(plain.cash - apply(plain, research("training")).cash, 50);
+  near(adopted.cash - apply(adopted, research("training")).cash, 25);
+});
+
+test("until efficient training is finished, nothing a run or an experiment shows depends on how strong it is", () => {
+  for (const modality of ["text", "video"] as const) {
+    const seen = (strength: Strength, steps: number) => {
+      let g: Game = withStrengths({ ...newGame(calmSeed()), cash: 1e5, researchers: 4, quarter: MODALITIES.video.opens }, { training: strength });
+      for (let step = 0; step < steps; step++) g = play(g, research("training"), end);
+      const tried = apply({ ...g, focus: 9 }, testOf(modality, "Attention", 300));
+      const [score, spikes] = [likelyScore(tried, "Attention", effectiveSize(tried, 2400, modality), modality), spikeChance(tried, 2400, modality)];
+      const { secret: _, projects: __, ...rest } = play(tried, atSize(2400, modality), { type: "continue" });
+      return { rest, score, spikes };
+    };
+    for (const steps of [0, 1, 2]) assert.deepEqual(seen("breakthrough", steps), seen("deadEnd", steps), `${modality}, ${steps} steps`);
+    assert.notDeepEqual(seen("breakthrough", 3), seen("deadEnd", 3), "the test would notice");
+  }
 });
 
 const effort = (product: ProductId, to: "normal" | "high"): Action => ({ type: "setEffort", product, effort: to });
@@ -1915,7 +2006,7 @@ test("on screen the lift goes by the image model's benchmark score, while sales 
   near(unlucky.sold, lifted.sold);
 });
 
-test("of the techniques, only efficient serving does anything for the image generator", () => {
+test("of the techniques, only efficient serving and efficient training do anything for the image generator", () => {
   const known: Game = { ...withStrengths(withImages(null), { serving: "breakthrough" }), cash: 1e5, focus: 20, projects: TECHNIQUE_IDS.map((technique) => ({ technique, steps: 3, readings: [], worked: 0 })) };
   let g = apply(known, imageTrain);
   assert.deepEqual(g.run!.techniques, []);
@@ -2003,6 +2094,28 @@ test("old seeds keep the image architectures and second takeoff they had before 
     const { secret } = newGame(seed);
     assert.deepEqual([FAMILIES.map((f) => secret.profiles.image[f]), secret.secondTakeoff], [[...image], second]);
   }
+});
+
+test("old seeds keep every date and architecture they had before efficient training, though strengths are dealt again", () => {
+  // Recorded before efficient training was added: both takeoffs, the shortage, and when rivals adopt each of the first five techniques.
+  const five = ["feedback", "context", "reasoning", "tools", "serving"] as const;
+  const before: [seed: number, ...dates: number[]][] = [
+    [1, 14, 24, 15, 13, 8, 14, 11, 14],
+    [2, 11, 23, 19, 13, 8, 10, 10, 11],
+    [7, 12, 28, 15, 14, 15, 6, 7, 16],
+    [42, 12, 23, 23, 14, 14, 6, 15, 13],
+    [123456, 9, 23, 22, 9, 14, 10, 10, 16],
+  ];
+  for (const [seed, ...dates] of before) {
+    const { secret } = newGame(seed);
+    assert.deepEqual([secret.takeoff, secret.secondTakeoff, secret.shortage, ...five.map((t) => secret.adoptions[t])], dates, `seed ${seed}`);
+  }
+  // The same for 2,000 seeds, with the main dice, the architectures and the first market to take off, as one checksum.
+  const truths = Array.from({ length: 2000 }, (_, seed) => {
+    const { rng, secret: s } = newGame(seed);
+    return [rng, MODALITY_IDS.map((m) => FAMILIES.map((f) => s.profiles[m][f])), s.hotMarket, s.takeoff, s.secondTakeoff, s.shortage, five.map((t) => s.adoptions[t])];
+  });
+  assert.equal(createHash("sha256").update(JSON.stringify(truths)).digest("hex"), "b74b0343b3969488bc514376503b9a0b5334547fc54a5d863d70e54ff1358aee");
 });
 
 test("video needs three times text's compute to get as far, in experiments and in training, and audio needs no more", () => {

@@ -79,11 +79,10 @@ test("buying machines when they look worth it is a matter of taste, and buying t
   const [rents, owns, early] = [run("Experiments at two sizes"), run("buys machines"), run("buys machines in 2017")];
   assert.ok(Math.max(rents.median, owns.median) <= 1.25 * Math.min(rents.median, owns.median), `medians within 25%: ${rents.median} and ${owns.median}`);
   assert.ok(early.median < rents.median * 0.95, `median ${early.median} against ${rents.median}`);
-  // The target is for 2024 as well, but the two are too close that year to check in this few games.
-  for (const year of [2022, 2023]) {
-    const onlyGigs = (s: Summary) => s.years.find((y) => y.year === year)!.noWorkAfterLaunch!;
-    assert.ok(onlyGigs(owns) < onlyGigs(rents) - 0.05, `${year}: only gigs in ${onlyGigs(owns)} of quarters against ${onlyGigs(rents)}`);
-  }
+  // The target is for 2022 and 2024 as well, but the two are too close in those years to check in this few games:
+  // researching a sixth technique leaves either of them hardly an empty quarter in 2022.
+  const onlyGigs = (s: Summary) => s.years.find((y) => y.year === 2023)!.noWorkAfterLaunch!;
+  assert.ok(onlyGigs(owns) < onlyGigs(rents) - 0.05, `only gigs in ${onlyGigs(owns)} of quarters against ${onlyGigs(rents)}`);
 });
 
 test("players that own machines buy them with what they can see, use them wherever they save more, and sell them", () => {
@@ -187,7 +186,7 @@ test("ordinary play beats playing safe, and usually survives", () => {
 });
 
 // Gigs don't count as work here: anyone can fill a quarter with them, however little there is to do.
-// The design aims for 2 focus of real work. This guards the years that come close, 2018 to 2020. After 2021
+// The design aims for 2 focus of real work. This guards the years that come close, 2018 to 2020. After 2022
 // there is far less to do, as the design's balance check says, until image, audio and video fill the gap.
 test("good players find real work up to 2020, even if they know the best architecture, and only retraining isn't enough", () => {
   const upTo2020 = (name: string) => {
@@ -253,6 +252,12 @@ test("the players that play the whole game use research, products, updates and r
     assert.deepEqual([...sold].sort(), [...products].sort(), name);
     assert.ok(updates > 0, `${name} should update a model`);
   }
+});
+
+test("the player with a set order of research leaves no technique out of it", () => {
+  const finished = new Set<string>();
+  for (let seed = 0; seed < 10; seed++) for (const id of finishedTechniques(playThrough("researches in the best set order", seed).g)) finished.add(id);
+  assert.deepEqual([...finished].sort(), [...TECHNIQUE_IDS].sort());
 });
 
 // The longer game leaves time to finish everything in the end, so it's putting one off that counts.

@@ -1,6 +1,6 @@
 import { CONFIG as C, FAMILIES, MODALITIES } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { frontierAt, likelyScore, trueCapability } from "../sim/game.ts";
+import { frontierAt, likelyScore, runsFurther, trueCapability } from "../sim/game.ts";
 import type { Evidence, Game } from "../sim/game.ts";
 import { compute, money, quarterName, score } from "./format.ts";
 
@@ -126,7 +126,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Capability by size for each architecture">
     ${grid}${frontier}${planned}${truth}${marks}${empty}
-    <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${sizeWord(modality)}${isDear(modality) ? "" : `, in ${quarterName(1)} dollars`} (each line doubles it)</text>
+    <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${sizeWord(g, modality)}${countsApart(g, modality) ? "" : `, in ${quarterName(1)} dollars`} (each line doubles it)</text>
     <text class="axis" x="4" y="12">Capability</text></svg>`;
 }
 
@@ -134,15 +134,16 @@ export function evidenceTable(g: Game, modality: Modality = "text"): string {
   const evidence = evidenceOn(g, modality);
   if (!evidence.length) return `<p class="quiet">No evidence yet.</p>`;
   const rows = evidence.sort((a, b) => a.family.localeCompare(b.family) || a.effective - b.effective);
-  return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>${sizeWord(modality)}</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
+  return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>${sizeWord(g, modality)}</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
     .map((e) => `<tr><td>${e.family}</td><td>${KINDS[e.kind]}</td><td>${compute(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
     .join("")}</tbody></table></div>`;
 }
 
-const isDear = (m: Modality) => MODALITIES[m].trainingCost !== 1;
+/** Whether sizes count as something other than what was chosen: less for a dear modality, or more once efficient training is finished. */
+const countsApart = (g: Game, m: Modality) => MODALITIES[m].trainingCost !== 1 || runsFurther(g) > 0;
 
-/** What to call the sizes on show, which for a dear modality are less than what was chosen. */
-const sizeWord = (m: Modality) => (isDear(m) ? "What the size counts as" : "Size");
+/** What to call the sizes on show. */
+const sizeWord = (g: Game, m: Modality) => (countsApart(g, m) ? "What the size counts as" : "Size");
 
 /** Quarterly revenue bars. */
 export function revenueChart(g: Game, from = g, H = 74): string {

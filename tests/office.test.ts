@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES } from "../src/sim/config.ts";
-import type { Market, ProductId } from "../src/sim/config.ts";
-import { apply, newGame } from "../src/sim/game.ts";
+import type { Market, ProductId, Strength } from "../src/sim/config.ts";
+import { apply, effectiveSize, newGame } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
@@ -13,7 +13,7 @@ import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
-import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
+import { companyNote, dealLine, effectLine, readingMeans, rivalIsGuess, techniqueBoard, techniqueChoice, techniqueTruths } from "../src/ui/techniques.ts";
 
 /** Plays actions in order and returns every state along the way. */
 function play(start: Game, actions: Action[]) {
@@ -116,7 +116,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, shortage: 24, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid", training: g.secret.strengths.training === "breakthrough" ? "deadEnd" : "breakthrough" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7, training: 10 }, shortage: 24, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -170,7 +170,7 @@ test("an unfinished run is told apart from a finished one on the board, in the t
 test("after an unfinished run, the message says what came back and what the evidence board gained", () => {
   const ended = (kind: "killed" | "lost", refund: number, evidence: Partial<Evidence> = {}): Game => {
     const e = { ...runs().evidence[1]!, ...evidence };
-    const run = { modality: e.modality, family: e.family, size: e.size, rent: e.cost, techniques: [], stage: 1, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null };
+    const run = { modality: e.modality, family: e.family, size: e.size, rent: e.cost, effective: e.size, techniques: [], stage: 1, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null };
     return { ...newGame(1), evidence: [e], lastRun: { kind, run, refund, score: null, adopted: false } };
   };
   assert.equal(unfinishedNews(ended("killed", 150, { effective: 400 })),
@@ -509,6 +509,58 @@ test("the board of techniques says what a reading of efficient serving means, an
   assert.match(techniqueBoard(states.at(-1)!), /Serving customers costs (10|15|23)% of revenue\./);
 });
 
+/** Every state while efficient training of some strength is researched, an experiment first, up to the step that finishes it. */
+function trained(strength: Strength): Game[] {
+  const g = { ...newGame(1), cash: 1e5, researchers: 4 };
+  const step: Action = { type: "research", technique: "training" };
+  return play({ ...g, secret: { ...g.secret, strengths: { ...g.secret.strengths, training: strength } } },
+    [{ type: "test", family: "Attention", size: 100 }, step, { type: "endQuarter" }, step, { type: "endQuarter" }, step]);
+}
+
+test("the player is told what efficient training could do, what each reading of it means, and the true figure once it's finished", () => {
+  const [start, , read] = trained("solid") as [Game, Game, Game];
+  assert.equal(effectLine(start, "training"), "A breakthrough makes every experiment and run go 75% further, a solid technique 35% and a dead end 5%. ");
+  assert.match(effectLine(read, "training"), / Your latest reading points to about \d+%\.$/);
+  assert.equal(readingMeans("training", 3), ", which would make every run go about 20% further");
+  assert.equal(companyNote(start, "training"), "It then works for every experiment and run you start, straight away.");
+  assert.match(techniqueBoard(start), /Makes every experiment and run go further\./);
+  assert.match(techniqueBoard(read), /Efficient training: [^"]*which would make every run go about \d+% further/);
+  for (const [strength, further] of [["breakthrough", "75%"], ["solid", "35%"], ["deadEnd", "5%"]] as const) {
+    const done = trained(strength).at(-1)!;
+    assert.equal(companyNote(done, "training"), `Every experiment and run now goes ${further} further.`);
+    assert.equal(effectLine(done, "training"), "");
+    assert.match(techniqueBoard(done), new RegExp(`Every experiment and run goes ${further} further\\.`));
+    assert.match(techniqueBoard(done), /Working/);
+  }
+});
+
+test("until efficient training is finished, nothing on screen gives away how strong it is but its readings", () => {
+  const said = (g: Game) => [
+    techniqueBoard(g), techniqueChoice(g, "training"), effectLine(g, "training"), companyNote(g, "training"), describeOffice(officeFor(g)),
+    ...(["text", "video"] as const).flatMap((m) => [likelyFigures(g, "Attention", 3200, m), likelyWords(g, "Attention", 3200, m), spikeLine(g, m, 3200), dearLine(g, m, 3200)]),
+    evidenceBoard(g, { width: 500, height: 400, plan: { effective: effectiveSize(g, 3200), label: "This run", family: "Attention" } }), evidenceTable(g),
+  ];
+  /** The same game, with the same readings, had it been dealt another strength. */
+  const dealt = (g: Game, training: Strength): Game => ({ ...g, secret: { ...g.secret, strengths: { ...g.secret.strengths, training } } });
+  const states = trained("solid");
+  states.slice(0, -1).forEach((g, i) => {
+    for (const strength of ["breakthrough", "deadEnd"] as const) {
+      assert.deepEqual(said(dealt(g, strength)), said(g), `${strength}, state ${i}`);
+      if (i) assert.deepEqual(remarkFor(dealt(states[i - 1]!, strength), dealt(g, strength)), remarkFor(states[i - 1]!, g));
+    }
+  });
+  const [before, done] = states.slice(-2) as [Game, Game];
+  assert.notDeepEqual(said(dealt(done, "breakthrough")), said(done), "the test would notice");
+  assert.equal(remarkFor(before, done)!.text, "We wrote it all down.");
+});
+
+test("the player is told how the six techniques are dealt, and at the end what each was worth", () => {
+  assert.equal(dealLine(), "Of six techniques, one is a breakthrough (10 points), one a dead end (1) and four are solid (5).");
+  const truths = techniqueTruths(trained("deadEnd").at(-1)!);
+  assert.equal(truths.match(/<dt>/g)!.length, 6);
+  assert.match(truths, /<dt>Efficient training<\/dt><dd>The dead end, at 1\. You read /);
+});
+
 /** What the note beside revenue and the one for launching say in some quarter, to someone who has seen these markets take off. */
 const notes = (quarter: number, ...tookOff: Market[]) => [takeoffNote, takeoffBrief].map((note) => note({ ...newGame(1), quarter, tookOff }));
 
@@ -600,6 +652,15 @@ test("the player is told what a size counts as for video before committing to it
   for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 1200), "");
 });
 
+test("once efficient training is finished, the player is told what a size counts as, for every kind of model", () => {
+  const g = { ...trained("breakthrough").at(-1)!, researchers: 2, quarter: MODALITIES.video.opens };
+  for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 400), "With efficient training, this counts as 700k.");
+  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's compute to get as far. With efficient training, this counts as 700k.");
+  // From then on the evidence board's axis isn't just the size chosen.
+  assert.match(evidenceTable(g), /<th>What the size counts as<\/th>/);
+  assert.match(evidenceTable(trained("breakthrough")[1]!), /<th>Size<\/th>/);
+});
+
 test("a cheap video experiment stays on the evidence board, though it counts for less than the usual smallest size", () => {
   const cheap = { kind: "test", modality: "video", family: "Recurrent", effective: 10, size: 30, cost: 30, reading: 15, margin: 2, quarter: 25 } as const;
   const svg = evidenceBoard(at(MODALITIES.video.opens, { evidence: [cheap] }), { width: 400, height: 300, modality: "video", plan: { effective: 10, label: "This experiment" } });
@@ -681,8 +742,8 @@ test("the evidence board draws the likely range at the planned size, only when a
 });
 
 /** A company whose finished runs, oldest first, came out as given. */
-function finished(...runs: [size: number, score: number, more?: Partial<Pick<Model, "family" | "modality">>][]): Game {
-  const models = runs.map(([, score, more], i): Model => ({ modality: "text", family: "Attention", score, margin: 2, quarter: i + 1, techniques: [], ...more }));
+function finished(...runs: [size: number, score: number, more?: Partial<Pick<Evidence, "family" | "modality" | "size">>][]): Game {
+  const models = runs.map(([, score, more], i): Model => ({ modality: more?.modality ?? "text", family: more?.family ?? "Attention", score, margin: 2, quarter: i + 1, techniques: [] }));
   return at(MODALITIES.image.opens, { models, evidence: runs.map(([size, score, more], i) => reading(size, score, { kind: "run", quarter: i + 1, ...more })) });
 }
 
@@ -694,6 +755,12 @@ test("a finished run is compared with the last finished one of its kind, by size
   assert.equal(comparedWithLast(finished([1000, 30], [300, 20])), "30% of the size of your last text run, 10 points worse.");
   assert.equal(comparedWithLast(finished([400, 30], [410, 33])), "The same size as your last text run, 3 points better.");
   assert.equal(comparedWithLast({ ...finished([400, 30], [800, 39]), quarter: 5 }), "Twice the size of your last run, 9 points better.", "only one kind so far");
+});
+
+test("the comparison says so when a run counts for more than its size next to the last one", () => {
+  assert.equal(comparedWithLast(finished([400, 30], [700, 34, { size: 400 }])), "Counts as 1.8 times the size of your last text run, 4 points better.");
+  assert.equal(comparedWithLast(finished([400, 30], [800, 34, { size: 457 }])), "Counts as twice the size of your last text run, 4 points better.");
+  assert.equal(comparedWithLast(finished([700, 30, { size: 400 }], [1400, 39, { size: 800 }])), "Twice the size of your last text run, 9 points better.", "both gained as much");
 });
 
 test("the comparison says when the architecture was different, and skips other kinds of model and runs that never finished", () => {

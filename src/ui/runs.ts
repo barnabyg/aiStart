@@ -79,5 +79,8 @@ export function comparedWithLast(g: Game): string {
   const points = Math.round(Math.abs(now.reading - before.reading));
   const change = points ? `${points} ${points === 1 ? "point" : "points"} ${now.reading > before.reading ? "better" : "worse"}` : "about the same score";
   const wasted = g.lastRun?.run.rolledBackAt ? " after the rollback" : "";
-  return `${timesTheSize(now.effective / before.effective)} your last ${modelWord(g, now.modality).replace("model", "run")}${wasted}, ${change}.${before.family === now.family ? "" : ` That one was ${before.family}, so size isn't the only difference.`}`;
+  // The same compute can come to more than it did, for one thing because of efficient training.
+  const gained = now.effective / now.size / (before.effective / before.size);
+  const times = timesTheSize(now.effective / before.effective);
+  return `${wasted || Math.abs(gained - 1) < 0.02 ? times : `Counts as ${times[0]!.toLowerCase()}${times.slice(1)}`} your last ${modelWord(g, now.modality).replace("model", "run")}${wasted}, ${change}.${before.family === now.family ? "" : ` That one was ${before.family}, so size isn't the only difference.`}`;
 }
