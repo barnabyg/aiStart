@@ -3,12 +3,12 @@ import { test } from "node:test";
 import { CONFIG, MODALITIES } from "../src/sim/config.ts";
 import type { Market, ProductId, Strength } from "../src/sim/config.ts";
 import { apply, effectiveSize, newGame } from "../src/sim/game.ts";
-import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
+import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
-import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
+import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
@@ -357,7 +357,7 @@ test("the office shows the machines you own from the quarter they arrive, and th
 });
 
 test("the office shows as rented only the racks that were, not the work your own machines did", () => {
-  const racks = (size: number, machines: boolean, type: "test" | "train" = "test") => {
+  const racks = (size: number, machines: boolean, type: Job = "test") => {
     const g = { ...owning(9, 0, 8, 8), cash: 1e4 };
     return officeFor(apply(g, { type, family: "Attention", size, machines })).racks;
   };
@@ -538,7 +538,7 @@ test("the player is told what efficient training could do, what each reading of 
 test("until efficient training is finished, nothing on screen gives away how strong it is but its readings", () => {
   const said = (g: Game) => [
     techniqueBoard(g), techniqueChoice(g, "training"), effectLine(g, "training"), companyNote(g, "training"), describeOffice(officeFor(g)),
-    ...(["text", "video"] as const).flatMap((m) => [likelyFigures(g, "Attention", 3200, m), likelyWords(g, "Attention", 3200, m), spikeLine(g, m, 3200), dearLine(g, m, 3200)]),
+    ...(["text", "video"] as const).flatMap((m) => [likelyFigures(g, "Attention", 3200, m), likelyWords(g, "Attention", 3200, m), spikeLine(g, m, 3200), countsAsLine(g, m, 3200)]),
     evidenceBoard(g, { width: 500, height: 400, plan: { effective: effectiveSize(g, 3200), label: "This run", family: "Attention" } }), evidenceTable(g),
   ];
   /** The same game, with the same readings, had it been dealt another strength. */
@@ -649,14 +649,14 @@ test("the end reveals how each architecture scaled at images too, unless the gam
 
 test("the player is told what a size counts as for video before committing to it, and nothing of the kind about the rest", () => {
   const g = at(MODALITIES.video.opens);
-  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's compute to get as far, so this counts as 400k.");
-  for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 1200), "");
+  assert.equal(countsAsLine(g, "video", 1200), "Video takes three times text's compute to get as far, so this counts as 400k.");
+  for (const m of ["text", "image", "audio"] as const) assert.equal(countsAsLine(g, m, 1200), "");
 });
 
 test("once efficient training is finished, the player is told what a size counts as, for every kind of model", () => {
   const g = { ...trained("breakthrough").at(-1)!, researchers: 2, quarter: MODALITIES.video.opens };
-  for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 400), "With efficient training, this counts as 700k.");
-  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's compute to get as far. With efficient training, this counts as 700k.");
+  for (const m of ["text", "image", "audio"] as const) assert.equal(countsAsLine(g, m, 400), "With efficient training, this counts as 700k.");
+  assert.equal(countsAsLine(g, "video", 1200), "Video takes three times text's compute to get as far. With efficient training, this counts as 700k.");
   // From then on the evidence board's axis isn't just the size chosen.
   assert.match(evidenceTable(g), /<th>What the size counts as<\/th>/);
   assert.match(evidenceTable(trained("breakthrough")[1]!), /<th>Size<\/th>/);

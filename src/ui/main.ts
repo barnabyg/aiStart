@@ -1,5 +1,5 @@
 import "./styles.css";
-import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, arrivedClusters, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, consultFee, consultIncome, effectiveSize, engineerBoost, everSold, finalScore,
@@ -7,7 +7,7 @@ import {
   projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
-import type { Action, Effort, Game, Model, Product, Role } from "../sim/game.ts";
+import type { Action, Effort, Game, Job, Model, Product, Role } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
@@ -16,7 +16,7 @@ import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
-import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
+import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { leaves, rentLine, rentWords, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
@@ -69,7 +69,7 @@ let ui: {
   test: number;
   train: number;
   /** Whether the player has put their machines on the next experiment or run, or left them on customers. Until they say, they go wherever saves more. */
-  machines: { test?: boolean; train?: boolean };
+  machines: Partial<Record<Job, boolean>>;
   technique: TechniqueId;
   product: ProductId;
   /** The product whose Retire button is open, waiting for a yes. */
@@ -109,22 +109,22 @@ function start(seed: number) {
 // --- Choosing an action ---------------------------------------------------------------
 
 /** The sizes on the slider. They go as far as cash and machines will, unless the player has kept the machines on customers. */
-const sizesFor = (kind: "test" | "train") => {
+const sizesFor = (kind: Job) => {
   const min = kind === "test" ? C.testMinSize : C.trainMinSize;
   const machines = !machinesUnusable(game) && ui.machines[kind] !== false;
   const list = SIZES.filter((s) => s >= min && rentFor(game, s, machines) <= game.cash);
   return list.length ? list : [min];
 };
 
-function chosenSize(kind: "test" | "train") {
+function chosenSize(kind: Job) {
   const list = sizesFor(kind);
   return list.filter((s) => s <= ui[kind]).at(-1) ?? list[0]!;
 }
 
 /** Whether the player's machines will work on what's chosen. */
-const usesMachines = (kind: "test" | "train", size = chosenSize(kind)) => onRun(game, size, ui.machines[kind]);
+const usesMachines = (kind: Job, size = chosenSize(kind)) => onRun(game, size, ui.machines[kind]);
 
-const chosenRent = (kind: "test" | "train") => rentFor(game, chosenSize(kind), usesMachines(kind));
+const chosenRent = (kind: Job) => rentFor(game, chosenSize(kind), usesMachines(kind));
 
 const chosenRaise = () => Math.min(ui.raise, Math.floor(maxRaise(game) / 50) * 50);
 
@@ -154,24 +154,24 @@ const productLabel = (id: string) => {
 };
 
 /** How a slider's setting is read out. For a run that includes its likely score and chance of a spike, which change as it moves. */
-function spoken(kind: "test" | "train", size: number) {
+function spoken(kind: Job, size: number) {
   const machines = usesMachines(kind, size);
   const rent = rentFor(game, size, machines);
   return `${compute(size)}, ${rent ? `${money(rent)} to rent` : "no rent"}${machines ? ", using your machines" : ""}${kind === "test" ? "" : `, ${likelyWords(game, ui.family, size, ui.modality)}`}`;
 }
 
 /** The choice of what the player's machines do, with what each would save. It needs only a line, and isn't there for anyone without machines. */
-function machineChoice(kind: "test" | "train") {
+function machineChoice(kind: Job) {
   if (machinesUnusable(game)) return whyBusy(game) && `<p class="quiet">${whyBusy(game)}</p>`;
   const size = chosenSize(kind);
-  return `<div class="machine-choice" role="radiogroup" aria-label="Your machines">${radios("job", ["run", "customers"], usesMachines(kind) ? "run" : "customers", (job) => savingOn(game, size, job === "run"))}</div>`;
+  return `<div role="radiogroup" aria-label="Your machines">${radios("job", ["run", "customers"], usesMachines(kind) ? "run" : "customers", (job) => savingOn(game, size, job === "run"))}</div>`;
 }
 
 /** What a size costs, and where the price is going. */
-const rentLines = (kind: "test" | "train") =>
-  `<p class="rent">${rentLine(game, chosenSize(kind), usesMachines(kind))}</p><p class="quiet price">${priceNote(game, game.quarter > 1 && chosenRent(kind) > 0)}</p>`;
+const rentLines = (kind: Job) =>
+  `<p>${rentLine(game, chosenSize(kind), usesMachines(kind))}</p><p class="quiet price">${priceNote(game, game.quarter > 1 && chosenRent(kind) > 0)}</p>`;
 
-function sizeSlider(kind: "test" | "train") {
+function sizeSlider(kind: Job) {
   const list = sizesFor(kind);
   return `<label class="slider"><span>Size</span>
     <input type="range" id="size" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenSize(kind))}" aria-valuetext="${spoken(kind, chosenSize(kind))}"/>
@@ -182,12 +182,12 @@ function sizeSlider(kind: "test" | "train") {
 function consequence(id: Pick): string {
   const after = (cost: number) => leaves(game, cost);
   switch (id) {
-    case "test": return `Reads capability to about ±${C.testMargin}. ${dearLine(game, ui.modality, chosenSize("test"))} ${bestModel(game, ui.modality) ? "Your current model won't change. " : ""}${whatItLeaves(game, chosenSize("test"), usesMachines("test"), "test")}`;
+    case "test": return `Reads capability to about ±${C.testMargin}. ${countsAsLine(game, ui.modality, chosenSize("test"))} ${bestModel(game, ui.modality) ? "Your current model won't change. " : ""}${whatItLeaves(game, chosenSize("test"), usesMachines("test"), "test")}`;
     case "train": {
       const included = modelTechniques(game, ui.modality);
       const lifts = matchesRival(game, ui.modality) ? "" : liftLine(game, ui.modality);
       const size = chosenSize("train");
-      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${dearLine(game, ui.modality, size)} ${lifts && `${lifts} `}${whatItLeaves(game, size, usesMachines("train"))}`;
+      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${countsAsLine(game, ui.modality, size)} ${lifts && `${lifts} `}${whatItLeaves(game, size, usesMachines("train"))}`;
     }
     case "research": return isFinished(game, ui.technique) ? `Finished. ${finishedNote(ui.technique)}` : `${nextStep(ui.technique)} ${after(stepCost(game, ui.technique))}`;
     case "update": {
@@ -259,8 +259,8 @@ function nextStep(t: TechniqueId): string {
 }
 
 function finishedNote(t: TechniqueId) {
-  if (TECHNIQUES[t].inModels) return `Every new ${modelWord(game, "text")} you train will have it.${bestModel(game) ? " Update adds it to the one you have." : ""}${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
-  return companyNote(game, t);
+  if (isCompanyWide(t)) return companyNote(game, t);
+  return `Every new ${modelWord(game, "text")} you train will have it.${bestModel(game) ? " Update adds it to the one you have." : ""}${t === "reasoning" ? " Then you can turn effort up for each product." : ""}`;
 }
 
 /** How far off the next research project is, if there'd be anything for it to do. */
@@ -868,7 +868,7 @@ document.addEventListener("click", (e) => {
 app.addEventListener("change", (e) => {
   const el = e.target as HTMLInputElement;
   if (el.type !== "radio") return;
-  if (el.name === "job") ui.machines[ui.open as "test" | "train"] = el.value === "run";
+  if (el.name === "job") ui.machines[ui.open as Job] = el.value === "run";
   else Object.assign(ui, { [el.name]: el.value });
   render();
   // A choice can make the panel taller.
@@ -877,7 +877,7 @@ app.addEventListener("change", (e) => {
 
 app.addEventListener("input", (e) => {
   const el = e.target as HTMLInputElement;
-  const kind = el.dataset.slider as "test" | "train" | "raise" | undefined;
+  const kind = el.dataset.slider as Job | "raise" | undefined;
   if (!kind || !ui.open) return;
   ui[kind] = kind === "raise" ? Number(el.value) : sizesFor(kind)[Number(el.value)]!;
   // Redraw around the slider, not the slider itself, or the drag would be lost.

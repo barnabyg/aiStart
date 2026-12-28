@@ -2,8 +2,8 @@
  * Scripted players for balance checks. They see only what a human sees; the exception is
  * the oracle, which is told the scaling family and marks the ceiling on good play.
  */
-import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
+import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
+import type { CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, baseServingCost, bestModel, betterOnRun, blocked, burn, clusterPrice, consultFee, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
   inShortage, isFinished, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, nextToSell, onSale, openModalities, projectLimit, projectOf, quality, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
@@ -146,6 +146,12 @@ function gainPerDoubling(g: Game, modality: Modality): number {
 /** Cash earned early pays for later training, so it counts for more than its face value. */
 const CASH_VALUE = 4;
 
+/** What a technique that works for the whole company would do for a product: its lead and what serving it costs, if the technique is worth this many points. */
+const COMPANY_WIDE: Record<CompanyWide, (g: Game, modality: Modality, ahead: number, serving: number, points: number) => [ahead: number, serving: number]> = {
+  serving: (_g, _modality, ahead, _serving, points) => [ahead, servingCostAt(points)],
+  training: (g, modality, ahead, serving, points) => [ahead + gainPerDoubling(g, modality) * Math.log2(1 + runsFurtherAt(points)), serving],
+};
+
 /**
  * What each step still to take on a technique would bring: income for the rest of the game, and
  * the revenue that investors value at the end of it.
@@ -167,8 +173,7 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
     const without = opens ? 0 : value(ahead, serving);
     // High effort can wait for the last quarter, when what it costs to serve hardly matters.
     const lastQuarter = value(ahead, serving) + C.valuationPerRevenue * (shareAt(ahead + share("reasoning")) - shareAt(ahead));
-    const having = technique === "serving" ? value(ahead, servingCostAt(belief.serving))
-      : technique === "training" ? value(ahead + gainPerDoubling(g, modalityOf(id)) * Math.log2(1 + runsFurtherAt(belief.training)), serving)
+    const having = isCompanyWide(technique) ? value(...COMPANY_WIDE[technique](g, modalityOf(id), ahead, serving, belief[technique]))
       : technique === "reasoning" ? Math.max(lastQuarter, value(ahead + share(technique), serving + C.highEffortCost))
       : value(ahead + share(technique), serving);
     // A product that isn't unlocked yet may never be.

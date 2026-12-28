@@ -2,7 +2,7 @@
 import { CONFIG as C } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
 import { betsCompany, booked, computePrice, freeCompute, killRefund, leap, rentFor, runway, spikeChance } from "../sim/game.ts";
-import type { Game, TrainingRun } from "../sim/game.ts";
+import type { Game, Job, TrainingRun } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters, score } from "./format.ts";
 import { modelWord, onWhat } from "./modalities.ts";
 
@@ -39,7 +39,7 @@ export const leavesIn = (after: Game) =>
 export const leaves = (g: Game, cost: number) => leavesIn({ ...g, cash: g.cash - cost });
 
 /** The same for an experiment or a run, which can also take machines away from customers. It's put more plainly for a run that bets the company. */
-export function whatItLeaves(g: Game, size: number, machines = false, kind: "test" | "train" = "train"): string {
+export function whatItLeaves(g: Game, size: number, machines = false, kind: Job = "train"): string {
   const after = booked(g, size, machines);
   if (kind === "test" || !betsCompany(g, size, machines)) return leavesIn(after);
   return `<b class="bad">If it fails, the ${money(after.cash)} left lasts ${quarters(runway(after))}.</b>`;

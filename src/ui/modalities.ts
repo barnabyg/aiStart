@@ -61,7 +61,7 @@ export const experimentAdvice = (g: Game) =>
   `How much an architecture improves with size matters more than any one score.${several(g) ? " Each modality needs its own experiments." : ""}`;
 
 /** What a size comes to in a modality that takes more than text to get as far, or once efficient training is finished. Empty if neither is so. */
-export function dearLine(g: Game, m: Modality, size: number): string {
+export function countsAsLine(g: Game, m: Modality, size: number): string {
   const { name, trainingCost } = MODALITIES[m] as ModalitySettings;
   const [dear, further] = [trainingCost !== 1, runsFurther(g) > 0];
   if (!dear && !further) return "";
