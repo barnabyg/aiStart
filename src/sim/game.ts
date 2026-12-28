@@ -14,11 +14,13 @@ export type Role = "researcher" | "engineer";
 export type Outcome = "finished" | "bankrupt" | "ousted";
 
 export interface Evidence {
-  kind: "test" | "run";
+  /** An "unfinished" run was killed or lost. Its reading is its last forecast, so it includes the luck of the run just as a "run" does. */
+  kind: "test" | "run" | "unfinished";
   modality: Modality;
   family: Family;
   /** Budget after researcher and rollback effects: what the reading actually reflects. */
   effective: number;
+  /** The budget it was given, even if a killed run got some of it back. */
   cost: number;
   reading: number;
   margin: number;
@@ -171,6 +173,9 @@ export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
   (type === "research" && nothingToResearch(g)) || (type === "update" && nothingToResearch(g) && g.models.length > 0 && !updateAdds(g).length);
 
 export const FORECAST_STAGES = C.forecastMargins.length;
+
+/** What killing a run would return now. The computers were booked up front, so it's only part of what's unspent. */
+export const killRefund = (run: TrainingRun) => run.budget * (1 - run.stage / (FORECAST_STAGES + 1)) * C.killReturns;
 
 // --- Derived values -------------------------------------------------------------------
 
@@ -703,14 +708,11 @@ export function apply(before: Game, a: Action): Game {
     case "pushOn":
       g.run!.spike = false;
       g.run!.pushedOnAt = g.run!.stage;
-      if (!rng.chance(C.pushOnSurvival)) endRun(g, { kind: "lost", score: null, refund: 0, adopted: false });
+      if (!rng.chance(C.pushOnSurvival)) abandonRun(g, "lost", 0);
       break;
-    case "kill": {
-      const refund = g.run!.budget * (1 - g.run!.stage / (FORECAST_STAGES + 1));
-      g.cash += refund;
-      endRun(g, { kind: "killed", score: null, refund, adopted: false });
+    case "kill":
+      abandonRun(g, "killed", killRefund(g.run!));
       break;
-    }
     case "launch":
       g.cash -= C.launchCost;
       g.products.push({ id: a.product, since: g.quarter, effort: "normal" });
@@ -790,16 +792,27 @@ function finishRun(g: Game, rng: Rng) {
   const run = g.run!;
   const { final } = g.secret.run!;
   const score = final + rng.normal(C.finalMargin);
-  const effective = effectiveBudget(g, run.budget, run.modality) * (run.rolledBackAt ? C.rollbackKeeps : 1);
-  g.evidence.push({
-    kind: "run", modality: run.modality, family: run.family, effective, cost: run.budget, reading: score, margin: C.finalMargin, quarter: g.quarter,
-  });
+  learnFrom(g, run, "run", score, C.finalMargin);
   const model: Model = { modality: run.modality, family: run.family, score, margin: C.finalMargin, quarter: g.quarter, techniques: run.techniques };
   g.models.push(model);
   g.secret.capabilities.push(final);
   // Each product picks its own model, so a better one goes straight into them.
   const adopted = bestModel(g, run.modality) === model || PRODUCT_IDS.some((id) => modelFor(g, id) === model);
   endRun(g, { kind: "finished", score, refund: 0, adopted });
+}
+
+/** Adds what a run showed to the evidence, at the size it came to after any rollback. */
+function learnFrom(g: Game, run: TrainingRun, kind: Evidence["kind"], reading: number, margin: number) {
+  const effective = effectiveBudget(g, run.budget, run.modality) * (run.rolledBackAt ? C.rollbackKeeps : 1);
+  g.evidence.push({ kind, modality: run.modality, family: run.family, effective, cost: run.budget, reading, margin, quarter: g.quarter });
+}
+
+/** Ends a run with no model. All that's left is its last forecast. */
+function abandonRun(g: Game, kind: "killed" | "lost", refund: number) {
+  const { value, margin } = g.run!.forecasts.at(-1)!;
+  g.cash += refund;
+  learnFrom(g, g.run!, "unfinished", value, margin);
+  endRun(g, { kind, score: null, refund, adopted: false });
 }
 
 function endRun(g: Game, result: Omit<RunResult, "run">) {

@@ -6,9 +6,9 @@ import { CONFIG as C } from "../sim/config.ts";
 import { bestModel, frontierAt, FORECAST_STAGES } from "../sim/game.ts";
 import type { Game, RunResult, TrainingRun } from "../sim/game.ts";
 import { money, score } from "./format.ts";
-import { comparedWithLast } from "./likely.ts";
 import { still } from "./motion.ts";
 import type { RunMood } from "./office.ts";
+import { comparedWithLast, forecastKept, killChoice } from "./runs.ts";
 
 type Pt = [progress: number, loss: number];
 /** One continuous stretch of the curve. `hot` is the range of points where the loss is out of control. */
@@ -35,6 +35,8 @@ export class Theatre {
   /** How a finished run compares with the one before it. */
   private compared = "";
   private pushing = false;
+  /** What a lost run left on the evidence board. */
+  private kept = "";
   private frame = 0;
   private repaint: () => void;
   private readonly rival: number;
@@ -96,10 +98,9 @@ export class Theatre {
       }
     }
     if (g.run) this.run = g.run;
-    else {
-      this.result = g.lastRun;
-      if (this.result?.kind === "finished") this.compared = comparedWithLast(g);
-    }
+    else this.result = g.lastRun;
+    if (this.result?.kind === "finished") this.compared = comparedWithLast(g);
+    if (this.result?.kind === "lost") this.kept = forecastKept(g);
   }
 
   skip() {
@@ -210,7 +211,7 @@ export class Theatre {
       return `<p class="run-status">${this.pushing ? "Pushing on. Will it come back down?" : "Training…"}</p><button class="ghost" data-run="skip">Skip ahead</button>`;
     }
     if (result?.kind === "lost") {
-      return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.budget)} is gone and there is no model.</p>
+      return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.budget)} is gone and there is no model.</p><p>${this.kept}</p>
         <button class="primary" data-run="close">Back to the company</button>`;
     }
     if (result?.kind === "finished") {
@@ -223,8 +224,7 @@ export class Theatre {
         ${this.compared && `<p>${this.compared}</p>`}
         <button class="primary" data-run="close">Back to the company</button>`;
     }
-    const refund = money(run.budget * (1 - run.stage / PARTS));
-    const kill = `<button class="ghost" data-run="kill">Kill the run, recover ${refund}</button>`;
+    const kill = `<button class="ghost" data-run="kill">${killChoice(run)}</button>`;
     if (run.spike) {
       return `<h3 class="alarm">The loss has spiked</h3>
         <p>Before this, the forecast was ${score(f.value)} ±${f.margin}.</p>

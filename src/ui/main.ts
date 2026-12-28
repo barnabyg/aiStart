@@ -18,6 +18,7 @@ import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
+import { unfinishedNews } from "./runs.ts";
 import { sceneFor } from "./scenes.ts";
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
@@ -351,7 +352,7 @@ function describe(a: Action, before: Game): string {
     case "consult": return `You earned ${money(game.cash - before.cash)} consulting.`;
     case "hire": return `Your new ${a.role} starts next quarter.`;
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
-    case "kill": return `You killed the run and recovered ${money(game.cash - before.cash)}.`;
+    case "kill": return unfinishedNews(game);
     case "endQuarter": {
       const h = game.history.at(-1)!;
       const board = game.board && before.board && game.board.confidence < before.board.confidence ? " The board is unhappy: revenue missed its target." : "";
@@ -403,7 +404,7 @@ function plan() {
 
 function evidence() {
   const body = ui.board === "techniques" ? techniqueBoard(game)
-    : ui.table ? evidenceTable(game, ui.modality) : `${legend()}<div class="board" data-board="desk"></div>`;
+    : ui.table ? evidenceTable(game, ui.modality) : `${legend(game, ui.modality)}<div class="board" data-board="desk"></div>`;
   // The heading and its button give way as modalities add views to switch between.
   const many = choices(game).length > 2;
   const other = ui.table ? "chart" : "table";
@@ -639,7 +640,7 @@ function runChoice(choice: string) {
       ui.notice = describe({ type: "kill" }, before);
     } else {
       const s = theatre.result!.score;
-      ui.notice = s === null ? "The run was lost." : `Your ${theatre.run.family} ${modelWord(game, theatre.run.modality)} scored ${score(s)} ±${C.finalMargin}.`;
+      ui.notice = s === null ? unfinishedNews(game) : `Your ${theatre.run.family} ${modelWord(game, theatre.run.modality)} scored ${score(s)} ±${C.finalMargin}.`;
     }
     theatre = null;
     machines?.stop();
