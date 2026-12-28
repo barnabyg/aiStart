@@ -1,0 +1,35 @@
+/**
+ * What the player is told about the compute shortage: the rule and its dates, so they can prepare for it,
+ * but the quarter it starts only once it has.
+ */
+import { CONFIG as C } from "../sim/config.ts";
+import { inShortage, shortageSoFar } from "../sim/game.ts";
+import type { Game } from "../sim/game.ts";
+import { inWords } from "../sim/words.ts";
+import { percent, quarterName } from "./format.ts";
+
+const [earliest, latest] = [quarterName(C.shortageEarliest), quarterName(C.shortageLatest)];
+const willDouble = (what: string) => `shortage will double ${what} for ${inWords(C.shortageQuarters)} quarters, starting`;
+
+/** The whole rule, for the opening letter. */
+export const shortageRule = () => `a ${willDouble("the price")} between ${earliest} and ${latest}`;
+
+/**
+ * Which way the price of compute is going, with everything the player may know about the shortage so far.
+ * It follows the rent in the Train and Experiment panels, where there's room for two lines at most.
+ */
+export function priceNote(g: Game): string {
+  const dates = shortageSoFar(g);
+  if (inShortage(g)) return `A shortage has doubled the price. It halves in ${quarterName(dates!.until)}.`;
+  // The line above has just named the price, except in the first quarter. In the last there's no later one for it to fall in.
+  const falls = g.quarter === C.quarters ? "" : `${g.quarter === 1 ? "The price" : "It"} falls ${percent(C.computePriceFall)} a quarter`;
+  if (dates) return `${falls && `${falls}. `}The shortage ended in ${quarterName(dates.until)}.`;
+  // Once its dates have begun to pass, only the last of them still says anything.
+  return `${falls}, but a ${willDouble("it")} ${g.quarter < C.shortageEarliest ? `between ${earliest} and` : "by"} ${latest}.`;
+}
+
+/** When it came, for when the game is over. Empty if the game ended first. */
+export function shortageTruth(g: Game): string {
+  const dates = shortageSoFar(g);
+  return dates ? `<div><dt>Compute</dt><dd>Ran short in ${quarterName(dates.from)}</dd></div>` : "";
+}

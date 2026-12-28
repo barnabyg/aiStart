@@ -6,7 +6,7 @@ import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS
 import type { Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, baseServingCost, bestModel, blocked, burn, consultFee, effectiveSize, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  isFinished, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, onSale, openModalities, projectLimit, projectOf, quality, rentFor, rivalQuality, runway, servingCost, servingCostAt,
+  inShortage, isFinished, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, onSale, openModalities, projectLimit, projectOf, quality, rentFor, rivalQuality, runway, servingCost, servingCostAt,
   shareAt, sizeFor, spareNextQuarter, stepCost, trueCapability,
 } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
@@ -305,6 +305,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     if (bets) {
       if (model && expected(g, family, effectiveSize(g, size)) <= model.score) return;
     } else if (model) {
+      // A better model can wait until compute is back to its usual price.
+      if (inShortage(g)) return;
       if (expected(g, family, effectiveSize(g, size)) < model.score + 3) return;
       if (!last && (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained.text! < 3)) return;
     }
@@ -324,7 +326,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const family = t.family[modality]!;
     const model = bestModel(g, modality);
     const rival = frontierAt(g.quarter, modality);
-    if (model && !last && model.score >= rival + 3) return;
+    if (model && !last && (model.score >= rival + 3 || inShortage(g))) return;
     const size = Math.floor(Math.min(BIGGEST.any, sizeToReach(g, family, rival + aim, modality), sizeFor(g, spendable(g) * share)));
     if (size < C.trainMinSize) return;
     if (model && expected(g, family, effectiveSize(g, size, modality), modality) < model.score + 3) return;

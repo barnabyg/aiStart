@@ -20,6 +20,7 @@ import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { leaves, rentLine, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
 import { sceneFor } from "./scenes.ts";
+import { priceNote, shortageRule, shortageTruth } from "./shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
@@ -147,7 +148,7 @@ function sizeSlider(kind: "test" | "train") {
   const list = sizesFor(kind);
   return `<label class="slider"><span>Size</span>
     <input type="range" id="size" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenSize(kind))}" aria-valuetext="${spoken(kind, chosenSize(kind))}"/>
-    <output id="amount">${compute(chosenSize(kind))}</output></label><p class="rent" id="rent">${rentLine(game, chosenSize(kind))}</p>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenSize(kind), ui.modality)}</div>` : ""}`;
+    <output id="amount">${compute(chosenSize(kind))}</output></label><p class="rent" id="rent">${rentLine(game, chosenSize(kind))}</p><p class="quiet price">${priceNote(game)}</p>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenSize(kind), ui.modality)}</div>` : ""}`;
 }
 
 /** What the open action will do, in numbers. Refreshed as sliders move. */
@@ -713,7 +714,7 @@ function openIntro() {
     <p>You have $1M, three employees and a belief that machines are about to get much smarter. You have eight years to prove it.</p>
     <ul>
       <li><b>Find what works.</b> Three architectures compete. Each improves with size at its own rate, and nobody knows which goes furthest. History won't help: it's different every game.</li>
-      <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through. The compute for it gets ${percent(C.computePriceFall)} cheaper every quarter, and rivals get better.</li>
+      <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through. The compute for it gets ${percent(C.computePriceFall)} cheaper every quarter, but ${shortageRule()}. Meanwhile, rivals get better.</li>
       <li><b>Learn new tricks.</b> Techniques make your models better at some products. One is a breakthrough, one is a dead end, and nobody will tell you which.</li>
       <li><b>Sell it.</b> Early sales are small, but ${takeoffRule()}. Rivals improve every quarter and pick up techniques too, so any lead fades.</li>
       <li><b>Stay alive.</b> Run out of cash, or lose your board's confidence, and it's over.</li>
@@ -742,7 +743,7 @@ function openEnding() {
   }[game.outcome!];
   show("letter ending", `<div class="cols"><div><h2>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
-    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}</dl>
+    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
     <div>${boardViews(game, ui.modality, "reveal")}<p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);

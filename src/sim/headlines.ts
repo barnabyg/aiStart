@@ -74,3 +74,7 @@ const OPENINGS: Record<Exclude<Modality, "text">, string> = {
 };
 
 export const openingHeadline = (modality: Exclude<Modality, "text">) => OPENINGS[modality];
+
+/** What the news says when compute runs short, and when there's enough again. Neither uses any dice. */
+export const SHORTAGE_STARTS = "There isn't enough compute to go round, and its price has doubled. Somebody is selling graphics cards out of a van.";
+export const SHORTAGE_ENDS = "The compute shortage is over, and prices have halved. The van now sells ice cream.";

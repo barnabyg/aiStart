@@ -7,7 +7,7 @@
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, Modality, ModalitySettings, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
-import { adoptionHeadline, headlineFor, openingHeadline } from "./headlines.ts";
+import { adoptionHeadline, headlineFor, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
 import { inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
@@ -137,6 +137,8 @@ export interface Game {
     strengths: Record<TechniqueId, Strength>;
     /** The quarter in which rivals adopt each technique. */
     adoptions: Record<TechniqueId, number>;
+    /** The quarter in which compute runs short. */
+    shortage: number;
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
@@ -211,6 +213,9 @@ const dealProfiles = (rng: Rng) => {
 /** Kept apart as well, so that a second takeoff left the first where it was. */
 const dateSecondTakeoff = (seed: number) => new Rng(seed ^ 0x1f83d9ab).int(C.secondTakeoffEarliest, C.secondTakeoffLatest);
 
+/** And once more, so that a shortage left everything else where it was. */
+const dateShortage = (seed: number) => new Rng(seed ^ 0x2f3a9c61).int(C.shortageEarliest, C.shortageLatest);
+
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const text = dealProfiles(rng);
@@ -245,7 +250,7 @@ export function newGame(seed: number): Game {
     outcome: null,
     secret: {
       profiles: { text, image: dealt("image"), audio: dealt("audio"), video: dealt("video") }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
-      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null,
+      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), capabilities: [], run: null,
     },
   };
 }
@@ -285,8 +290,21 @@ export function runway(g: Game, cash = g.cash): number {
   return net <= 0 ? Infinity : cash / net;
 }
 
+/**
+ * When compute ran short, and the first quarter it was back to normal, or null while that's still to come.
+ * This is all anyone may know of the date until the game is over.
+ */
+export const shortageSoFar = ({ quarter, secret: { shortage } }: Game) =>
+  quarter < shortage ? null : { from: shortage, until: shortage + C.shortageQuarters };
+
+/** Whether there's a shortage now, which everyone can see. */
+export function inShortage(g: Game): boolean {
+  const dates = shortageSoFar(g);
+  return !!dates && g.quarter < dates.until;
+}
+
 /** What a unit of compute rents for this quarter. In Q1 2017 it was 1. */
-export const computePrice = (g: Game) => (1 - C.computePriceFall) ** (g.quarter - 1);
+export const computePrice = (g: Game) => (1 - C.computePriceFall) ** (g.quarter - 1) * (inShortage(g) ? C.shortagePrice : 1);
 
 /** What an experiment or a run of this size would cost to rent for now. */
 export const rentFor = (g: Game, size: number) => size * computePrice(g);
@@ -915,4 +933,7 @@ function endQuarter(g: Game, rng: Rng) {
   for (const m of openModalities(g)) {
     if (m !== "text" && settingsOf(m).opens === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: openingHeadline(m) });
   }
+  const short = shortageSoFar(g);
+  if (short?.from === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_STARTS });
+  if (short?.until === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_ENDS });
 }
