@@ -106,7 +106,7 @@ test("each way the game can end has its scene, and nothing else plays alongside 
 /** The same game with every hidden truth changed, but nothing the player has seen. */
 const twist = (g: Game): Game => ({
   ...g,
-  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, shortage: 24, capabilities: [-99], run: null },
+  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid", training: g.secret.strengths.training === "breakthrough" ? "deadEnd" : "breakthrough" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7, training: 10 }, shortage: 24, capabilities: [-99], run: null },
 });
 
 test("until the game ends, scenes are the same whatever the hidden truth is", () => {

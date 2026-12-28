@@ -612,7 +612,7 @@ export function technique(id: TechniqueId): Scene {
         });
       });
       // Room on the shelf for every technique there is.
-      const slot = 0.44, width = TECHNIQUE_IDS.length * slot + 0.1;
+      const slot = 0.4, width = TECHNIQUE_IDS.length * slot + 0.1;
       s.box(SHELF.x, 0, SHELF.z - 0.1, width, 0.55, 0.1, WOOD);
       const [bw, bd, bh] = [0.32, 0.45, 0.72];
       /** A binder on its end, tipping over to the right as `fallen` goes from 0 to 1. */

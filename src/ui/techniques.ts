@@ -4,7 +4,7 @@
  */
 import { CONFIG as C, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { ProductId, TechniqueId } from "../sim/config.ts";
-import { baseServingCost, bestModel, estimate, fullShare, isFinished, latestReading, projectOf, rivalsHave, servingCostAt } from "../sim/game.ts";
+import { baseServingCost, bestModel, estimate, fullShare, isFinished, latestReading, projectOf, rivalsHave, runsFurther, runsFurtherAt, servingCostAt } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { listed, percent, pips, quarterName, score } from "./format.ts";
@@ -15,9 +15,10 @@ const names = (ids: ProductId[]) => ids.map((id) => PRODUCTS[id].name);
 
 const shareName = (share: number) => (share === 1 ? "Full" : share === 0.5 ? "Half" : percent(share));
 
-/** Which products a technique helps and by how much, as in "Full: Chat. Half: API.", or what serving costs now. */
+/** Which products a technique helps and by how much, as in "Full: Chat. Half: API.", or what it does for the whole company. */
 function helpsLine(g: Game, t: TechniqueId): string {
   if (t === "serving") return servingLine(g);
+  if (t === "training") return isFinished(g, t) ? `Every experiment and run goes ${percent(runsFurther(g))} further.` : "Makes every experiment and run go further.";
   const shares = [...new Set(helped(t).map((id) => fullShare(t, id)))].sort((a, b) => b - a);
   return shares.map((share) => `${shareName(share)}: ${names(helped(t).filter((id) => fullShare(t, id) === share)).join(", ")}.`).join(" ")
     + (TECHNIQUES[t].highEffortOnly ? " Only at high effort." : "");
@@ -40,16 +41,25 @@ export const servingLine = (g: Game) => `Serving customers costs ${percent(baseS
 
 /** What a reading means, for a technique that does something other than add its points to products. */
 export const readingMeans = (t: TechniqueId, value: number) =>
-  t === "serving" ? `, which would put serving at about ${percent(servingCostAt(value))} of revenue` : "";
+  t === "serving" ? `, which would put serving at about ${percent(servingCostAt(value))} of revenue`
+  : t === "training" ? `, which would make every run go about ${percent(runsFurtherAt(value))} further` : "";
+
+/** What finishing a technique that isn't part of a model brings, or has brought. Only then is the true figure given. */
+export function companyNote(g: Game, t: TechniqueId): string {
+  if (t === "training") return isFinished(g, t) ? `Every experiment and run now goes ${percent(runsFurther(g))} further.` : "It then works for every experiment and run you start, straight away.";
+  return isFinished(g, t) ? `Serving customers now costs ${percent(baseServingCost(g))} of revenue instead of ${percent(C.servingCost)}.` : "It then works for everything you sell, straight away.";
+}
 
 /** What a technique looks like adding to each product it helps. */
 export function effectLine(g: Game, t: TechniqueId): string {
   const { points, margin } = estimate(g, t);
-  if (t === "serving") {
+  if (!TECHNIQUES[t].inModels) {
     if (isFinished(g, t)) return "";
     const { breakthrough, solid, deadEnd } = STRENGTHS;
-    const to = ({ points: p }: { points: number }) => percent(servingCostAt(p));
-    return `${servingLine(g)} A breakthrough cuts that to ${to(breakthrough)}, a solid technique to ${to(solid)} and a dead end to ${to(deadEnd)}. ${margin === null ? "" : `Your latest reading points to about ${to({ points })}.`}`;
+    const to = ({ points: p }: { points: number }) => percent((t === "serving" ? servingCostAt : runsFurtherAt)(p));
+    const could = t === "serving" ? `${servingLine(g)} A breakthrough cuts that to ${to(breakthrough)}, a solid technique to ${to(solid)} and a dead end to ${to(deadEnd)}.`
+      : `A breakthrough makes every experiment and run go ${to(breakthrough)} further, a solid technique ${to(solid)} and a dead end ${to(deadEnd)}.`;
+    return `${could} ${margin === null ? "" : `Your latest reading points to about ${to({ points })}.`}`;
   }
   const adds = helped(t).sort((a, b) => fullShare(t, b) - fullShare(t, a)).map((id) => `${score(points * fullShare(t, id))} to ${PRODUCTS[id].name}`);
   if (!adds.length) return "";
@@ -100,7 +110,8 @@ export function techniqueBoard(g: Game): string {
         style="left:${at(r.value - r.margin)}%;width:${at(r.value + r.margin) - at(r.value - r.margin)}%"><i style="left:${((at(r.value) - at(r.value - r.margin)) / (at(r.value + r.margin) - at(r.value - r.margin))) * 100}%"></i></span>`;
     });
     const unknown = `${name}: no reading yet, so it counts as solid`;
-    return `<li><div class="about"><b>${name}</b>${progress(g, t)}<small class="helps">${status(g, t) && `<b>${status(g, t)}.</b> `}${helpsLine(g, t)} ${neededLine(t)}</small></div>
+    // A finished technique has a status in place of its progress, as six rows need the room.
+    return `<li><div class="about"><p><b>${name}</b>${isFinished(g, t) ? "" : progress(g, t)}<small>${status(g, t)}</small></p><small class="helps">${helpsLine(g, t)} ${neededLine(t)}</small></div>
       <div class="scale">${lines}${marks.join("") || `<span class="unknown" tabindex="0" role="img" aria-label="${unknown}" data-tip="${unknown}" style="left:${at(STRENGTHS.solid.points)}%">?</span>`}</div></li>`;
   };
   const labels = Object.values(STRENGTHS).map(({ points }) => `<span style="left:${at(points)}%">${points}</span>`).join("");

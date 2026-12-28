@@ -76,6 +76,8 @@ export interface TrainingRun {
   size: number;
   byMachines?: number;
   rent: number;
+  /** What that size came to when it began, before any rollback. Nothing learned since makes a difference to it. */
+  effective: number;
   /** The techniques finished when it began, which are the ones the model will have. */
   techniques: TechniqueId[];
   /** Quarters of the run finished so far, 1 to 3. The run pauses after each. */
@@ -429,9 +431,12 @@ export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
 export const consultIncome = (g: Game) =>
   Array.from({ length: g.gigs }, (_, i) => C.consultFee / 2 ** i).reduce((a, b) => a + b, 0);
 
-/** What a size comes to once your researchers and the modality have had their effect. Everything a run or an experiment shows goes by this. */
+/** How much further efficient training makes every experiment and run go: nothing until it's finished, which is also when the player is told. */
+export const runsFurther = (g: Game): number => (isFinished(g, "training") ? C.runsFurtherWith[g.secret.strengths.training] : 0);
+
+/** What a size comes to once your researchers, efficient training and the modality have had their effect. Everything a run or an experiment shows goes by this. */
 export const effectiveSize = (g: Game, size: number, modality: Modality = "text") =>
-  (size * (1 + C.researcherBoost * (g.researchers - C.startResearchers))) / MODALITIES[modality].trainingCost;
+  (size * (1 + C.researcherBoost * (g.researchers - C.startResearchers)) * (1 + runsFurther(g))) / MODALITIES[modality].trainingCost;
 
 /**
  * The size of the biggest experiment or finished run of a modality so far, with any architecture. It's never less than
@@ -555,15 +560,21 @@ export function estimate(g: Game, technique: TechniqueId): { points: number; mar
   return { points, margin: reading.margin };
 }
 
-/** The serving cost that a strength in points stands for, reading between the possible strengths. */
-export function servingCostAt(points: number): number {
+/** What a strength in points stands for, given what each possible strength does, reading between them. */
+function readBetween(does: Record<Strength, number>, points: number): number {
   const known = (Object.keys(STRENGTHS) as Strength[])
-    .map((s) => ({ points: STRENGTHS[s].points, cost: C.servingCostWith[s] })).sort((a, b) => a.points - b.points);
+    .map((s) => ({ points: STRENGTHS[s].points, does: does[s] })).sort((a, b) => a.points - b.points);
   const next = known.findIndex((k) => k.points >= points);
-  if (next < 1) return known.at(next)!.cost;
+  if (next < 1) return known.at(next)!.does;
   const [low, high] = [known[next - 1]!, known[next]!];
-  return low.cost + ((high.cost - low.cost) * (points - low.points)) / (high.points - low.points);
+  return low.does + ((high.does - low.does) * (points - low.points)) / (high.points - low.points);
 }
+
+/** The serving cost that a strength in points stands for. */
+export const servingCostAt = (points: number) => readBetween(C.servingCostWith, points);
+
+/** How much further a strength in points would make every experiment and run go. */
+export const runsFurtherAt = (points: number) => readBetween(C.runsFurtherWith, points);
 
 /** How many points a technique is worth: either as the player sees it or as it really is. */
 type Points = (g: Game, technique: TechniqueId) => number;
@@ -852,13 +863,14 @@ export function apply(before: Game, a: Action): Game {
       const size = sizeOf(a), rent = rentFor(g, size, a.machines), help = helpFor(g, size, a.machines);
       Object.assign(g, booked(g, size, a.machines));
       const variation = rng.normal(C.runVariation);
+      const effective = effectiveSize(g, size, modality);
       g.secret.run = {
         variation,
-        final: trueCapability(g.secret.profiles[modality][a.family], effectiveSize(g, size, modality)) + variation,
+        final: trueCapability(g.secret.profiles[modality][a.family], effective) + variation,
         spikeAt: rng.chance(spikeChance(g, size, modality)) ? rng.int(1, FORECAST_STAGES) : null,
       };
       g.run = {
-        modality, family: a.family, size, ...help, rent, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
+        modality, family: a.family, size, ...help, rent, effective, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
       };
       g.lastRun = null;
       advanceRun(g, rng);
@@ -887,7 +899,7 @@ export function apply(before: Game, a: Action): Game {
       run.spike = false;
       run.rolledBackAt = run.stage;
       g.secret.run!.final =
-        trueCapability(g.secret.profiles[run.modality][run.family], effectiveSize(g, run.size, run.modality) * C.rollbackKeeps) +
+        trueCapability(g.secret.profiles[run.modality][run.family], run.effective * C.rollbackKeeps) +
         g.secret.run!.variation;
       run.forecasts[run.stage - 1] = forecast(g, rng, run.stage);
       break;
@@ -1001,7 +1013,7 @@ function finishRun(g: Game, rng: Rng) {
 
 /** Adds what a run showed to the evidence, at the size it came to after any rollback. */
 function learnFrom(g: Game, run: TrainingRun, kind: Evidence["kind"], reading: number, margin: number) {
-  const effective = effectiveSize(g, run.size, run.modality) * (run.rolledBackAt ? C.rollbackKeeps : 1);
+  const effective = run.effective * (run.rolledBackAt ? C.rollbackKeeps : 1);
   g.evidence.push({ kind, modality: run.modality, family: run.family, effective, size: run.size, ...(run.byMachines && { byMachines: run.byMachines }), cost: run.rent, reading, margin, quarter: g.quarter });
 }
 

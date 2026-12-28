@@ -4,13 +4,13 @@ You run an AI start-up from a garage in 2017 to the end of 2024. You decide what
 
 Money is in thousands of dollars unless stated. So is compute, but in what a dollar rented in Q1 2017, and without the dollar sign: see [size and price](#size-and-price).
 
-**Status:** everything here is built and covers 2017–2024: all of Stage A and Stage B of the [plan](plan.md). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave two things to watch: a company that stays with text has little to do after 2021, and video is worth more than any other choice after text.
+**Status:** everything here is built and covers 2017–2024: all of Stage A and Stage B of the [plan](plan.md). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave two things to watch: a company that stays with text has little to do after 2022, and video is worth more than any other choice after text.
 
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
-2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for 1.6 to 2.5 from 2018 to 2020, and fills the rest with consulting gigs. After 2021 it runs out of things to do, so the aim of 2 is missed over the whole game: see the [balance check](#balance-check).
-3. **Do you specialise or go broad?** This is the question for the later game, when text, images, audio and video compete for the same money and attention. Scripted players do best with text and video. Adding images as well makes no difference, and trying everything scores about 10% less than video alone.
+2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for 1.5 to 2.5 from 2018 to 2020, and fills the rest with consulting gigs. After 2022 it runs out of things to do, so the aim of 2 is missed over the whole game: see the [balance check](#balance-check).
+3. **Do you specialise or go broad?** This is the question for the later game, when text, images, audio and video compete for the same money and attention. Scripted players do best with text and video. Adding images as well makes no difference, and trying everything scores about 9% less than video alone.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
 
@@ -19,7 +19,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | Area | Built | Later |
 |---|---|---|
 | **Time** | 32 quarters, 2017–2024 | |
-| **Research** | Experiments with architectures; five techniques, and Update | Data, open source |
+| **Research** | Experiments with architectures; six techniques, and Update | Data, open source |
 | **Products** | The API, Chat, command line coding, GUI coding, an image generator, a voice assistant and a video studio, side by side | Pricing |
 | **Modalities** | Text, images, audio and video | Robotics |
 | **Rivals** | A steadily rising frontier in each modality; rivals that adopt techniques | Named rivals that act on their own |
@@ -76,21 +76,23 @@ The second date has its own random stream, so a seed keeps the architectures, fi
 
 ### 3. Which techniques matter
 
-There are five techniques. Each game secretly makes one a breakthrough, one a dead end and three solid.
+There are six techniques. Each game secretly makes one a breakthrough, one a dead end and four solid.
 
-| Strength | Capability points at full effect | Efficient serving cuts serving cost from 25% to |
-|---|---|---|
-| **Breakthrough** | 10 | 10% |
-| **Solid** | 5 | 15% |
-| **Dead end** | 1 | 23% |
+| Strength | Capability points at full effect | Efficient serving cuts serving cost from 25% to | Efficient training makes each run go further by |
+|---|---|---|---|
+| **Breakthrough** | 10 | 10% | 75% |
+| **Solid** | 5 | 15% | 35% |
+| **Dead end** | 1 | 23% | 5% |
 
 The player is told this rule but not which technique is which. Strengths are dealt from their own random stream, so a seed keeps its architectures and takeoffs.
+
+**Adding efficient training dealt the strengths again**, so a seed from before it may give the other five different ones. Everything else about an old seed is as it was: its architectures, takeoffs and shortage, and when rivals adopt the first five techniques. `npm test` checks that against what 2,000 seeds gave before.
 
 Level with the best rival, 5 points raises a product's revenue by about 24% and 10 points by about 46%. A breakthrough at full effect is worth about as much as doubling a run's size with the best architecture, which adds 9 points.
 
 ### 4. When rivals adopt each technique
 
-Each technique has its own random quarter, from Q2 2018 to Q4 2020, when rivals adopt it. These dates also have their own random stream. A headline announces each one as it happens, and nothing hints at those still to come. See [Rivals and revenue](#rivals-and-revenue).
+Each technique has its own random quarter, from Q2 2018 to Q4 2020, when rivals adopt it. These dates also have their own random stream, and are drawn in the order of `TECHNIQUES`. A new technique goes last, so that the others keep theirs. A headline announces each one as it happens, and nothing hints at those still to come. See [Rivals and revenue](#rivals-and-revenue).
 
 ### 5. When compute runs short
 
@@ -146,7 +148,7 @@ GUI coding is aimed at people who would rather describe an app than open a termi
 
 ## Research
 
-Research gives you a way to compete besides a bigger training run. A **technique** is know-how that makes your models better at some products, or cheaper to run.
+Research gives you a way to compete besides a bigger training run. A **technique** is know-how that makes your models better at some products, cheaper to run or cheaper to train.
 
 | Technique | API | Chat | Command line coding | GUI coding | Also |
 |---|---|---|---|---|---|
@@ -155,6 +157,7 @@ Research gives you a way to compete besides a bigger training run. A **technique
 | **Reasoning effort** | Half | Half | Full | Half | Only at high effort, which costs more to serve |
 | **Tool use** | – | – | Half | Full | Both coding products need it, even if it's a dead end |
 | **Efficient serving** | – | – | – | – | Cuts serving cost for everything you sell |
+| **Efficient training** | – | – | – | – | Makes every experiment and run go further |
 
 - A project takes three steps, with at most one step per project each quarter.
 - Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two.
@@ -163,9 +166,21 @@ Research gives you a way to compete besides a bigger training run. A **technique
 - Once rivals have a technique it's public knowledge, and each step you have left costs half as much.
 - A finished technique goes into every model you train from then on. A run already under way doesn't gain it.
 - **Update** adds every finished technique that goes into models to the one you have with the best benchmark score. Products that run on it gain at once. Its benchmark score and true capability don't change. It's refused if there's nothing to add.
-- Efficient serving is the exception. It isn't part of a model: it applies to every product, present and future, from the quarter it's finished. It adds nothing to quality, for the player or for rivals.
-- Its readings are in points like any other, and the game says what serving cost each one stands for, reading between the figures for the three strengths. Once it's finished the player is told the true cost, because they pay it.
+- Efficient serving and efficient training are the exceptions. They aren't part of a model: each works for the whole company from the quarter it's finished. Neither adds anything to quality, for the player or for rivals, and Update never offers them.
+- Their readings are in points like any other, and the game says what each one stands for, reading between the figures for the three strengths: a serving cost, or how much further a run would go. Once one is finished the player is told the true figure, because they pay it or see what it does.
 - On screen, quality uses the latest reading. A technique without one counts as solid and is marked as unknown. A reading can fall outside the possible strengths, so for quality it's held between 1 and 10.
+
+**Efficient training makes the same compute count for more.** From the quarter it's finished, every experiment and run in every modality counts as that much bigger, for the same rent.
+
+- It multiplies with the boost from extra researchers. Two more researchers and a solid technique make a run of 400k count as 648k.
+- The reading, the score, the likely score, the chance of a spike and the evidence board all go by the bigger size. So the same compute is a bigger leap than it was.
+- Evidence you already have stays where it is on the board. A run already under way gains nothing.
+- Train and Experiment then say what the size counts as, and so does the axis of the evidence board.
+- With the best architecture a breakthrough adds about 7 points to a run, a solid technique 4 and a dead end less than 1. That's never as much as doubling the run, which adds 9.
+- Rivals gain nothing from adopting it. All it does then is halve what your remaining steps cost.
+- Until it's finished, only its readings say anything about how strong it is.
+
+Its figures are `runsFurtherWith` in `CONFIG`. In the rules, `effectiveSize` is the only place that counts it. A run keeps the size it came to when it began.
 
 **Reasoning effort is a dial.** Each product launches at normal effort, and can be switched between normal and high whenever you like once its model has the technique. High effort gives the points above but adds 10 percentage points to that product's serving cost, whatever the cost was before. Normal effort gives and costs nothing. Before switching, you see what it would do to the product's quality, by your latest reading, and to its serving cost.
 
@@ -194,7 +209,7 @@ A **modality** is a kind of thing a model can make. Text is there from the start
 - **A strong model lifts other products.** While it's level with the best rival of its kind or better, it adds the points in the table. An image model and an audio model both lift Chat, and the two add up. A lift stops when rivals pull ahead and comes back with a better model. What you see goes by the benchmark score, and what you sell by what the model can really do.
 - **Video takes three times text's compute to get as far.** Before you commit to an experiment or a run, the game says so and says what the size counts as.
 - **Selling in more than two modalities spreads the company thin.** Each one past the second takes 6 points off the quality of everything you sell, so three cost 6 and all four cost 12. Launch warns you first, and the products panel says what it's costing. It goes by what is on sale, so retiring a product can undo it. A company with only text, or with text and one other, never meets it.
-- **Techniques are for text.** Efficient serving is the exception: it cuts what serving costs for everything. Update only ever changes your best text model.
+- **Techniques are for text.** The exceptions are efficient serving, which cuts what serving costs for everything, and efficient training, which makes runs of every kind go further. Update only ever changes your best text model.
 - The valuation, and so the final score, counts the revenue every modality brings in, but its bonus for a lead over rivals looks only at text.
 
 Each modality's settings are in `MODALITIES` in `src/sim/config.ts`: when it opens, its rivals, its training cost, its products and what it lifts. What being spread thin costs is in `CONFIG`, as `easyModalities` and `spreadCost`.
@@ -256,7 +271,7 @@ With one experiment at 50k, a run of 400k is likely to score 18 more, ±9.9. A s
 
 The guess is `likelyGain` and `likelyGainMargin` in `CONFIG`. ±3 is wide enough that two runs in three land inside even with a single experiment to go by, whatever mix of profiles comes up. The estimate is `likelyScore` in the rules, so scripted players could use it, but they still use a simpler line of their own.
 
-When a run finishes, the result compares it with the last finished run of the same modality, as in "Twice the size of your last run, 9 points better." Size here is what it came to after researchers, training cost and any rollback, as on the evidence board. It says so if the architecture was different.
+When a run finishes, the result compares it with the last finished run of the same modality, as in "Twice the size of your last run, 9 points better." Size here is what it came to after researchers, efficient training, training cost and any rollback, as on the evidence board. When a run came to more for its compute than the last one did, it reads "Counts as 1.4 times the size of your last run". It says so if the architecture was different.
 
 ### Big leaps
 
@@ -269,7 +284,7 @@ The further a run goes beyond anything you've done before, the likelier its loss
 - It rises evenly with each doubling between those.
 - **Your biggest so far** is your biggest experiment or finished run in that modality, with any architecture. Runs that were killed or lost don't count.
 - It never counts as less than the smallest run, 200k, would come to. So you can always start at up to 400k at the usual chance, whatever the modality and however big your team.
-- Size here is what a run comes to after researchers and training cost, as on the evidence board. A finished run that was rolled back counts at the size it was left with.
+- Size here is what a run comes to after researchers, efficient training and training cost, as on the evidence board. A finished run that was rolled back counts at the size it was left with.
 - Train shows the chance as the size moves, and how big the leap is once that raises it.
 - What happens at a spike is the same however big the leap was.
 
@@ -374,34 +389,35 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
 |---|---|---|---|---|---|---|---|---|---|
 | Only consults | 0% | 0% | 3,520 | 3,520 | n/a | n/a | n/a | n/a | n/a |
-| All in, no reserve | 0% | 75% | 0 | 13,723 | 33% | 0.2 | 0.2 | 92% | 92% |
-| Ordinary play | 0% | 23% | 10,560 | 31,477 | 73% | 0.7 | 0.4 | 51% | 79% |
-|   … and sells in both markets | 0% | 21% | 47,939 | 66,695 | 73% | 0.7 | 0.4 | 53% | 77% |
-| Trusts cheap experiments | 0% | 1% | 37,234 | 51,068 | 0% | 3.8 | 1.2 | 0% | 32% |
-| Always picks Attention | 0% | 0% | 91,714 | 179,691 | 34% | 3.0 | 1.0 | 0% | 37% |
-| Experiments at two sizes | 0% | 2% | 134,567 | 148,127 | 74% | 3.7 | 1.2 | 0% | 30% |
-|   … and pushes through spikes | 0% | 15% | 129,697 | 149,747 | 74% | 3.7 | 1.2 | 0% | 30% |
-|   … and kills poor runs | 0% | 6% | 133,808 | 147,902 | 74% | 3.7 | 1.3 | 0% | 30% |
-|   … and bets everything when money is short | 0% | 2% | 135,308 | 148,311 | 74% | 3.7 | 1.3 | 0% | 29% |
-|   … and buys machines | 0% | 2% | 136,976 | 150,256 | 74% | 3.7 | 1.4 | 0% | 25% |
-|   … and buys machines in 2017 | 0% | 3% | 118,318 | 129,977 | 74% | 3.7 | 1.5 | 0% | 23% |
-|   … and sells in one market | 0% | 15% | 59,353 | 69,665 | 74% | 3.7 | 1.1 | 0% | 35% |
-|   … and only retrains | 0% | 3% | 82,547 | 94,250 | 74% | 3.7 | 0.4 | 0% | 73% |
-|   … and raises only once | 0% | 4% | 136,655 | 150,474 | 74% | 3.0 | 1.2 | 0% | 31% |
-|   … and raises a third round | 0% | 25% | 127,147 | 146,267 | 74% | 3.7 | 1.4 | 0% | 25% |
-|   … and adds images | 0% | 2% | 156,053 | 171,991 | 74% | 3.7 | 1.8 | 0% | 17% |
-|   … and adds audio | 0% | 2% | 150,786 | 165,421 | 74% | 3.7 | 1.7 | 0% | 19% |
-|   … and adds video | 0% | 2% | 188,972 | 203,751 | 74% | 3.7 | 1.7 | 0% | 17% |
-|   … and adds images and video | 0% | 2% | 188,200 | 211,113 | 74% | 3.7 | 2.2 | 0% | 9% |
-|   … and tries everything | 0% | 2% | 170,105 | 195,822 | 74% | 3.7 | 2.6 | 0% | 4% |
-|   … and launches everything at once | 0% | 2% | 134,543 | 147,753 | 74% | 3.7 | 1.3 | 0% | 28% |
-|   … and researches learning from feedback first | 0% | 2% | 135,725 | 148,426 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches longer context first | 0% | 3% | 134,611 | 147,477 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches reasoning effort first | 0% | 3% | 133,517 | 146,377 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches tool use first | 0% | 2% | 134,567 | 148,127 | 74% | 3.7 | 1.2 | 0% | 30% |
-|   … and researches efficient serving first | 0% | 2% | 135,718 | 148,704 | 74% | 3.7 | 1.2 | 0% | 33% |
-|   … and researches in the best set order | 0% | 2% | 135,642 | 148,767 | 74% | 3.7 | 1.2 | 0% | 33% |
-| Knows the answer | 0% | 0% | 174,679 | 186,027 | 100% | 3.0 | 1.0 | 0% | 38% |
+| All in, no reserve | 0% | 76% | 0 | 13,633 | 33% | 0.2 | 0.2 | 92% | 92% |
+| Ordinary play | 0% | 23% | 10,696 | 31,203 | 73% | 0.7 | 0.4 | 51% | 79% |
+|   … and sells in both markets | 0% | 21% | 48,267 | 66,894 | 73% | 0.7 | 0.4 | 53% | 77% |
+| Trusts cheap experiments | 0% | 1% | 39,917 | 53,825 | 0% | 3.8 | 1.3 | 0% | 22% |
+| Always picks Attention | 0% | 0% | 101,856 | 183,780 | 34% | 3.0 | 1.1 | 0% | 27% |
+| Experiments at two sizes | 0% | 3% | 138,485 | 150,567 | 74% | 3.7 | 1.4 | 0% | 20% |
+|   … and pushes through spikes | 0% | 15% | 132,495 | 151,794 | 74% | 3.7 | 1.3 | 0% | 20% |
+|   … and kills poor runs | 0% | 7% | 137,958 | 150,574 | 74% | 3.7 | 1.4 | 0% | 20% |
+|   … and bets everything when money is short | 0% | 2% | 138,674 | 150,165 | 74% | 3.7 | 1.4 | 0% | 19% |
+|   … and buys machines | 0% | 3% | 140,402 | 152,789 | 74% | 3.7 | 1.5 | 0% | 18% |
+|   … and buys machines in 2017 | 0% | 3% | 120,571 | 131,712 | 74% | 3.7 | 1.6 | 0% | 16% |
+|   … and sells in one market | 0% | 16% | 61,782 | 71,512 | 74% | 3.7 | 1.2 | 0% | 25% |
+|   … and only retrains | 0% | 3% | 82,372 | 94,348 | 74% | 3.7 | 0.4 | 0% | 73% |
+|   … and raises only once | 0% | 4% | 140,575 | 152,842 | 74% | 3.0 | 1.3 | 0% | 22% |
+|   … and raises a third round | 0% | 28% | 129,195 | 148,804 | 74% | 3.7 | 1.5 | 0% | 17% |
+|   … and adds images | 0% | 3% | 161,021 | 175,540 | 74% | 3.7 | 1.9 | 0% | 10% |
+|   … and adds audio | 0% | 3% | 155,706 | 169,107 | 74% | 3.7 | 1.8 | 0% | 10% |
+|   … and adds video | 0% | 3% | 194,303 | 208,294 | 74% | 3.7 | 1.8 | 0% | 11% |
+|   … and adds images and video | 0% | 3% | 194,657 | 215,694 | 74% | 3.7 | 2.3 | 0% | 4% |
+|   … and tries everything | 0% | 3% | 177,196 | 202,513 | 74% | 3.7 | 2.6 | 0% | 2% |
+|   … and launches everything at once | 0% | 3% | 138,163 | 150,115 | 74% | 3.7 | 1.4 | 0% | 18% |
+|   … and researches learning from feedback first | 0% | 2% | 139,068 | 150,684 | 74% | 3.7 | 1.3 | 0% | 21% |
+|   … and researches longer context first | 0% | 2% | 138,056 | 149,980 | 74% | 3.7 | 1.4 | 0% | 21% |
+|   … and researches reasoning effort first | 0% | 3% | 136,807 | 148,745 | 74% | 3.7 | 1.4 | 0% | 21% |
+|   … and researches tool use first | 0% | 3% | 138,485 | 150,567 | 74% | 3.7 | 1.4 | 0% | 20% |
+|   … and researches efficient serving first | 0% | 2% | 139,363 | 151,321 | 74% | 3.7 | 1.3 | 0% | 23% |
+|   … and researches efficient training first | 0% | 2% | 139,495 | 150,809 | 74% | 3.7 | 1.3 | 0% | 22% |
+|   … and researches in the best set order | 0% | 3% | 139,554 | 150,881 | 74% | 3.7 | 1.3 | 0% | 22% |
+| Knows the answer | 0% | 0% | 179,227 | 190,186 | 100% | 3.0 | 1.1 | 0% | 29% |
 
 The last four columns count only quarters that begin with a product on sale. "Without gigs" leaves out consulting, which the better players do with any focus they have left. "No action" means no focus was used at all, and "Or nothing but gigs" adds the quarters in which consulting was all the player did. "n/a" means the player never launches.
 
@@ -411,55 +427,55 @@ The careful player, year by year:
 |---|---|---|---|---|
 | 2017 | 100% | 0.0% | n/a | n/a |
 | 2018 | 52% | 0.0% | 1.7 | 9% |
-| 2019 | 91% | 2.3% | 2.5 | 0% |
-| 2020 | 94% | 0.2% | 1.6 | 0% |
-| 2021 | 93% | 0.0% | 1.4 | 0% |
-| 2022 | 88% | 0.0% | 0.8 | 34% |
-| 2023 | 88% | 0.0% | 0.2 | 86% |
-| 2024 | 82% | 0.0% | 0.4 | 78% |
+| 2019 | 92% | 2.2% | 2.5 | 1% |
+| 2020 | 95% | 0.4% | 1.5 | 0% |
+| 2021 | 94% | 0.0% | 1.3 | 0% |
+| 2022 | 89% | 0.0% | 1.3 | 1% |
+| 2023 | 89% | 0.0% | 0.6 | 54% |
+| 2024 | 87% | 0.0% | 0.5 | 75% |
 
 "Can afford to match the best rival" counts the games in which, at the start of some quarter that year, its spare cash would buy a run expected to match the frontier with the architecture it picked. It doesn't pick the best one every time. "Lost" is the share of games that ended that year.
 
 ### Targets
 
-Each was checked on four separate sets of 5,000 games, three of them never used for tuning, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. All of them were measured again once machines could be bought and the [board's target](#what-tuning-changed) had gone up. **Six are missed.** None has been tuned away, and scripted players can't show whether they matter to people.
+Each was checked on four separate sets of 5,000 games, three of them never used for tuning, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. All of them were measured again once efficient training was in. **Six are missed.** None has been tuned away, and scripted players can't show whether they matter to people.
 
 | Check | Target | Measured | |
 |---|---|---|---|
-| Careful player can afford a run that matches the frontier at some point in every year * | In most games | 50–52% of games in 2018, 80–100% in other years | Met, **only just in 2018**. `npm test` guards the other years |
-| Careful player goes bankrupt or is ousted * | 2–10% | 2.4–3.1%, over ten sets | Met. `npm test` checks for 2–5% |
+| Careful player can afford a run that matches the frontier at some point in every year * | In most games | 51–52% of games in 2018, 86–100% in other years | Met, **only just in 2018**. `npm test` guards the other years |
+| Careful player goes bankrupt or is ousted * | 2–10% | 2.7–3.4%, over six sets | Met. `npm test` checks for 2–5% |
 | Ordinary play goes bankrupt or is ousted * | No more than 30% | 23–25% | Met |
 | Killing poor runs compared with never killing, careful player * | Within 1.25 times | Less than 1.01 times | Met |
 | Buying machines when they look worth it compared with always renting, careful player * | Within 1.25 times | 1.01–1.02 times | Met |
-| Buying machines in 2017 compared with always renting * | Lower median | 12–13% lower | Met |
-| Quarters with nothing but gigs or no action in 2022, 2023 and 2024, buying machines compared with always renting * | Lower in each year | 22–23%, 69–70% and 77–78%, against 33–34%, 86% and 78% | Met, but **only just in 2024**: 0.4–0.9 points lower. `npm test` checks the first two years |
-| Focus used per quarter after launch without gigs, careful player | At least 2 of 4 | 1.2 | **Missed** |
-| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 29–30% | **Missed**. It's 9% in 2018 and 0–1% a year from 2019 to 2021, and `npm test` guards the first three together |
-| The same, knowing the best architecture | 10% or less | 38% | **Missed** |
+| Buying machines in 2017 compared with always renting * | Lower median | 13% lower | Met |
+| Quarters with nothing but gigs or no action in 2022, 2023 and 2024, buying machines compared with always renting * | Lower in each year | 1%, 43–44% and 74–75%, against 1%, 52–54% and 75% | Met, but **only just in 2022 and 2024**: 0.4–0.7 points lower in each. `npm test` checks 2023 |
+| Focus used per quarter after launch without gigs, careful player | At least 2 of 4 | 1.35 | **Missed** |
+| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 20% | **Missed**. It's 9% in 2018 and 0–1% a year from 2019 to 2021, and `npm test` guards the first three together |
+| The same, knowing the best architecture | 10% or less | 29% | **Missed** |
 | Selling in both markets compared with one, ordinary play | Within 1.25 times | 4.5–4.8 times | **Missed** |
-| Selling in both markets compared with one, careful player | Within 1.25 times | 2.3 times | **Missed** |
-| Researching compared with only retraining * | Higher median | 63–64% higher | Met |
-| Best and worst first technique * | Within 1.25 times | 1.01–1.02 times | Met |
-| Following the readings compared with the best of all 120 set orders | Higher median | 0.4–1.1% lower | **Missed**: they are level |
-| Launching everything at once compared with the careful player | Lower median | 0–0.6% lower | Met, **only just**: they are level |
+| Selling in both markets compared with one, careful player | Within 1.25 times | 2.2 times | **Missed** |
+| Researching compared with only retraining * | Higher median | 68% higher | Met |
+| Best and worst first technique, of six * | Within 1.25 times | 1.02 times | Met |
+| Following the readings compared with the best of all 720 set orders | Higher median | 0.4–0.8% lower | **Missed**: they are level |
+| Launching everything at once compared with the careful player | Lower median | 0.2–0.4% lower | Met, **only just**: they are level |
 | Adding images compared with staying with text, careful player * | Within 1.25 times | 1.16 times | Met |
-| Trying every modality compared with the best focused player, who adds video * | Lower median | 10% lower | Met |
+| Trying every modality compared with the best focused player, who adds video * | Lower median | 9% lower | Met |
 | Adding video compared with staying with text, careful player | No target was set | 1.40 times | Well above the 1.25 set for images |
 | Knowing the answer compared with the careful player * | Clearly higher median | 29–30% higher | Met. It was 53% higher in the shorter game |
 
 About the misses:
 
-- **Real work after launch.** By about the start of 2022 every technique is finished and all four text products are on sale. After that there's only the odd training run, so 2023 and 2024 are 86% and 78% gigs. Buying machines gives it a little more to do, mostly in 2022 and 2023. Images help a company that goes into them: over the whole game its quarters with nothing but gigs fall from 30% to 17%, and its real work rises from 1.2 to 1.8. The more modalities a company goes into, the more it has to do. The table shows quarters with nothing but gigs. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
+- **Real work after launch.** By about the start of 2023 every technique is finished and all four text products are on sale. After that there's only the odd training run, so 2023 and 2024 are 54% and 75% gigs. A sixth technique filled most of 2022, which used to be 34% gigs. Buying machines gives it a little more to do, mostly in 2023. Images help a company that goes into them: over the whole game its quarters with nothing but gigs fall from 20% to 10%, and its real work rises from 1.4 to 1.9. The more modalities a company goes into, the more it has to do. The table shows quarters with nothing but gigs. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
 
   | Careful player | 2022 | 2023 | 2024 | Whole game |
   |---|---|---|---|---|
-  | Stays with text | 34% | 86% | 78% | 30% |
-  | Buys machines | 22% | 70% | 77% | 25% |
-  | Adds images | 4% | 51% | 55% | 17% |
-  | Adds audio | 3% | 62% | 57% | 19% |
-  | Adds video | 34% | 15% | 64% | 17% |
-  | Adds images and video | 4% | 6% | 43% | 9% |
-  | Tries everything | 0% | 1% | 19% | 4% |
+  | Stays with text | 1% | 54% | 75% | 20% |
+  | Buys machines | 1% | 44% | 75% | 18% |
+  | Adds images | 0% | 12% | 46% | 10% |
+  | Adds audio | 0% | 15% | 47% | 10% |
+  | Adds video | 1% | 9% | 54% | 11% |
+  | Adds images and video | 0% | 0% | 19% | 4% |
+  | Tries everything | 0% | 0% | 2% | 2% |
 
 - **Money in 2018.** This pulls against the careful player failing sometimes, and both are met only when it raises about $550k. Raising $500k has as good a median, but it's lost in 5.7–5.9% of games and can afford a matching run in 2018 in only 40–41%. Raising $600k makes that 60–62%, but then it's lost in only about 1.5%.
 - **One market against both.** This check was met in ordinary play when only one market took off. Now that both do, selling in one gives up a whole takeoff. `npm test` no longer checks the target. It checks only that one market is about as safe as both in ordinary play and still beats playing safe.
@@ -469,28 +485,28 @@ What it shows:
 
 - Careful experimenting beats guessing and hindsight at the median, but doesn't guarantee success. Always picking Attention does have the better top end, because it saves the cost of experimenting and is right a third of the time.
 - Playing safe survives and achieves little.
-- Research and the products it opens are worth a lot. Which technique comes first hardly matters.
+- Research and the products it opens are worth a lot. Which technique comes first hardly matters, and efficient training is as good a start as any.
 - The second round is a matter of taste. Its managers find a use, but what they add doesn't quite repay the share of the company it costs: raising only once has a median 1–2% higher.
-- **A third round is a gamble.** It has a median about 6% lower, and the board ousts 24–25% of those players. Someone already selling in both markets can't count on growing by half in four quarters.
+- **A third round is a gamble.** It has a median about 7% lower, and the board ousts 27–28% of those players. Someone already selling in both markets can't count on growing by half in four quarters.
 - Going broad is much better than selling in one market. For the careful player one market also means being ousted in 15–16% of games.
 - **Images are worth going into, but skipping them is a respectable way to play.** They're worth 16% to the careful player. How far ahead it aims and how much it spends hardly matter.
 - **They have to be learned.** The same player trying each architecture at images only once does no better than one that stays with text.
 - **Audio is a smaller version of images**, worth about 12% more than text.
 - **Video is the best choice after text**, worth about 40% more, because the video studio has the most demand of any product and its rivals start late. A company that skips it can still do well, but not as well. Most of this comes from the studio's demand: at 1 instead of 1.5 it would be worth about 24% more than text, and at 0.75 about the same as images.
-- **A third modality is a matter of taste.** Images and video together score the same as video alone, with more to do. Trying everything keeps a company busy to the end and still beats staying with text by about 26%, but costs about 10% against video alone.
-- Ordinary play has a median of 9,900–10,600 and is ousted in 23–25% of games, so the game is still winnable for a beginner. One that puts everything into its first run, with no reserve, is ousted in three games out of four.
+- **A third modality is a matter of taste.** Images and video together score the same as video alone, with more to do. Trying everything keeps a company busy to the end and still beats staying with text by about 28%, but costs about 9% against video alone.
+- Ordinary play has a median of 9,900–11,100 over six sets and is ousted in 23–25% of games, so the game is still winnable for a beginner. One that puts everything into its first run, with no reserve, is ousted in three games out of four.
 - Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs makes no real difference to the median, even though it returns only half of what's unspent.
-- **A bad run can sink even a careful company.** One whose first run came through without a spike was lost in 0.2% of games. One that had to roll it back was lost in 8%. For ordinary play the figures are 16% and 37%.
-- **Betting everything is no better than being careful.** The medians are within 1% of each other, and it's lost in 2.3–2.7% of games.
+- **A bad run can sink even a careful company.** One whose first run came through without a spike was lost in 0.2% of games. One that had to roll it back was lost in 9%. For ordinary play the figures are 16% and 35–37%.
+- **Betting everything is no better than being careful.** The medians are within 1% of each other, and it's lost in 2.4–2.7% of games.
 
 What it doesn't show:
 
 - Whether any of this is fun. Only people playing it can show that.
 - The value of hiring researchers. The careful player did no better when it hired some.
 
-**How many decisions a game takes:** the careful player makes about 112 actions in a full game, 67 of them gigs. With the pauses in training runs and ending each quarter, that's about 160 choices, or 90 without the gigs. Ordinary play makes about 70, partly because more of its games end early.
+**How many decisions a game takes:** the careful player makes about 112 actions in a full game, 64 of them gigs. With the pauses in training runs and ending each quarter, that's about 160 choices, or 95 without the gigs. Ordinary play makes about 70, partly because more of its games end early.
 
-**A known shortcut:** the family that does worst in an experiment of size 50k is almost always the scaler. A player who notices this from the end screen needs three cheap experiments, finds the scaler nearly every time, is hardly ever lost, and has a median of about 144,000. This was already true before Stage A. No scripted player in the table uses it.
+**A known shortcut:** the family that does worst in an experiment of size 50k is almost always the scaler. A player who notices this from the end screen needs three cheap experiments, finds the scaler nearly every time, is hardly ever lost, and has a median of about 147,000. This was already true before Stage A. No scripted player in the table uses it.
 
 ### The last $1M
 
@@ -498,24 +514,44 @@ This tries the moment the game aims for: $1.1M in the bank, no model yet, a boar
 
 | When | Never training | $1M, rolling back a spike | $1M, pushing on | $500k instead |
 |---|---|---|---|---|
-| Q2 2018 | 0% | 77% | 69–70% | 98% |
-| Q4 2018 | 0% | 75% | 68–70% | 33–34% |
-| Q1 2019 | 0% | 58–60% | 59% | 32–34% |
+| Q2 2018 | 0% | 77–78% | 70–71% | 97–98% |
+| Q4 2018 | 0% | 75–76% | 69% | 34% |
+| Q1 2019 | 0% | 60–62% | 60–61% | 33–34% |
 | Q2 2018, having hired two people | 0% | 0% | 0% | 98–99% |
 
 - **For the starting team it's now a real gamble from 2018.** Even a rolled-back run beats the rivals of the time, but it doesn't always sell enough to meet the board's target. That target went up in the last round of tuning; before that the bet paid in more than nine games out of ten until 2019. In early 2018 half the bet is still safer. From late 2018 it's much worse, as there's no time left to build on it.
 - **Anyone who has hired can't make it.** The $100k left and one gig don't cover a bigger payroll for a single quarter, however good the model. Half the bet nearly always works.
-- **It rarely saves a company that already sells something weak.** Ordinary play, given $1.1M once it misses the board's target, lasts in 30–31% of games after betting $1M in 2019, and 20–22% if it never trains again. In late 2020 the two are level, at 26–33% and 33–35%, because by then $1M catches the best rival only about six times in ten.
+- **It rarely saves a company that already sells something weak.** Ordinary play, given $1.1M once it misses the board's target, lasts in 31–32% of games after betting $1M in 2019, and 21–22% if it never trains again. In late 2020 the two are level, at 28–34% and 32–38%, because by then $1M catches the best rival only about six times in ten.
 
 ### What owning machines is worth
 
-Two players buy machines: one when they look worth it, and one that also buys in 2017.
+Two players buy machines: one when they look worth it, and one that also buys in 2017. What else was tried here is from before efficient training.
 
 - **Buying at a sensible time is a matter of taste.** It adds 1–2% to the careful player's median, and to that of one that adds video. It's lost exactly as often, because it buys only once it's out of danger. How it judges matters little: asking for anything from 1.05 to 1.5 times the price back, and keeping anything from nothing to $4M, all came within 1%.
 - **Buying too many is a mistake.** One that buys a cluster whenever it has the cash, and sells each once it stops paying, has a median 15% below renting.
-- **Buying in 2017 costs 12–13%, even played as well as we could find.** It has to sell nearly twice as much of the company before it has a model, and the machines have hardly any customers to serve. Its best plan is to sell them the quarter they arrive. Keeping them for its first run and later customers takes a $1.5M raise, and a median about 18% below renting.
+- **Buying in 2017 costs 13%, even played as well as we could find.** It has to sell nearly twice as much of the company before it has a model, and the machines have hardly any customers to serve. Its best plan is to sell them the quarter they arrive. Keeping them for its first run and later customers takes a $1.5M raise, and a median about 18% below renting.
 - **Machines nearly always serve customers.** The sensible owner puts them on a run less than once a game. It waits out the shortage before training, as the renter does, so it never uses them when they'd save most.
 - **Selling is a way out, not a plan.** The sensible owner hardly ever does it. Selling everything to fund the last run of the game made its median slightly worse.
+
+### What efficient training changed
+
+Efficient training was added at its first guesses, and nothing else needed to change. Both columns are from the same four sets of 5,000 games, three of them never used for tuning.
+
+| | Five techniques | Six |
+|---|---|---|
+| Careful player, median | 133,800–134,700 | 137,700–138,500 |
+| Careful player, lost | 2.4–2.7% | 2.7–2.9% |
+| Ordinary play, median | 9,900–10,600 | 9,900–10,700 |
+| Ordinary play, lost | 23–25% | 23–25% |
+| Buys machines, median | 136,300–137,000 | 139,400–140,400 |
+| Always picks Attention, median | 90,900–92,000 | 101,000–103,300 |
+| Raises a third round, ousted | 24–25% | 27–28% |
+| Knows the answer, median | 174,600–174,900 | 179,300–179,500 |
+
+- **It's worth about 3% to a player that researches everything**, and nothing to one that never does. Deciding by the readings, the careful player starts with tool use, as before.
+- **It doesn't make the game safer.** Whether a careful company survives rests mostly on its first run, and that comes before any technique is finished. The careful player is lost slightly more often than before, by 0.2–0.4 points.
+- **The best set order now starts with it**, then tool use, efficient serving, feedback, longer context and reasoning effort. Several orders come within about 0.1% of that one.
+- **There's more to do.** The careful player has nothing but gigs in 20% of its quarters after launch, down from 29–30%.
 
 ### What cheaper compute changed
 
@@ -637,8 +673,8 @@ One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Machines of your own are low cabinets in the company's orange, in front of the tall dark racks you rent, with the cat asleep on the first of them. Only compute you really rented counts towards the racks. It shows what you own now: one cabinet for each cluster up to six, and tape on the floor for any on their way. Like the cut-scenes, it shows only what the player already knows.
-- **Left, between them:** your machines, once you've bought some: how many clusters, the compute they give, what they cost, what they saved on serving last quarter, any on their way, and a button to [sell one](#selling-them) that says what it would fetch. That's two lines at 1280×720, and two more while the button is open, which the evidence board gives up. Until you've bought some it takes no room. At 1280×720 it makes the techniques view of the evidence board scroll a little inside its own sheet.
-- **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The axis is size, and for video what each size counts as. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
+- **Left, between them:** your machines, once you've bought some: how many clusters, the compute they give, what they cost, what they saved on serving last quarter, any on their way, and a button to [sell one](#selling-them) that says what it would fetch. That's two lines at 1280×720, and two more while the button is open, which the evidence board gives up. Until you've bought some it takes no room. At 1280×720 the office above gives up some height for it, so that all six techniques still fit on the evidence board.
+- **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The axis is size, or what each size counts as for video and once efficient training is finished. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. A finished technique says so in place of its progress. Opening an action turns the board to the view that bears on it. On short screens Research leaves it to that view to say how strengths are dealt.
 - **Centre:** available actions and remaining focus. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Experiment leaves that out once you have machines, to make room for the choice of [what they do](#using-them-on-a-run), which sits under the slider in both. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. Train also shows the [likely score](#the-likely-score) and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open.
 - **Overlay:** the training run.

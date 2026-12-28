@@ -4,7 +4,7 @@
  */
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS } from "../sim/config.ts";
 import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../sim/config.ts";
-import { bestModel, effectiveSize, frontierAt, matchesRival, modalityOf, openModalities, soldModalities, spreadThin } from "../sim/game.ts";
+import { bestModel, effectiveSize, frontierAt, matchesRival, modalityOf, openModalities, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { compute, listed, score } from "./format.ts";
@@ -60,10 +60,15 @@ export function liftLine(g: Game, m: Modality): string {
 export const experimentAdvice = (g: Game) =>
   `How much an architecture improves with size matters more than any one score.${several(g) ? " Each modality needs its own experiments." : ""}`;
 
-/** What a size comes to in a modality that takes more than text to get as far. Empty for one that doesn't. */
+/** What a size comes to in a modality that takes more than text to get as far, or once efficient training is finished. Empty if neither is so. */
 export function dearLine(g: Game, m: Modality, size: number): string {
   const { name, trainingCost } = MODALITIES[m] as ModalitySettings;
-  return trainingCost === 1 ? "" : `${name} takes ${inWords(trainingCost)} times text's compute to get as far, so this counts as ${compute(effectiveSize(g, size, m))}.`;
+  const [dear, further] = [trainingCost !== 1, runsFurther(g) > 0];
+  if (!dear && !further) return "";
+  const counts = `this counts as ${compute(effectiveSize(g, size, m))}.`;
+  const takes = `${name} takes ${inWords(trainingCost)} times text's compute to get as far`;
+  if (!further) return `${takes}, so ${counts}`;
+  return `${dear ? `${takes}. ` : ""}With efficient training, ${counts}`;
 }
 
 /** What selling in too many modalities is costing, or an empty string if it costs nothing. */

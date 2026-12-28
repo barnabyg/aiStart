@@ -120,15 +120,15 @@ These were set for Stage A, apart from the one about modalities, and still apply
 
 | Check | Target | When the game ended in 2020 | Now |
 |---|---|---|---|
-| Focus used per quarter after launch without gigs, careful player | At least 2 | **Missed**, narrowly: 1.9 | **Missed**: 1.2. It's 1.5 to 2.5 a year up to 2020, then falls away |
-| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 0–1% | **Missed**: 29–30%, nearly all of it after 2021 |
-| The same, player who knows the best architecture | 10% or less | 0% | **Missed**: 38% |
-| Selling in both markets and in one are both worth doing | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: 1.5 times | **Missed** by both: 4.5–4.8 times in ordinary play, 2.3 times for the careful player |
-| Researching beats only retraining | Higher median score | 44–45% higher | 63–64% higher |
+| Focus used per quarter after launch without gigs, careful player | At least 2 | **Missed**, narrowly: 1.9 | **Missed**: 1.35. It's 1.5 to 2.5 a year up to 2020, then falls away |
+| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 0–1% | **Missed**: 20%, nearly all of it after 2022 |
+| The same, player who knows the best architecture | 10% or less | 0% | **Missed**: 29% |
+| Selling in both markets and in one are both worth doing | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: 1.5 times | **Missed** by both: 4.5–4.8 times in ordinary play, 2.2 times for the careful player |
+| Researching beats only retraining | Higher median score | 44–45% higher | 68% higher |
 | Starting with the wrong technique isn't ruinous | Best and worst within 25% on median score | Within 5% | Within 2% |
-| Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.4–1.1% lower, so they are level |
-| Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | 0–0.6% lower, only just met |
-| Trying every modality isn't best | Lower median score than the best focused strategy | n/a | 10% lower |
+| Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.4–0.8% lower, so they are level |
+| Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | 0.2–0.4% lower, only just met |
+| Trying every modality isn't best | Lower median score than the best focused strategy | n/a | 9% lower |
 | Part 1's claims about experimenting still hold | `tests/balance.test.ts` passes | Pass | Pass |
 
 A scripted player only does what it's told, so these can show that the game offers choices, not that they're fun.
@@ -136,7 +136,7 @@ A scripted player only does what it's told, so these can show that the game offe
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
-- **An empty last two years.** There's little left to do from 2022 for a company that stays with text. One that adds a single modality still has nothing but gigs in 14–61% of the quarters of 2023 and more than half of those of 2024. Only one that goes into three or four stays busy. If people find that dull, shorten the game or give late techniques.
+- **An empty last two years.** There's little left to do from 2023 for a company that stays with text. One that adds a single modality still has nothing but gigs in 9–15% of the quarters of 2023 and about half of those of 2024. Only one that goes into three or four stays busy. If people find that dull, shorten the game or give late techniques.
 - **Video is the obvious choice.** It scores about 40% more than staying with text, where images and audio score 12–16% more. If people all go for it, lower the video studio's demand first: at 1 instead of 1.5 it's worth about 24% more than text, and at 0.75 about the same as images.
 - **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.

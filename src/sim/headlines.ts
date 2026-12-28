@@ -62,6 +62,7 @@ const ADOPTIONS: Record<TechniqueId, string> = {
   reasoning: "Rival labs all add reasoning effort. Their models now say 'hmm' first.",
   tools: "Tool use spreads to every rival lab. One model has already booked a meeting.",
   serving: "Efficient serving reaches every rival lab. Nobody will say who left the paper on the printer.",
+  training: "Rival labs all take up efficient training. Each says it had the idea first, in the shower.",
 };
 
 export const adoptionHeadline = (technique: TechniqueId) => ADOPTIONS[technique];

@@ -6,7 +6,7 @@ import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS
 import type { Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, baseServingCost, bestModel, betterOnRun, blocked, burn, clusterPrice, consultFee, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  inShortage, isFinished, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, nextToSell, onSale, openModalities, projectLimit, projectOf, quality, rentFor, resalePrice, rivalQuality, runway, servingCost, servingCostAt,
+  inShortage, isFinished, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, nextToSell, onSale, openModalities, projectLimit, projectOf, quality, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
   shareAt, sizeFor, spareNextQuarter, stepCost, trueCapability,
 } from "./game.ts";
 import type { Action, Cluster, Game, TrainingRun } from "./game.ts";
@@ -137,6 +137,12 @@ function beliefs(g: Game): Record<TechniqueId, number> {
     [t, DEALS.reduce((sum, deal, i) => sum + fits[i]! * STRENGTHS[deal[t]].points, 0) / total])) as Record<TechniqueId, number>;
 }
 
+/** What doubling a run should add, going by the architecture of its best model of that kind, or a middling amount without one. */
+function gainPerDoubling(g: Game, modality: Modality): number {
+  const model = bestModel(g, modality);
+  return model ? expected(g, model.family, 2000, modality) - expected(g, model.family, 1000, modality) : C.likelyGain;
+}
+
 /** Cash earned early pays for later training, so it counts for more than its face value. */
 const CASH_VALUE = 4;
 
@@ -162,6 +168,7 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
     // High effort can wait for the last quarter, when what it costs to serve hardly matters.
     const lastQuarter = value(ahead, serving) + C.valuationPerRevenue * (shareAt(ahead + share("reasoning")) - shareAt(ahead));
     const having = technique === "serving" ? value(ahead, servingCostAt(belief.serving))
+      : technique === "training" ? value(ahead + gainPerDoubling(g, modalityOf(id)) * Math.log2(1 + runsFurtherAt(belief.training)), serving)
       : technique === "reasoning" ? Math.max(lastQuarter, value(ahead + share(technique), serving + C.highEffortCost))
       : value(ahead + share(technique), serving);
     // A product that isn't unlocked yet may never be.
@@ -504,8 +511,8 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
 
 const CAREFULLY = wholeGame(CAREFUL);
 
-/** The best of all 120 orders, from 800 games in each and then 12,000 in the leaders. */
-const BEST_ORDER: TechniqueId[] = ["serving", "tools", "feedback", "context", "reasoning"];
+/** The best of all 720 orders, from 800 games in each and then 12,000 in the leaders. */
+const BEST_ORDER: TechniqueId[] = ["training", "tools", "serving", "feedback", "context", "reasoning"];
 
 export const PLAYERS: Player[] = [
   { name: "Only consults", quarter: (t) => { t.try({ type: "consult" }); t.try({ type: "consult" }); } },
