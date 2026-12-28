@@ -96,12 +96,16 @@ export interface CatPose {
   eating?: number;
   /** 1 is a normal cat. */
   girth?: number;
+  /** How far a front paw is stretched out, up and to whichever side it's looking, 0 to 1. Only when sitting. */
+  reach?: number;
+  /** The colour of a lanyard, worn with a badge. */
+  lanyard?: string;
 }
 
 /** It turned up one night and nobody has asked it to leave. */
 export function cat(s: Iso, x: number, y: number, coat: string, t: number, pose: CatPose = {}) {
   const { ctx } = s;
-  const { size = 1, z = 0, back, asleep, blink, walk, gaze = 0, eating = 0, girth = 1 } = pose;
+  const { size = 1, z = 0, back, asleep, blink, walk, gaze = 0, eating = 0, girth = 1, reach = 0, lanyard } = pose;
   const dark = shade(coat, -0.3);
   ctx.save();
   ctx.translate(...s.at(x, y, z));
@@ -113,9 +117,9 @@ export function cat(s: Iso, x: number, y: number, coat: string, t: number, pose:
     ctx.ellipse(cx, cy, rx, ry, turn, 0, 7);
     ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
   };
-  const tail = (draw: () => void) => {
+  const limb = (draw: () => void, fill = dark) => {
     const line = ctx.lineWidth;
-    for (const [width, colour] of [[3.4, INK], [3.4 - line * 1.6, dark]] as const) {
+    for (const [width, colour] of [[3.4, INK], [3.4 - line * 1.6, fill]] as const) {
       ctx.beginPath(); draw();
       ctx.lineWidth = Math.max(1, width); ctx.strokeStyle = colour; ctx.stroke();
     }
@@ -137,31 +141,59 @@ export function cat(s: Iso, x: number, y: number, coat: string, t: number, pose:
     }
     ctx.beginPath(); ctx.arc(cx + gaze, cy + 2, 0.7, 0, 7); ctx.fillStyle = "#d98a8a"; ctx.fill();
   };
+  const badge = (x: number, y: number) => {
+    if (!lanyard || back) return;
+    ctx.save();
+    ctx.strokeStyle = lanyard;
+    ctx.lineWidth *= 1.4;
+    ctx.beginPath(); ctx.moveTo(x - 3, y - 6); ctx.lineTo(x, y); ctx.lineTo(x + 3, y - 6); ctx.stroke();
+    ctx.restore();
+    rect(ctx, x - 2, y, 4, 4.6, PAPER);
+  };
   ctx.fillStyle = "rgb(19 35 29 / 0.18)";
   ctx.beginPath(); ctx.ellipse(0, 0, 9 * girth, 4, 0, 0, 7); ctx.fill();
   if (asleep) {
     const breath = Math.sin(t * 1.9) * 0.3;
     oval(0, -4.5 - breath / 2, 9.5, 5 + breath, coat);
     head(-5, -4, true);
-    tail(() => { ctx.moveTo(8.5, -3); ctx.quadraticCurveTo(6, 1.8, -3, 0.6); });
+    limb(() => { ctx.moveTo(8.5, -3); ctx.quadraticCurveTo(6, 1.8, -3, 0.6); });
   } else if (walk !== undefined) {
     const way = gaze < 0 ? -1 : 1, step = Math.sin(walk) * 2;
     ctx.scale(way, 1);
-    tail(() => { ctx.moveTo(-8, -8); ctx.quadraticCurveTo(-13, -11, -11, -17 + step); });
+    limb(() => { ctx.moveTo(-8, -8); ctx.quadraticCurveTo(-13, -11, -11, -17 + step); });
     for (const [lx, off] of [[-6, step], [-3.5, -step], [3, -step], [5.5, step]] as const) {
       ctx.fillStyle = dark; ctx.fillRect(lx + off - 1, -5, 2, 5);
     }
     oval(-0.5, -7.5, 8.5 * girth, 4.2 * girth, coat);
     ctx.scale(way, 1);
+    badge(way * 7.5, -5);
     head(way * 8.5, -11, false);
   } else {
     const flick = Math.sin(t * 1.7) * 2.5;
-    tail(() => { ctx.moveTo(5 * girth, -2); ctx.quadraticCurveTo(12 * girth, 1, 11 * girth + flick * 0.4, -7 - flick); });
+    limb(() => { ctx.moveTo(5 * girth, -2); ctx.quadraticCurveTo(12 * girth, 1, 11 * girth + flick * 0.4, -7 - flick); });
     oval(0, -6, 6 * girth, 6.8, coat);
     if (!back) for (const p of [-2.2, 2.2]) oval(p, -0.8, 1.9, 1.4, shade(coat, 0.35));
+    badge(0, -6);
+    if (reach > 0) {
+      const way = gaze < 0 ? -1 : 1;
+      limb(() => { ctx.moveTo(way * 3, -7); ctx.lineTo(way * (4 + 13 * reach), -7 - 9 * reach); }, coat);
+    }
     head(eating * -4, -14.5 + eating * 9 + Math.max(0, Math.sin(t * 9)) * eating, !!blink || eating > 0.5);
   }
   ctx.restore();
+}
+
+/** The cat outside at night, looking in: ears, two bright eyes and not much else. Drawn flat on a window, with the sill at y. */
+export function catOutside(c: CanvasRenderingContext2D, x: number, y: number, blink: boolean, size = 1, coat = "#0b1620") {
+  c.save();
+  c.translate(x, y - 6 * size);
+  c.scale(size, size);
+  c.lineWidth /= size;
+  c.fillStyle = coat;
+  c.beginPath(); c.moveTo(-6, 8); c.lineTo(-5.5, -7); c.lineTo(-2, -3.5); c.lineTo(2, -3.5); c.lineTo(5.5, -7); c.lineTo(6, 8); c.fill(); c.stroke();
+  c.fillStyle = LIME;
+  if (!blink) for (const e of [-2.5, 2.5]) { c.beginPath(); c.arc(e, 0.5, 1.2, 0, 7); c.fill(); }
+  c.restore();
 }
 
 // --- Colours ----------------------------------------------------------------------------

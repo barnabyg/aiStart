@@ -427,7 +427,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 
 No action is followed by more than two scenes. Only the end of a quarter can earn more, and the ones left over play when a later quarter ends, after anything newer. An ending always plays alone, so anything still waiting then is dropped.
 
-The same people turn up throughout: the player in an orange jumper, the same first team, hires, managers and board members. So do a plant, a bicycle and a cat. For people who ask their device for less motion, each scene is its last moment as a still picture.
+The same people turn up throughout: the player in an orange jumper, the same first team, hires, managers and board members. So do a plant and a bicycle. The office cat, a grey tabby, is in every scene, usually minding its own business: it turns up at the garage window on day one and is still there at every ending. A new scene needs it too, and it should be in the last moment. For people who ask their device for less motion, each scene is its last moment as a still picture.
 
 They change no rules. Until the game is over they use only what the player already knows, so a scene can't hint at a hidden truth.
 

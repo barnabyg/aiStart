@@ -6,6 +6,8 @@ import { apply, burn, frontierAt, newGame } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
 import { captionFor, cuesFor, firstFilm, firstPicture, firstVoice, GALLERY, MOST_AT_ONCE, schedule } from "../src/ui/milestones.ts";
 import type { Cue } from "../src/ui/milestones.ts";
+import { Iso } from "../src/ui/iso.ts";
+import { TABBY } from "../src/ui/props.ts";
 import { sceneFor } from "../src/ui/scenes.ts";
 import type { TechniqueId } from "../src/sim/config.ts";
 
@@ -322,5 +324,28 @@ test("the gallery has every kind of scene, and each is described and about the r
     assert.ok(alt.length > 60, `${cue.id} is described`);
     const { title, text } = captionFor(cue);
     assert.ok(title && text.length < 130, `${cue.id} has a short caption`);
+  }
+});
+
+/** Draws the last moment of a scene on nothing, and lists the colours it filled with. */
+function coloursAtEnd(cue: Cue): Set<unknown> {
+  const used = new Set<unknown>();
+  const state: Record<string | symbol, unknown> = { lineWidth: 1, globalAlpha: 1, canvas: { width: 800, height: 600 } };
+  const ctx = new Proxy(state, {
+    get: (_, key) => state[key] ?? (key === "fill" ? () => used.add(state.fillStyle)
+      : key === "measureText" ? (text: string) => ({ width: text.length * 7 }) : () => ({ addColorStop() {} })),
+    set: (_, key, value) => { state[key] = value; return true; },
+  }) as unknown as CanvasRenderingContext2D;
+  const scene = sceneFor(cue);
+  scene.draw(new Iso(ctx, 1), scene.length);
+  return used;
+}
+
+test("the office cat is in every scene by the end, which is also the still that people who prefer less motion see", () => {
+  // On the first night it's only a shape at the window.
+  const STRANGER = "#0b1620";
+  for (const cue of GALLERY) {
+    assert.ok(coloursAtEnd(cue).has(cue.id === "garage" ? STRANGER : TABBY), `${JSON.stringify(cue)} has the cat`);
+    assert.match(sceneFor(cue).alt, /\bcat\b/i, `${cue.id} mentions the cat`);
   }
 });
