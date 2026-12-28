@@ -104,6 +104,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   if (to.rounds.length > from.rounds.length) return { who: "board", text: "Love it." };
   if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
   if (to.clusters.length > from.clusters.length) return { who: "team", text: "Will it fit through the door?" };
+  if (to.clusters.length < from.clusters.length) return arrivedClusters(to).length ? { who: "team", text: "Mind the cat!" } : { who: "you", text: "Who's going to tell the cat?" };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
   if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
   return null;

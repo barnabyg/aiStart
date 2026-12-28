@@ -182,6 +182,8 @@ export const CONFIG = {
   /** The compute it gives in its first quarter, and the share of that it loses each quarter after. */
   clusterCompute: 250,
   clusterAgeing: 0.05,
+  /** The share of the normal price that a new cluster sells for. It falls with the cluster's compute, and a shortage doesn't raise it. */
+  resaleShare: 0.4,
 
   /** One step of a project. */
   researchCost: 50,

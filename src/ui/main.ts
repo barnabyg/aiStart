@@ -13,7 +13,7 @@ import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./ch
 import { Cinema } from "./cinema.ts";
 import { compute, listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
-import { boughtNews, buyLine, machinesView, onRun, savingOn, whatBuyingLeaves, whyBusy } from "./machines.ts";
+import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
@@ -78,6 +78,8 @@ let ui: {
   tuning: ProductId | null;
   /** The product shown in full, once there are so many that each gets a single line. */
   managing: ProductId | null;
+  /** Whether the control that sells machines is open, waiting for a yes. */
+  selling: boolean;
   role: Role;
   raise: number;
   /** What the evidence board shows. */
@@ -100,7 +102,7 @@ function start(seed: number) {
   seen = new Set();
   queue = [];
   waiting = [];
-  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, machines: {}, technique: "feedback", product: "api", retiring: null, tuning: null, managing: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "", pinned: false };
+  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, machines: {}, technique: "feedback", product: "api", retiring: null, tuning: null, managing: null, selling: false, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "", pinned: false };
   render();
 }
 
@@ -348,7 +350,9 @@ function act(a: Action) {
   const before = advance(a);
   ui.notice = describe(a, before);
   ui.retiring = ui.tuning = null;
-  place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products" }[a.type as string] ?? `act-${a.type}`;
+  ui.selling = false;
+  // With the last machines gone, so is the control that sold them.
+  place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products", sell: game.clusters.length ? "sell" : "act-buy" }[a.type as string] ?? `act-${a.type}`;
   // Scouting has nowhere else to show its answer, so it stays open even when the focus is gone.
   if (a.type === "endQuarter" || (!game.focus && a.type !== "scout")) ui.open = null;
   if (a.type === "endQuarter") {
@@ -395,6 +399,7 @@ function describe(a: Action, before: Game): string {
     case "consult": return `You earned ${money(game.cash - before.cash)} consulting.`;
     case "hire": return `Your new ${a.role} starts next quarter.`;
     case "buy": return boughtNews(game);
+    case "sell": return soldNews(before);
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
     case "kill": return unfinishedNews(game);
     case "endQuarter": {
@@ -608,7 +613,7 @@ function render() {
   const scrolls = [".news ol", ".list"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
-    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${machinesView(game)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
+    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${machinesView(game, ui.selling)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
   app.querySelector(".office")!.append(office!.live.canvas);
   for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
   drawBoards(from);
@@ -777,7 +782,7 @@ function openEnding() {
   const title = { finished: "You made it to the end of 2024", bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
-    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>. For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
+    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>.${machinesInScore(game)} For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
     bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have. Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];
@@ -828,13 +833,15 @@ document.addEventListener("click", (e) => {
   } else if (d.do === "end") act({ type: "endQuarter" });
   else if (d.do === "retire") act({ type: "retire", product: d.product as ProductId });
   else if (d.do === "effort") act({ type: "setEffort", product: d.product as ProductId, effort: d.effort as Effort });
+  else if (d.do === "sell") act({ type: "sell" });
   else if (d.do) act(chosenAction(d.do as Pick));
   else if (d.toggle) {
     if (d.toggle === "scenes") setScenes(!scenesOn);
     else if (d.toggle === "past") {
       ui.past = !ui.past;
       if (ui.open && pastItsUse(game, ui.open)) ui.open = null;
-    } else ui.table = !ui.table;
+    } else if (d.toggle === "sell") ui.selling = !ui.selling;
+    else ui.table = !ui.table;
     render();
     if (d.toggle === "past") app.querySelector(".past")?.scrollIntoView({ block: "nearest" });
   } else if (d.scene) {

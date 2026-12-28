@@ -183,6 +183,8 @@ export type Action =
   | { type: "consult" }
   | { type: "hire"; role: Role }
   | { type: "buy" }
+  // The oldest cluster that has arrived goes first.
+  | { type: "sell" }
   | { type: "raise"; amount: number }
   | { type: "endQuarter" };
 
@@ -293,9 +295,21 @@ export function frontierAt(quarter: number, modality: Modality = "text"): number
 /** The clusters that have arrived. Any others neither cost nor do anything yet. */
 export const arrivedClusters = (g: Game) => g.clusters.filter((c) => c.bought < g.quarter);
 
+/** The share of its first compute that a cluster still gives. One on its way counts as it will be when it arrives. */
+const ageing = (g: Game, c: Cluster) => (1 - C.clusterAgeing) ** Math.max(0, g.quarter - c.bought - 1);
+
 /** The compute all your machines give this quarter. */
 export const machineCompute = (g: Game) =>
-  arrivedClusters(g).reduce((sum, c) => sum + C.clusterCompute * (1 - C.clusterAgeing) ** (g.quarter - c.bought - 1), 0);
+  arrivedClusters(g).reduce((sum, c) => sum + C.clusterCompute * ageing(g, c), 0);
+
+/** What a cluster sells for now, or on arrival if it's still on its way. It falls with its compute, and a shortage makes no difference. */
+export const resalePrice = (g: Game, c: Cluster) => C.clusterPrice * C.resaleShare * ageing(g, c);
+
+/** The cluster that would be sold next: the oldest that has arrived. */
+export const nextToSell = (g: Game): Cluster | undefined => arrivedClusters(g)[0];
+
+/** What everything you own would sell for, counting any still on its way at what it will fetch on arrival. */
+export const machinesWorth = (g: Game) => g.clusters.reduce((sum, c) => sum + resalePrice(g, c), 0);
 
 /** Whether your machines have worked on a run or an experiment this quarter. They can then do nothing else until the next. */
 export const machinesBusy = (g: Game) => g.machinesUsed === g.quarter;
@@ -690,9 +704,9 @@ export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, Math.
 export const quarterFocus = (g: Game) =>
   C.focus + (g.rounds.filter((r) => r.quarter < g.quarter).length >= C.managersRound ? C.managersFocus : 0);
 
-/** Ownership x (valuation + cash), using true capability. Zero if the company failed. */
+/** Ownership x (valuation + cash + what the machines would sell for), using true capability. Zero if the company failed. */
 export const finalScore = (g: Game) =>
-  g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash) : 0;
+  g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash + machinesWorth(g)) : 0;
 
 // --- Legality -------------------------------------------------------------------------
 
@@ -728,6 +742,13 @@ export function machinesUnusable(g: Game): string | null {
   return machinesBusy(g) ? "Your machines are busy until next quarter." : null;
 }
 
+/** Why your machines can't be sold this quarter, or null if they can. */
+function notForSale(g: Game): string | null {
+  if (!g.clusters.length) return "You have no machines to sell.";
+  if (!nextToSell(g)) return "Your machines can't be sold until they arrive next quarter.";
+  return machinesBusy(g) ? "Your machines have worked on a job this quarter, so they can't be sold until the next." : null;
+}
+
 /** Why an action isn't allowed right now, in words for the player, or null if it is. */
 export function blocked(g: Game, a: Action): string | null {
   if (g.outcome) return "The game is over.";
@@ -744,6 +765,8 @@ export function blocked(g: Game, a: Action): string | null {
       return null;
     case "retire":
       return onSale(g, a.product) ? null : `${PRODUCTS[a.product].name} isn't on sale.`;
+    case "sell":
+      return notForSale(g);
     case "setEffort": {
       const { name } = PRODUCTS[a.product];
       if (!onSale(g, a.product)) return `${name} isn't on sale.`;
@@ -905,6 +928,12 @@ export function apply(before: Game, a: Action): Game {
       g.cash -= clusterPrice(g);
       g.clusters.push({ bought: g.quarter });
       break;
+    case "sell": {
+      const sold = nextToSell(g)!;
+      g.cash += resalePrice(g, sold);
+      g.clusters = g.clusters.filter((c) => c !== sold);
+      break;
+    }
     case "raise": {
       const target = boardTargetIfRaised(g);
       g.stake = stakeAfterRaise(g, a.amount);
