@@ -258,7 +258,7 @@ test("work done wholly on machines of your own earns no scene about a rented rac
   const own = { ...spiky(true), clusters: [{ bought: 0 }, { bought: 0 }] };
   const onOwn: Action = { ...train, machines: true } as Action;
   assert.deepEqual(play(own, [onOwn, { type: "pushOn" }, { type: "test", family: "Attention", size: 50 }]).earned, [["training"], ["lost"], ["rack"]]);
-  assert.match(captionFor({ id: "lost", rent: 0 }).text, /^And a whole quarter of your machines' time\./);
+  assert.match(captionFor({ id: "lost", rent: 0 }).text, /^Along with all the work your machines did on it\./);
   assert.doesNotMatch(sceneFor({ id: "lost", rent: 0 }).alt, /\$/);
 });
 

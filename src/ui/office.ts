@@ -3,7 +3,7 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { arrivedClusters, bestModel, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
+import { arrivedClusters, bestModel, clustersAtWork, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
@@ -19,8 +19,9 @@ export interface OfficeView {
   joining: number;
   /** Rented, for runs and experiments. */
   racks: number;
-  /** Clusters the company owns now, and those it has paid for that arrive next quarter. */
+  /** Clusters the company owns now, how many of them have worked on a run or an experiment this quarter, and those it has paid for that arrive next quarter. */
   owned: number;
+  busy: number;
   coming: number;
   hasModel: boolean;
   leading: boolean;
@@ -46,7 +47,7 @@ export function officeFor(g: Game): OfficeView {
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: rented ? racksFor(rented) : 0,
-    owned, coming: g.clusters.length - owned,
+    owned, busy: clustersAtWork(g), coming: g.clusters.length - owned,
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,
@@ -66,8 +67,9 @@ export function describeOffice(v: OfficeView): string {
 }
 
 /** The company's own machines, in words. */
-function machinesOf({ owned, coming }: OfficeView): string {
-  if (owned) return `${people(owned, "cluster")} of your own, with the office cat asleep on ${owned === 1 ? "it" : "one"}${coming ? `, and ${coming} more on ${coming === 1 ? "its" : "their"} way` : ""}.`;
+function machinesOf({ owned, busy, coming }: OfficeView): string {
+  const working = busy ? ` ${owned === 1 ? "" : `${busy === owned ? "all" : busy} `}working on a job,` : "";
+  if (owned) return `${people(owned, "cluster")} of your own,${working} with the office cat asleep on ${owned === 1 ? "it" : "one"}${coming ? `, and ${coming} more on ${coming === 1 ? "its" : "their"} way` : ""}.`;
   if (coming) return `A space marked out for the ${coming === 1 ? "cluster on its" : `${coming} clusters on their`} way.`;
   return "";
 }
@@ -294,12 +296,13 @@ function boardroom(s: Iso, confidence: number) {
 /** Where the company's own clusters stand, in the order they fill up. There's room for six, and any more go unseen. */
 const SLOTS = [[0.25, 2.6], [1.4, 2.6], [2.55, 2.6], [0.25, 1.65], [1.4, 1.65], [2.55, 1.65]] as const;
 
-function serverRoom(s: Iso, t: number, { racks, owned, coming }: OfficeView) {
+function serverRoom(s: Iso, t: number, { racks, owned, busy, coming }: OfficeView) {
   room(s, 3.8, 3.6, 2.2, "#8fa7ae", "#6e858d");
   drawRacks(s, t, racks, 0.25, LIME, () => 1);
   const [w, d, h] = CABINET;
   SLOTS.slice(0, owned + coming).map(([x, y], i) => ({ x, y, i })).sort((a, b) => a.y - b.y).forEach(({ x, y, i }) => {
-    if (i < owned) return drawCabinet(s, t, i, x, y, LIME, () => 1);
+    // Jobs use them up in this order, and the lights change on those that have had one.
+    if (i < owned) return drawCabinet(s, t, i, x, y, i < busy ? WARM : LIME, () => 1);
     s.ctx.save();
     // Tape on the floor, where one will go.
     s.ctx.setLineDash([4, 3]);
@@ -330,13 +333,13 @@ function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit
 
 export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind";
 
-/** What's at work on a run: racks for the compute it rents, and the company's own clusters if they do any of it. */
+/** What's at work on a run: racks for the compute it rents, and as many of the company's own clusters as it takes any from. */
 export interface RunRoom { racks: number; owned: number }
 
 export function roomFor(g: Game): RunRoom {
   const run = g.run!;
   const rented = rentedFor(run);
-  return { racks: rented ? racksFor(rented) : 0, owned: run.byMachines ? arrivedClusters(g).length : 0 };
+  return { racks: rented ? racksFor(rented) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0 };
 }
 
 export const describeRoom = ({ racks, owned }: RunRoom) =>

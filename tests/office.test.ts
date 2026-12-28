@@ -404,10 +404,16 @@ test("Train and Experiment say what your machines would save on the job and on c
   const g = owning(9, 400, 8);
   const says = (size: number) => [true, false].map((use) => plain(savingOn(g, size, use)));
   assert.deepEqual(says(1000), ["Use your machines Do 250k, save $213k", "Leave on customers Save $100k on serving"]);
-  assert.deepEqual(says(50), ["Use your machines Do it all, save $43k", "Leave on customers Save $100k on serving"]);
+  // It needs a fifth of them, and the rest can still serve everyone.
+  assert.deepEqual(says(50), ["Use your machines Save $143k, serving too", "Leave on customers Save $100k on serving"]);
+  assert.equal(plain(savingOn(owning(9, 0, 8), 50, true)), "Use your machines Do it all, save $43k", "there's nobody to serve");
   assert.equal(plain(savingOn(owning(9, 0, 8), 50, false)), "Leave on customers Save nothing on serving");
   assert.equal(whyBusy(g), "");
-  const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  const some = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  assert.equal(whyBusy(some), "", "the rest can still be used");
+  assert.equal(plain(savingOn(some, 1000, true)), "Use your machines Do 200k, save $170k");
+  assert.equal(plain(machinesView(some)), "Your machines 1 cluster gives 250k , 50k of it in use, for $50k a quarter. New this quarter. Sell for $400k");
+  const busy = apply(g, { type: "test", family: "Attention", size: 250, machines: true });
   assert.equal(whyBusy(busy), "Your machines are busy until next quarter.");
   // Without any here, there's no choice to explain.
   assert.deepEqual([newGame(1), owning(9, 400, 9)].map(whyBusy), ["", ""]);
@@ -416,9 +422,12 @@ test("Train and Experiment say what your machines would save on the job and on c
 
 test("machines go where they save more as the size changes, until the player chooses, and only when they can be used", () => {
   const g = owning(9, 400, 8);
-  assert.deepEqual([100, 120, 1000].map((size) => onRun(g, size)), [false, true, true]);
-  assert.deepEqual([onRun(g, 100, true), onRun(g, 1000, false)], [true, false]);
-  const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  assert.deepEqual([50, 120, 1000].map((size) => onRun(g, size)), [true, true, true]);
+  // With enough customers to fill them, they stay there unless nothing else would make a run possible.
+  const full = { ...owning(9, 1200, 8), cash: 500 };
+  assert.deepEqual([50, 500, 800].map((size) => onRun(full, size)), [false, false, true]);
+  assert.deepEqual([onRun(full, 100, true), onRun(g, 1000, false)], [true, false]);
+  const busy = apply(g, { type: "test", family: "Attention", size: 250, machines: true });
   assert.deepEqual([busy, newGame(1), owning(9, 400, 9)].flatMap((none) => [onRun(none, 1000), onRun(none, 1000, true)]), Array(6).fill(false));
 });
 
@@ -459,7 +468,7 @@ test("selling takes a second step, which says what it leaves and what changes, o
   assert.match(plain(open), /You can't undo it\. Sell the oldest cluster for \$380k$/);
   assert.doesNotMatch(open, /disabled/);
   const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
-  for (const [stuck, why] of [[busy, /worked on a job this quarter/], [owning(9, 400, 9), /until they arrive next quarter/]] as const) {
+  for (const [stuck, why] of [[busy, /Some of your machines' compute has worked on a job this quarter, so none of them can be sold/], [owning(9, 400, 9), /until they arrive next quarter/]] as const) {
     assert.match(machinesView(stuck, true), why);
     assert.match(machinesView(stuck, true), /data-do="sell" disabled/);
   }
@@ -504,7 +513,28 @@ test("the training screen shows whose machines are doing the run: the player's o
   assert.deepEqual(room(500, true, two), [{ racks: 0, owned: 2 }, "Your own machines at work on the run."]);
   assert.deepEqual(room(900, true, two), [{ racks: 2, owned: 2 }, "Your own machines and rented racks at work on the run."]);
   assert.deepEqual(room(900, false, two), [{ racks: 3, owned: 0 }, "Rented racks at work on the run."], "they were left on customers");
+  assert.deepEqual(room(200, true, two), [{ racks: 0, owned: 1 }, "Your own machines at work on the run."], "the other is still on customers");
   assert.deepEqual(room(250, true, [{ bought: 9 }, { bought: 10 }]), [{ racks: 0, owned: 1 }, "Your own machines at work on the run."], "one has yet to arrive");
+});
+
+test("the view of your machines, the office and the training screen agree about which are busy", () => {
+  // Three clusters give 250k each, and jobs fill them one at a time.
+  const start: Game = { ...smooth(), quarter: 10, focus: 9, cash: 1e5, clusters: [{ bought: 9 }, { bought: 9 }, { bought: 9 }] };
+  const [idle, tested, running, killed, next] = play(start, [
+    { type: "test", family: "Attention", size: 100, machines: true }, { type: "train", family: "Attention", size: 300, machines: true }, { type: "kill" }, { type: "endQuarter" },
+  ]) as [Game, Game, Game, Game, Game];
+  const says = (g: Game) => [officeFor(g).busy, /gives?[^.]*?(?=for)/.exec(plain(machinesView(g)))![0].trim(), /3 clusters.*?(?=with)/.exec(describeOffice(officeFor(g)))![0].trim()];
+  assert.deepEqual(says(idle), [0, "give 750k of compute", "3 clusters of your own,"]);
+  assert.deepEqual(says(tested), [1, "give 750k , 100k of it in use,", "3 clusters of your own, 1 working on a job,"]);
+  assert.deepEqual(says(running), [2, "give 750k , 400k of it in use,", "3 clusters of your own, 2 working on a job,"]);
+  assert.equal(roomFor(running).owned, 2, "the rest of the first, and some of the second");
+  assert.deepEqual(says(killed), says(running), "killing the run doesn't free them");
+  assert.equal(officeFor(next).busy, 0);
+  // A run that rents everything leaves the experiment's cluster out of it.
+  assert.equal(roomFor(apply(tested, { type: "train", family: "Attention", size: 300 })).owned, 0);
+  // The run has only what the experiment left, which is all in the third.
+  const third = play(start, [{ type: "test", family: "Attention", size: 500, machines: true }, { type: "train", family: "Attention", size: 400, machines: true }]).at(-1)!;
+  assert.deepEqual([roomFor(third).owned, ...says(third)], [1, 3, "give 750k , all in use,", "3 clusters of your own, all working on a job,"]);
 });
 
 test("the office's description mentions the machines you own, and says which racks are rented", () => {

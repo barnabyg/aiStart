@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  anotherWouldSave, apply, bestModel, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor,
+  anotherWouldSave, apply, bestModel, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
@@ -353,6 +353,14 @@ test("machines cover the share of the serving bill that they cover of what custo
   }
 });
 
+test("once usage has grown, what a job leaves of the machines serves fewer customers too", () => {
+  // Two quarters of 10%, of which the player has seen one.
+  const g = apply(withUsage(serving(26, 26), 0.1), end);
+  const probe: Action = { type: "test", family: "Attention", size: 100, machines: true };
+  near(machinesWouldSave(g, 100).run, 100 * computePrice(g) + 150 / 1.1);
+  near(apply(apply(g, probe), end).history.at(-1)!.saved, 150 / 1.21);
+});
+
 test("a company without machines gets the same results whatever its usage", () => {
   const results = (rate: number) => {
     let g = withUsage(serving(22), rate);
@@ -581,14 +589,14 @@ test("a run or an experiment on your machines uses all their compute first and r
   near(rentFor(short, 1000, true), 2 * rentFor(g, 1000, true));
 });
 
-test("machines used on a run or an experiment serve nobody that quarter, can't be used again in it, and go back to customers in the next", () => {
+test("machines worked flat out by a run or an experiment serve nobody that quarter, can't be used again in it, and go back to customers in the next", () => {
   const start = play({ ...withMachines(withModel(40), 18), quarter: 20, cash: 1e4, focus: 9 }, launch("api"));
   const idle = apply(start, end);
   assert.ok(idle.history[0]!.saved > 30);
-  for (const use of [atSize(200), probe(30)]) {
+  for (const use of [atSize(250), probe(250)]) {
     let g = apply(start, onMachines(use));
     if (g.run) g = apply(g, { type: "kill" });
-    assert.deepEqual([machinesBusy(start), machinesBusy(g), machineCompute(g)], [false, true, 237.5]);
+    assert.deepEqual([machinesBusy(start), machinesBusy(g), machineCompute(g), freeCompute(g)], [false, true, 237.5, 0]);
     for (const again of [atSize(1000), probe(1000)]) {
       assert.equal(blocked(g, onMachines(again)), "Your machines are busy until next quarter.");
       assert.equal(blocked({ ...g, focus: 0 }, onMachines(again)), "Your machines are busy until next quarter.");
@@ -602,6 +610,35 @@ test("machines used on a run or an experiment serve nobody that quarter, can't b
   }
   // Whether they're any use on a run or not, renting leaves them serving.
   near(apply(apply(start, probe(1000)), end).history[0]!.saved, idle.history[0]!.saved);
+});
+
+test("a run or an experiment takes only the compute it needs from your machines, and the rest serves customers that quarter", () => {
+  // One cluster gives 237.5k, and serving costs far more than that.
+  const start = play({ ...withMachines(withModel(90), 18), quarter: 20, cash: 1e4, focus: 9, engineers: 2 }, launch("api"), launch("chat"));
+  near(apply(start, end).history[0]!.saved, 237.5);
+  for (const [use, left] of [[probe(30), 207.5], [atSize(200), 37.5]] as const) {
+    let g = apply(start, onMachines(use));
+    assert.equal(g.cash, start.cash, "it rents nothing");
+    if (g.run) g = apply(g, { type: "kill" });
+    assert.equal(freeCompute(g), left, "a killed run gives nothing back");
+    const after = apply(g, end);
+    near(after.history[0]!.saved, left);
+    near(kept(g, after), after.revenue * 0.75 + left);
+    assert.equal(freeCompute(after), 237.5 * 0.95, "it's all there again next quarter");
+  }
+});
+
+test("what one job leaves of your machines' compute can go to another in the same quarter", () => {
+  const g = { ...withMachines(newGame(calmSeed()), 4, 4), quarter: 5, cash: 3000, focus: 9 };
+  const one = apply(g, onMachines(probe(100)));
+  const two = apply(one, onMachines(probe(300)));
+  assert.deepEqual([one.cash, two.cash, freeCompute(one), freeCompute(two)], [3000, 3000, 400, 100]);
+  // The last 100k goes into this one, and the other 400k is rented at 0.98^4 of the first price.
+  const three = apply(two, onMachines(atSize(500)));
+  near(3000 - three.cash, 400 * 0.92236816);
+  assert.deepEqual([three.run!.byMachines, freeCompute(three)], [100, 0]);
+  assert.deepEqual([two, three].map((x) => machinesBusy(x)), [false, true], "not busy while there's some to spare");
+  assert.equal(blocked(apply(three, { type: "kill" }), onMachines(probe(30))), "Your machines are busy until next quarter.");
 });
 
 test("machines can't be used before there are any, or before they arrive", () => {
@@ -639,23 +676,31 @@ test("where the compute came from makes no difference to a run or an experiment,
   }
 });
 
-test("what machines would save is the rent avoided on a run, or last quarter's cost of serving on customers, and the bigger is suggested", () => {
+test("what machines would save is the rent avoided on a run and what the rest of them save on customers, or what they'd all save on customers, and the bigger is suggested", () => {
   // Serving cost $100k last quarter, and compute rents for 0.98^4 of what it did. The machines give 250k.
   const g: Game = {
     ...withMachines(newGame(1), 4), quarter: 5, cash: 1000, products: [{ id: "api", since: 1, effort: "normal" }],
     history: [{ quarter: 4, revenue: 400, sales: { api: 400 }, saved: 0, cash: 0 }],
   };
-  for (const [size, run, better] of [[100, 92.236816, false], [120, 110.6841792, true], [250, 230.59204, true], [900, 230.59204, true]] as const) {
+  for (const [size, run, better] of [
+    // Up to 150k the job takes only what customers don't need. After that each 1k saves $0.92k of rent and costs $1k of serving.
+    [100, 100 + 92.236816, true], [150, 100 + 138.355224, true], [200, 50 + 184.473632, true], [250, 230.59204, true], [900, 230.59204, true],
+  ] as const) {
     const saves = machinesWouldSave(g, size);
     near(saves.run, run);
     near(saves.customers, 100);
     assert.equal(betterOnRun(g, size), better, `${size}`);
   }
-  // Dear rents tip it towards the run, and enough customers away from it.
-  assert.equal(betterOnRun(withShortage(g, 5), 100), true);
-  assert.equal(betterOnRun({ ...g, history: [{ ...g.history[0]!, sales: { api: 4000 } }] }, 900), false);
+  // With enough customers to fill them they do better there, unless rents are dear.
+  const full = { ...g, history: [{ ...g.history[0]!, sales: { api: 4000 } }] };
+  assert.deepEqual([100, 900].map((size) => betterOnRun(full, size)), [false, false]);
+  assert.equal(betterOnRun(withShortage(full, 5), 100), true);
   // Too big to rent, so only the machines can make it possible.
-  assert.equal(betterOnRun({ ...g, cash: 50 }, 100), true);
+  assert.equal(betterOnRun({ ...full, cash: 50 }, 100), true);
+  // Once a job has had some of them, only the rest are there to choose for.
+  const rest = machinesWouldSave(apply(g, onMachines(probe(200))), 900);
+  near(rest.run, 50 * 0.92236816);
+  near(rest.customers, 50);
 });
 
 test("the biggest size a player can pay for allows for their machines, and so does what's refused", () => {
@@ -673,7 +718,7 @@ test("while machines are busy, runway counts serving at full cost for the rest o
   const start = play({ ...withModel(25), quarter: 10, cash: 1e4 }, launch("api"), end);
   // Selling this little, the machines would cover all of what serving costs.
   const g = { ...withMachines(start, 10), cash: 1000 };
-  const busy = apply(g, onMachines(probe(100)));
+  const busy = apply(g, onMachines(probe(250)));
   const [first, later] = [200 - start.revenue * 0.75, 200 - start.revenue];
   near(runway(g), 1000 / later);
   near(runway(busy), 1 + (1000 - first) / later);
@@ -684,6 +729,16 @@ test("while machines are busy, runway counts serving at full cost for the rest o
   // Only this quarter makes a loss, so a company that can pay for it is fine.
   const selling: Game = { ...g, products: [{ id: "api", since: 1, effort: "normal" }], history: [{ quarter: 10, revenue: 240, sales: { api: 240 }, saved: 60, cash: 0 }], machinesUsed: 11 };
   assert.deepEqual([runway(selling, 20), runway(selling, 19), runway({ ...selling, machinesUsed: null }, 1)], [Infinity, 0.95, Infinity]);
+});
+
+test("runway counts what machines still save this quarter once a job has had what it needs", () => {
+  // The team and one cluster cost $1,010k, and serving $800k of sales costs $200k. The cluster gives 250k, so the job leaves 50k.
+  const g: Game = { ...withMachines(newGame(1), 4), quarter: 5, cash: 1000, researchers: 20, products: [{ id: "api", since: 1, effort: "normal" }], history: [{ quarter: 4, revenue: 800, sales: { api: 800 }, saved: 0, cash: 0 }] };
+  assert.equal(burn(g), 1010);
+  // This quarter is $360k short, and every one after it $210k.
+  near(runway(apply(g, onMachines(probe(200)))), 1 + (1000 - 360) / 210);
+  // A job that needs only what customers don't takes nothing from them.
+  near(runway(apply(g, onMachines(probe(50)))), runway(g));
 });
 
 test("a run on machines bets the company by the rent paid, with serving at full cost for the quarter", () => {
@@ -783,8 +838,11 @@ test("selling is refused, with the reason, without machines, before they arrive,
   assert.equal(blocked(coming, sell), "Your machines can't be sold until they arrive next quarter.");
   const here = apply(coming, end);
   assert.equal(blocked(here, sell), null);
-  for (const used of [apply(here, onMachines(probe(50))), play({ ...here, seed: 1 }, onMachines(atSize(250)), { type: "kill" })]) {
-    assert.equal(blocked(used, sell), "Your machines have worked on a job this quarter, so they can't be sold until the next.");
+  for (const [used, why] of [
+    [apply(here, onMachines(probe(50))), "Some of your machines' compute has worked on a job this quarter, so none of them can be sold until the next."],
+    [play({ ...here, seed: 1 }, onMachines(atSize(250)), { type: "kill" }), "Your machines have worked on a job this quarter, so they can't be sold until the next."],
+  ] as const) {
+    assert.equal(blocked(used, sell), why);
     assert.equal(blocked(apply(used, end), sell), null);
   }
   // A job that rented everything leaves them free to go.

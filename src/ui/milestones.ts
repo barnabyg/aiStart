@@ -163,7 +163,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
-      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : "And a whole quarter of your machines' time."} On the bright side, nothing was actually on fire.` };
+      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : "Along with all the work your machines did on it."} On the bright side, nothing was actually on fire.` };
     case "technique": return {
       title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
     case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };

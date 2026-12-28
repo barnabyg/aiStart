@@ -1,6 +1,6 @@
 /** What the player is told about machines of their own: what buying some would mean, and what those they have cost and save. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherWouldSave, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesUnusable, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, upkeep, usageSeen } from "../sim/game.ts";
+import { anotherWouldSave, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, upkeep, usageSeen } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
 import { compute, money, people, percent, quarterName, quarters } from "./format.ts";
 import { leavesIn } from "./runs.ts";
@@ -23,10 +23,13 @@ export function buyLine(g: Game): string {
 /** Whether machines will work on an experiment or a run of this size: as the player chose, or until they do, wherever saves more. */
 export const onRun = (g: Game, size: number, chosen?: boolean) => !machinesUnusable(g) && (chosen ?? betterOnRun(g, size));
 
-/** One side of the choice between using machines and leaving them on customers, with what it would save. Two short lines, so both sides fit next to each other. */
+/** One side of the choice between using machines and leaving them on customers, with all it would save. Two short lines, so both sides fit next to each other. */
 export function savingOn(g: Game, size: number, use: boolean): string {
   const { run, customers } = machinesWouldSave(g, size);
-  return use ? `<b>Use your machines</b> <small>Do ${size > freeCompute(g) ? compute(freeCompute(g)) : "it all"}, save ${money(run)}</small>`
+  const free = freeCompute(g);
+  // What the job doesn't need still serves, which counts here too.
+  const doing = size < free && customers ? `Save ${money(run)}, serving too` : `Do ${size > free ? compute(free) : "it all"}, save ${money(run)}`;
+  return use ? `<b>Use your machines</b> <small>${doing}</small>`
     : `<b>Leave on customers</b> <small>Save ${customers ? money(customers) : "nothing"} on serving</small>`;
 }
 
@@ -86,7 +89,8 @@ export function machinesLine(g: Game, selling = false): string {
   const here = arrivedClusters(g);
   const coming = g.clusters.length - here.length;
   const worked = here.some((c) => c.bought < g.quarter - 1);
-  const owned = !here.length ? "" : `<b>${people(here.length, "cluster")}</b> ${here.length === 1 ? "gives" : "give"} <b>${compute(machineCompute(g))}</b>${machinesBusy(g) ? ", all in use," : " of compute"} for <b>${money(upkeep(g))}</b> a quarter.
+  const use = machinesBusy(g) ? ", all in use," : machinesWorked(g) ? `, ${compute(machinesGave(g))} of it in use,` : " of compute";
+  const owned = !here.length ? "" : `<b>${people(here.length, "cluster")}</b> ${here.length === 1 ? "gives" : "give"} <b>${compute(machineCompute(g))}</b>${use} for <b>${money(upkeep(g))}</b> a quarter.
     ${worked ? `Saved <b>${money(g.history.at(-1)!.saved)}</b> last quarter.` : "New this quarter."}`;
   const due = !coming ? "" : `${here.length ? `${coming} more` : `${people(coming, "cluster")} ${coming === 1 ? "arrives" : "arrive"}`} in ${quarterName(g.quarter + 1)}.`;
   const sell = `<button class="link" id="sell" data-toggle="sell" aria-expanded="${selling}" aria-label="Sell ${inFull(g)}">Sell ${[whichGoes(g), `for ${fetches(g)}`].filter(Boolean).join(" ")}</button>`;
