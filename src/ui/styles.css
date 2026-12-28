@@ -74,6 +74,11 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .office { position: relative; padding: 0; overflow: hidden; background: #c4dbe2; border-color: #a9c6cf; }
 .office h2 { position: absolute; top: 12px; left: 16px; z-index: 1; }
 .office canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.left:has(.owned) { grid-template-rows: clamp(150px, 28vh, 262px) auto minmax(0, 1fr); }
+/* The heading runs on into the text, to keep it to two lines. */
+.sheet.owned { font-size: 13px; line-height: 1.35; padding-block: 5px; }
+.owned h2, .owned p { display: inline; font-size: inherit; line-height: inherit; }
+.owned h2 { margin-right: 8px; }
 .evidence { display: flex; flex-direction: column; min-height: 0; }
 .board { position: relative; flex: 1; min-height: 0; }
 .board .chart { position: absolute; inset: 0; height: 100%; }
@@ -327,6 +332,7 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
 .notice.new .ledger > :nth-child(3) { animation-delay: 0.9s; }
 .notice.new .ledger > :nth-child(4) { animation-delay: 1.25s; }
 .notice.new .ledger > :nth-child(5) { animation-delay: 1.6s; }
+.notice.new .ledger > :nth-child(6) { animation-delay: 1.95s; }
 .fresh .point { transform-box: fill-box; transform-origin: center; animation: land 0.5s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
 .fresh .bar { transform-box: fill-box; transform-origin: center; animation: stretch 0.45s ease-out 0.35s backwards; }
 .rise { animation: rise 0.9s ease-in-out; }
@@ -374,7 +380,7 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .side { min-height: 0; }
 }
 @media (min-width: 1101px) and (max-height: 800px) {
-  .row { padding-block: 6px; }
+  .row { padding-block: 4px; }
   .notice { margin: 4px 0; }
   .detail { gap: 7px; }
   .sheet { padding-block: 10px; }
@@ -385,6 +391,7 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
 }
 @media (max-width: 1100px) {
   .left { grid-template-rows: 200px minmax(380px, 1fr); }
+  .left:has(.owned) { grid-template-rows: 200px auto minmax(380px, 1fr); }
   .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .side { grid-column: 1 / -1; grid-template: auto / repeat(3, minmax(0, 1fr)); }
   header { justify-content: space-between; }
@@ -395,7 +402,8 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .desk, .side, .cols { grid-template-columns: minmax(0, 1fr); }
   header dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .left { display: contents; }
-  .office { height: 150px; order: -2; }
+  .office { height: 150px; }
+  .office, .owned { order: -2; }
   .actions { order: -1; }
   .evidence { height: 380px; }
   .evidence:has(.techniques) { height: auto; }

@@ -2,7 +2,7 @@ import "./styles.css";
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
-  apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveSize, engineerBoost, everSold, finalScore,
+  apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, consultFee, consultIncome, effectiveSize, engineerBoost, everSold, finalScore,
   FOCUS_COST, frontierAt, fullShare, isFinished, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
   projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
@@ -13,6 +13,7 @@ import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./ch
 import { Cinema } from "./cinema.ts";
 import { compute, listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
+import { boughtNews, buyLine, machinesView, whatBuyingLeaves } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
@@ -20,7 +21,7 @@ import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
 import { leaves, rentLine, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
 import { sceneFor } from "./scenes.ts";
-import { priceNote, shortageRule, shortageTruth } from "./shortage.ts";
+import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
@@ -33,11 +34,12 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Experiment", blurb: "Try an architecture small first" },
   { id: "train", name: "Train", blurb: "Commit to a full run for a model" },
   { id: "research", name: "Research", blurb: "Develop a technique for your models" },
-  { id: "update", name: "Update", blurb: "Add finished techniques to your text model" },
+  { id: "update", name: "Update", blurb: "Add techniques to your text model" },
   { id: "launch", name: "Launch", blurb: "Turn your models into something to sell" },
   { id: "scout", name: "Scout", blurb: "Ask which market takes off first" },
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
+  { id: "buy", name: "Buy", blurb: "Own machines to serve customers" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
 ];
 
@@ -183,6 +185,7 @@ function consequence(id: Pick): string {
     case "hire": return ui.role === "researcher"
       ? `${money(C.researcherSalary)} a quarter. Makes the compute for every experiment and run go ${percent(C.researcherBoost)} further.${researcherUse()}`
       : `${money(C.engineerSalary)} a quarter. ${engineerUse()}`;
+    case "buy": return `${buyLine(game)} ${whatBuyingLeaves(game)}`;
     case "raise": {
       if (roundClosed(game)) {
         const past = listed(game.rounds.map((r) => `${money(r.amount)} in ${quarterName(r.quarter)}`));
@@ -263,6 +266,10 @@ function controls(id: Pick, from: Game): string {
       + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
     case "scout": return scoutFinding(from) + scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
+    case "buy": {
+      const note = clusterPriceNote(game);
+      return note && `<p class="quiet">${note}</p>`;
+    }
     case "raise": {
       const max = Math.floor(maxRaise(game) / 50) * 50;
       return roundClosed(game) ? "" : `<label class="slider"><span>Amount</span><input type="range" id="raise" data-slider="raise" min="250" max="${max}" step="50" value="${chosenRaise()}" aria-valuetext="${money(chosenRaise())}"/><output id="amount">${money(chosenRaise())}</output></label>`;
@@ -294,6 +301,7 @@ function confirmLabel(id: Pick): string {
     case "scout": return "Scout the markets";
     case "consult": return `Consult for ${money(consultFee(game))}`;
     case "hire": return `Hire ${ui.role === "engineer" ? "an engineer" : "a researcher"}`;
+    case "buy": return `Buy a cluster for ${money(clusterPrice(game))}`;
     case "raise": return `Raise ${money(chosenRaise())}`;
   }
 }
@@ -331,6 +339,8 @@ function act(a: Action) {
     if (a.type === "train") theatre = new Theatre(game, before, paintTheatre);
     render();
     if (!ui.pinned) app.querySelector(".list")!.scrollTop = 0;
+    // The notice above the list has just taken some of its room.
+    else app.querySelector(".list .open")?.scrollIntoView({ block: "nearest" });
     if (a.type === "scout") app.querySelector(".finding")?.scrollIntoView({ block: "nearest" });
   });
 }
@@ -357,6 +367,7 @@ function describe(a: Action, before: Game): string {
     case "scout": return `Your scouting points to ${game.scouting.at(-1)!.market}.`;
     case "consult": return `You earned ${money(game.cash - before.cash)} consulting.`;
     case "hire": return `Your new ${a.role} starts next quarter.`;
+    case "buy": return boughtNews(game);
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
     case "kill": return unfinishedNews(game);
     case "endQuarter": {
@@ -370,9 +381,11 @@ function describe(a: Action, before: Game): string {
       const net = h.cash - before.cash + burn(before);
       const gigs = consultIncome(before);
       // Running costs only: experiments, training, launches and scouting are one-off spending.
+      // What machines saved is in `net` already, and shown on its own.
       const profit = net + gigs - burn(before);
       return `<b>${quarterName(h.quarter)} closed.</b> <span class="ledger"><span class="down">${signed(-burn(before))} costs</span>
-        ${h.revenue ? `<span class="up">${signed(net)} net sales</span>` : ""}
+        ${h.revenue ? `<span class="up">${signed(net - h.saved)} net sales</span>` : ""}
+        ${h.saved ? `<span class="up">${signed(h.saved)} saved by machines</span>` : ""}
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
         ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span>${takeoff}${opened}${managers}${board}`;
@@ -438,7 +451,7 @@ function actions(from: Game) {
     const dim = game.focus < cost
       || (id === "launch" && unsold(game).every((product) => blocked(game, { type: "launch", product })))
       || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
-      || ((id === "update" || id === "raise") && blocked(game, chosenAction(id)));
+      || ((id === "update" || id === "buy" || id === "raise") && blocked(game, chosenAction(id)));
     const done = id !== "test" && pastItsUse(game, id);
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
@@ -568,7 +581,7 @@ function render() {
   const scrolls = [".news ol", ".list"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
-    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${evidence()}</div>${actions(from)}${side(from)}</div>`;
+    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${machinesView(game)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
   app.querySelector(".office")!.append(office!.live.canvas);
   for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
   drawBoards(from);

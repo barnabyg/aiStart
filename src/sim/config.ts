@@ -176,6 +176,13 @@ export const CONFIG = {
   shortageEarliest: 13,
   shortageLatest: 24,
 
+  /** What a cluster of machines costs to buy, which a shortage raises as it does rents, and to run each quarter from when it arrives. */
+  clusterPrice: 1000,
+  clusterUpkeep: 50,
+  /** The compute it gives in its first quarter, and the share of that it loses each quarter after. */
+  clusterCompute: 250,
+  clusterAgeing: 0.05,
+
   /** One step of a project. */
   researchCost: 50,
   researchSteps: 3,

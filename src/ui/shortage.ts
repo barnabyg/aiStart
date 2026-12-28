@@ -14,18 +14,29 @@ const willDouble = (what: string) => `shortage will double ${what} for ${inWords
 /** The whole rule, for the opening letter. */
 export const shortageRule = () => `a ${willDouble("the price")} between ${earliest} and ${latest}`;
 
+/** The dates it can still start on. Once they have begun to pass, only the last of them still says anything. */
+const stillToCome = (g: Game) => `${g.quarter < C.shortageEarliest ? `between ${earliest} and` : "by"} ${latest}`;
+
+const hasDoubled = (until: number) => `A shortage has doubled the price. It halves in ${quarterName(until)}.`;
+
 /**
  * Which way the price of compute is going, with everything the player may know about the shortage so far.
  * It follows the rent in the Train and Experiment panels, where there's room for two lines at most.
  */
 export function priceNote(g: Game): string {
   const dates = shortageSoFar(g);
-  if (inShortage(g)) return `A shortage has doubled the price. It halves in ${quarterName(dates!.until)}.`;
+  if (inShortage(g)) return hasDoubled(dates!.until);
   // The line above has just named the price, except in the first quarter. In the last there's no later one for it to fall in.
   const falls = g.quarter === C.quarters ? "" : `${g.quarter === 1 ? "The price" : "It"} falls ${percent(C.computePriceFall)} a quarter`;
   if (dates) return `${falls && `${falls}. `}The shortage ended in ${quarterName(dates.until)}.`;
-  // Once its dates have begun to pass, only the last of them still says anything.
-  return `${falls}, but a ${willDouble("it")} ${g.quarter < C.shortageEarliest ? `between ${earliest} and` : "by"} ${latest}.`;
+  return `${falls}, but a ${willDouble("it")} ${stillToCome(g)}.`;
+}
+
+/** What the shortage does to the price of machines, which otherwise never changes. Empty once it's over. */
+export function clusterPriceNote(g: Game): string {
+  const dates = shortageSoFar(g);
+  if (!dates) return `A ${willDouble("the price")} ${stillToCome(g)}.`;
+  return inShortage(g) ? hasDoubled(dates.until) : "";
 }
 
 /** When it came, for when the game is over. Empty if the game ended first. */
