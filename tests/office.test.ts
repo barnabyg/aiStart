@@ -3,10 +3,11 @@ import { test } from "node:test";
 import { CONFIG, MODALITIES } from "../src/sim/config.ts";
 import type { Market, ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
-import type { Action, Game, Model } from "../src/sim/game.ts";
-import { evidenceBoard, evidenceTable, revenueChart } from "../src/ui/charts.ts";
+import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
+import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
+import { killChoice, unfinishedNews } from "../src/ui/runs.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
@@ -142,6 +143,59 @@ test("the evidence board shows one modality at a time", () => {
   assert.equal(evidenceTable(both), evidenceTable(g));
   assert.equal(evidenceTable(both, "image").match(/<td>90/g)!.length, 1);
   assert.doesNotMatch(evidenceTable(both, "image"), /15\.0/);
+});
+
+/** One finished run and one that wasn't, both of the same architecture and size. */
+const runs = (): Game => {
+  const run = { kind: "run", modality: "text", family: "Attention", effective: 400, cost: 400, reading: 32, margin: 2, quarter: 2 } as const;
+  return { ...newGame(1), evidence: [run, { ...run, kind: "unfinished", effective: 240, reading: 20, margin: 8 }] };
+};
+
+test("an unfinished run is told apart from a finished one on the board, in the table and to a screen reader", () => {
+  const board = evidenceBoard(runs(), { width: 500, height: 400 });
+  const [finished, unfinished] = board.split('<g class="mark').slice(1);
+  assert.match(finished!, /aria-label="Attention, full run at \$400k: 32\.0 ±2 \(Q2 2017\)"/);
+  assert.match(unfinished!, /aria-label="Attention, unfinished run, last forecast at \$240k: 20\.0 ±8 \(Q2 2017\)"/);
+  assert.match(finished!, /class="run-ring"/);
+  assert.match(unfinished!, /class="run-ring unfinished"/);
+  const kinds = [...evidenceTable(runs()).matchAll(/<tr><td>Attention<\/td><td>([^<]*)/g)].map((m) => m[1]);
+  assert.deepEqual(kinds, ["Unfinished run", "Full run"]);
+});
+
+test("after an unfinished run, the message says what came back and what the evidence board gained", () => {
+  const ended = (kind: "killed" | "lost", refund: number, evidence: Partial<Evidence> = {}): Game => {
+    const e = { ...runs().evidence[1]!, ...evidence };
+    const run = { modality: e.modality, family: e.family, budget: e.cost, techniques: [], stage: 1, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null };
+    return { ...newGame(1), evidence: [e], lastRun: { kind, run, refund, score: null, adopted: false } };
+  };
+  assert.equal(unfinishedNews(ended("killed", 150, { effective: 400 })),
+    "You killed the run and recovered $150k, half of what was unspent. The evidence board keeps its last forecast: Attention, 20.0 ±8 at $400k.");
+  // Rolling back or a dear modality makes a budget count as less.
+  assert.equal(unfinishedNews(ended("lost", 0)),
+    "The run was lost, and none of its $400k came back. The evidence board keeps its last forecast: Attention, 20.0 ±8 at what counts as $240k.");
+  assert.match(unfinishedNews(ended("lost", 0, { modality: "image" })), /: Attention on images, 20\.0/);
+});
+
+test("the kill button says what would come back", () => {
+  const running = apply({ ...smooth(), cash: 1100 }, { type: "train", family: "Attention", budget: 1000 });
+  assert.match(killChoice(running.run!), /recover \$375k/);
+  assert.match(killChoice(apply(running, { type: "continue" }).run!), /recover \$250k/);
+});
+
+test("the key explains unfinished runs once there's one to see", () => {
+  assert.match(legend(runs(), "text"), /Unfinished run/);
+  assert.doesNotMatch(legend(runs(), "image"), /Unfinished run/);
+  assert.doesNotMatch(legend(newGame(1), "text"), /Unfinished run/);
+});
+
+test("the wide range of an early forecast stays inside the board", () => {
+  const [run, unfinished] = runs().evidence;
+  const board = (reading: number) => evidenceBoard({ ...newGame(1), evidence: [run!, { ...unfinished!, reading }] }, { width: 500, height: 400 });
+  for (const reading of [-6, 70]) {
+    const ys = [...board(reading).matchAll(/class="bar[^>]* y1="([\d.-]+)" y2="([\d.-]+)"/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
+    assert.equal(ys.length, 4);
+    assert.ok(ys.every((y) => y >= 24 && y <= 362), `${reading}: ${ys}`);
+  }
 });
 
 test("the board of techniques says which products can't do without one", () => {
