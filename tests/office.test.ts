@@ -7,7 +7,7 @@ import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
-import { killChoice, unfinishedNews } from "../src/ui/runs.ts";
+import { killChoice, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
@@ -180,6 +180,39 @@ test("the kill button says what would come back", () => {
   const running = apply({ ...smooth(), cash: 1100 }, { type: "train", family: "Attention", budget: 1000 });
   assert.match(killChoice(running.run!), /recover \$375k/);
   assert.match(killChoice(apply(running, { type: "continue" }).run!), /recover \$250k/);
+});
+
+test("the player is told the chance of a spike before committing, and why it's raised", () => {
+  const start = { ...newGame(1), cash: 1e5, quarter: MODALITIES.video.opens };
+  assert.equal(spikeLine(start, "text", 400), "Spike chance 25%.");
+  assert.equal(spikeLine(start, "text", 1600), "Spike chance 42%, as it's 8 times the smallest run and you've tried nothing bigger.");
+  const tried = apply(start, { type: "test", family: "Recurrent", budget: 500 });
+  assert.equal(spikeLine(tried, "text", 1000), "Spike chance 25%.");
+  assert.equal(spikeLine(tried, "text", 1200), "Spike chance 27%, as it's 2.4 times your biggest experiment or finished run so far.");
+  assert.equal(spikeLine(tried, "text", 32000), "Spike chance 50%, as it's 64 times your biggest experiment or finished run so far.");
+  // What was tried on text says nothing about images.
+  assert.equal(spikeLine(tried, "image", 1600), "Spike chance 42%, as it's 8 times the smallest run and you've tried nothing bigger on images.");
+  assert.equal(spikeLine(apply(start, { type: "test", modality: "image", family: "Recurrent", budget: 500 }), "image", 2000),
+    "Spike chance 33%, as it's 4 times your biggest experiment or finished run on images so far.");
+  // A dear modality is judged by what the budget comes to there, for the smallest run too.
+  assert.equal(spikeLine(start, "video", 400), "Spike chance 25%.");
+});
+
+test("what's said about the chance of a spike is the same whatever the hidden truth is", () => {
+  const start = apply({ ...newGame(1), cash: 1e5 }, { type: "test", family: "Recurrent", budget: 500 });
+  const other: Game = { ...start, secret: newGame(5).secret };
+  assert.notDeepEqual(start.secret, other.secret);
+  assert.equal(spikeLine(start, "text", 3200), spikeLine(other, "text", 3200));
+});
+
+test("a run that could finish the company is called a bet, with how long it would last", () => {
+  const g = { ...newGame(1), cash: 1100 };
+  assert.equal(trainLabel(g, "text", "Attention", 1000), "Bet the company");
+  assert.equal(whatItLeaves(g, 1000), "<b class=\"bad\">If it fails, the company lasts 0.7 quarters on the $100k left. That won't cover this quarter's costs.</b>");
+  assert.equal(whatItLeaves({ ...g, cash: 1200 }, 1000), "<b class=\"bad\">If it fails, the company lasts 1.3 quarters on the $200k left.</b>");
+  assert.equal(trainLabel(g, "text", "Attention", 500), "Train Attention for $500k");
+  assert.equal(trainLabel(g, "image", "Attention", 500), "Train Attention on images for $500k");
+  assert.equal(whatItLeaves(g, 500), "Leaves $600k: 4.0 quarters of runway.");
 });
 
 test("the key explains unfinished runs once there's one to see", () => {
