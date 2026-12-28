@@ -4,6 +4,7 @@
  */
 import { ease, INK, Iso, LIME, noise, PAPER, shade, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
+import type { Sound } from "./sounds.ts";
 
 /** What the camera looks at, and how much closer it is than the scene's `size`. */
 export interface View { centre: [x: number, y: number, z: number]; closer: number }
@@ -21,6 +22,8 @@ export interface Scene {
   camera?(t: number): View;
   /** What a screen reader says is in the picture. */
   alt: string;
+  /** What there is to hear, in any order. Every cut-scene has some. The live office doesn't. */
+  sounds?: Sound[];
   draw(s: Iso, t: number): void;
 }
 

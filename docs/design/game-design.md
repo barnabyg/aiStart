@@ -26,7 +26,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers or train on, and to sell when money is short | |
 | **Team** | Researchers and engineers, who both limit how much you can run at once | Named staff, founder backgrounds |
 | **World** | Headlines, including about techniques, new modalities and a compute shortage | Events, safety and trust, regulation |
-| **App** | Cut-scenes, live office | Saving, sound |
+| **App** | Cut-scenes with sound, live office | Saving, sound outside the cut-scenes |
 
 Dates are loose. A player may ship a coding tool in 2019, years before anyone really did. The game already shuffles which architecture wins, so real history is never a guide.
 
@@ -734,7 +734,9 @@ No action is followed by more than two scenes. Only the end of a quarter can ear
 
 The same people turn up throughout: the player in an orange jumper, the same first team, hires, managers and board members. So do a plant and a bicycle. The office cat, a grey tabby, is in every scene, usually minding its own business: it turns up at the garage window on day one and is still there at every ending. A new scene needs it too, and it should be in the last moment. For people who ask their device for less motion, each scene is its last moment as a still picture.
 
-They change no rules. Until the game is over they use only what the player already knows, so a scene can't hint at a hidden truth.
+Each scene has sound: footsteps, machines, the cat, and people who talk in the right number of syllables but no words. Good news always brings the same four rising notes. The sounds are made in the browser as they're needed, so there are no recordings and the game is still one file. The scene keeps the time, so sound stops when the scene is skipped and waits when the tab is hidden. It's on to begin with, can be turned off from any scene, and stays that way in later games. The still pictures are silent.
+
+They change no rules. Until the game is over they use only what the player already knows, so a scene can't hint at a hidden truth, and neither can its sound.
 
 # What was never tested
 

@@ -9,6 +9,10 @@ import {
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
+import {
+  beep, bell, birds, claps, click, crickets, crowd, joy, LANDS_AFTER, meow, mrow, paws, purr, scribble, snore, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
+} from "./sounds.ts";
+import type { Sound } from "./sounds.ts";
 
 /** What the first customer across town has to say, and which building they say it from. */
 const FIRST_ORDER: Record<ProductId, string> = {
@@ -29,6 +33,13 @@ export function launch(product: ProductId): Scene {
   return {
     length: 6.4, night: true, centre: wide.centre, size: [500, 370],
     alt: `A ${offices ? "business district" : "neighbourhood"} at night. On the roof of your small office, with your team and the cat around you, you press a button. Rings of light spread out from the aerial, windows light up as they pass, and a voice from across town says: "${FIRST_ORDER[product]}"`,
+    sounds: [
+      ...crickets(0, 1, 0.012), ...click(PRESS, 0.6),
+      // One for each ring of light, and one for some of the windows it reaches.
+      ...[0, 2, 4].flatMap((after) => bell(PRESS + 0.15 + after, 19, 0.15 - after * 0.02, 1.6)), ...joy(PRESS + 0.35), ...claps(PRESS + 0.45, 2.7, 3),
+      ...Array.from({ length: 16 }, (_, i) => bell(1.9 + i * 0.17 + noise(i) * 0.1, [12, 14, 16, 19, 21, 24][Math.floor(noise(i + 20) * 6)]!, 0.035, 0.5)).flat(),
+      ...speak(4.95, FIRST_ORDER[product], offices ? VOICES.suit : VOICES.stranger),
+    ],
     camera: (t) => pan(t, PRESS + 0.1, 2.2, { centre: [mid, mid, 1.5], closer: 3 }, wide),
     draw(s, t) {
       const { ctx } = s;
@@ -179,6 +190,15 @@ export function coding(product: ProductId): Scene {
     alt: `Someone at home types a request, stretches and walks off to an armchair. Behind them, a big screen carries on alone: ${typed
       ? "it finds a bug, turns a row of red tests green and apologises. Their cat curls up on the warm laptop"
       : "an app for feeding a cat builds itself, and the pointer tries it out. Their cat has three dinners"}. The sky outside gets light, and the office cat looks in at the window. They're asleep before it's done.`,
+    sounds: [
+      ...crickets(0, 3.6, 0.012), ...typing(0.5, 1.4), { kind: "voice", at: LEAVES, lasts: 0.55, loud: 0.12, held: true, pitches: [260, 330, 190], mouth: [0.2, 1, 0.3] },
+      ...steps(LEAVES + 0.4, LEAVES + 1.5), ...thud(LEAVES + 1.62, 1.4, 0.25), ...snore(4.4), ...snore(6.1),
+      ...(typed
+        ? [...[1.9, 2.6, 3.3].flatMap((at) => beep(at, 12, 0.04)), ...Array.from({ length: 9 }, (_, i) => beep(3.9 + i * 0.13, i * 2, 0.04)).flat(), ...tap(4.25, 700, 0.15), ...purr(4.7, 8), ...bell(5.2, 24, 0.12)]
+        : [...[1.9, 2.5, 3.1, 3.6].flatMap((at, i) => bell(at, i * 4 + 4, 0.1, 0.4)),
+          ...DINNERS.flatMap((at) => [...click(at, 0.3), ...Array.from({ length: 6 }, (_, k) => tap(at + 0.2 + k * 0.035, 2300 + noise(k) * 900, 0.2)).flat(), ...tap(at + 0.36, 800, 0.14), ...tap(at + 0.45, 800, 0.14)])]),
+      ...birds(5.1, 7.6),
+    ],
     draw(s, t) {
       // The whole night goes by.
       const dawn = ease(t, 4, 2.2);
@@ -264,12 +284,21 @@ export function coding(product: ProductId): Scene {
   };
 }
 
+/** The last of them is the one to worry about. */
+const BOARD_VOICES = [185, 150, VOICES.suit] as const;
+
 export function board(amount: number): Scene {
   const bundles = clamp(Math.round(amount / 200), 3, 24);
   const FALL = 3.35, COUNTED = FALL + 1.4, ASKS = 6;
   return {
     length: 7.2, night: false, centre: [4.4, 3, 1.1], size: [420, 330],
     alt: "Three people in suits, with briefcases, file into a meeting room and sit down. The cat follows them in and takes the last chair. You sign a contract and bundles of money thump on to the table. They nod. Then all of them turn to look at you, the cat included, and one asks about revenue. You shrink.",
+    sounds: [
+      ...[0, 1, 2].flatMap((i) => steps(0.2 + i * 0.45, 1.5 + i * 0.45, 10)), ...paws(1.6, 2.7), ...tap(3.05, 500, 0.15), ...tap(1.9 + LANDS_AFTER, 1700, 0.15), ...scribble(2.6, 3.2, 0.13),
+      ...Array.from({ length: bundles }, (_, b) => thud(FALL + b * ((COUNTED - FALL) / bundles) + LANDS_AFTER, 0.8, 0.3)).flat(), ...joy(COUNTED + 0.1),
+      ...speak(4.95, "Love it.", BOARD_VOICES[0]), ...speak(5.35, "Love it.", BOARD_VOICES[1]), ...speak(ASKS + 0.05, "And the revenue?", BOARD_VOICES[2]),
+      { kind: "tone", wave: "sine", at: ASKS + 0.6, lasts: 0.7, loud: 0.09, held: true, pitch: 620, to: 190 },
+    ],
     camera: (t) => pan(t, 2, 3.5, { centre: [4.4, 3, 1.1], closer: 1 }, { centre: [4.3, 2.8, 1.15], closer: 1.08 }),
     draw(s, t) {
       room(s, 9, 6, 3.3, "#eef3e2", "#c3d2b0");
@@ -344,6 +373,14 @@ export function hire(role: Role): Scene {
   return {
     length: 6.2, night: false, centre: [4.7, 3.4, 0.9], size: [440, 345],
     alt: `Your team is at work in a small office, and the cat is asleep on the empty desk. A new colleague walks in with a box, stops to look round, and unpacks a small plant at the empty desk while everyone waves. The cat moves into the box. They ask "${engineer ? "Who wrote this?" : "Is that axis labelled?"}" and everyone sinks behind their screens. The cat sinks into the box.`,
+    sounds: [
+      ...typing(0, 0.75), ...typing(0.05, 0.7, 0.1), ...steps(0.45, 1.1), ...steps(1.8, 2.5), ...tap(2.65, 600, 0.25),
+      ...[VOICES.first, VOICES.you, VOICES.second, VOICES.eldest].flatMap((pitch, i) => speak(2.8 + i * 0.13, "Hi", pitch, 0.18)), ...speak(3.4, "Hello", VOICES.stranger, 0.2),
+      ...tap(3.2 + LANDS_AFTER, 900, 0.3), ...scribble(3.3, 3.75, 0.07), ...purr(3.8, 4.7, 0.09), ...speak(SAYS + 0.05, engineer ? "Who wrote this?" : "Is that axis labelled?", VOICES.stranger),
+      // Down they go, one chair at a time.
+      ...[0.1, 0, 0.22, 0.4].flatMap((after, i): Sound[] => [{ kind: "tone", wave: "triangle", at: SAYS + 0.6 + after, lasts: 0.35, loud: 0.07, held: true, pitch: 520 - i * 60, to: 190 }]),
+      ...mrow(5.7, 1, 0.1),
+    ],
     draw(s, t) {
       officeWalls(s);
       [YOU, ...TEAM].forEach((who, i) => {
@@ -402,16 +439,23 @@ const wobble = (t: number, tended: number[]) => {
   return clamp((t - last) / 1.9) ** 1.6;
 };
 
+/** Your round of the plates: where you are when, before there's anybody to help. */
+const rounds: [at: number, pole: number][] = [[0, 0], [0.75, 2], [1.45, 1], [2.15, 0], [2.8, 1]];
+
 export const managers: Scene = {
   length: 6.8, night: false, centre: [4.8, 3.2, 1.2], size: [440, 370],
   alt: "You run between three spinning plates on poles, keeping them all up. Two people with lanyards walk in, one with a clipboard, steady the plates and set a fourth one spinning. The cat walks in behind them, wearing a lanyard of its own. You're left with empty hands. One of them says: \"Quick catch-up?\"",
+  sounds: [
+    { kind: "tone", wave: "sine", at: 0, lasts: 3.6, loud: 0.035, held: true, flutter: 5, pitch: 1180, to: 1320 }, { kind: "tone", wave: "sine", at: 0, lasts: 3.8, loud: 0.03, held: true, flutter: 7, pitch: 930, to: 890 },
+    ...rounds.slice(1).flatMap(([at, pole]) => [...steps(at - 0.4, at - 0.02, 13), ...bell(at, 12 + pole * 2, 0.12, 0.5)]),
+    ...steps(1.9, 2.8), ...steps(2.3, 3.5), ...paws(3, 4.6), ...tune(3.4, [0, 4]), ...bell(4.05, 19, 0.14), ...tune(4.6, [7, 12]),
+    ...speak(5.65, "Quick catch-up?", VOICES.stranger), ...tune(6.4, [1, -4], 0.22, 0.12),
+  ],
   camera: (t) => pan(t, 1.9, 1.6, { centre: [4.2, 2.9, 1.25], closer: 1.2 }, { centre: [4.8, 3.2, 1.2], closer: 1 }),
   draw(s, t) {
     const { ctx } = s;
     officeWalls(s);
     const HELD = [3.6, 3.6, 3, 4.4], POLES = [1.5, 3.7, 5.9, 8.1], ROW = 3.1, TALL = 2.15;
-    /** Your round: where you are when, before there's anybody to help. */
-    const rounds: [at: number, pole: number][] = [[0, 0], [0.75, 2], [1.45, 1], [2.15, 0], [2.8, 1]];
     let x = POLES[0]!, running = false;
     rounds.slice(1).forEach(([at, pole], i) => {
       const p = ease(t, at - 0.42, 0.42);
@@ -509,6 +553,13 @@ export function takeoff(market: Market): Scene {
   return {
     length: 6.6, night: false, centre: wide.centre, size: [500, 400],
     alt: `Your small orange office has a hatch on the street, and one customer. You look bored on the roof, where the cat is asleep on top of the "Now serving" sign. Then ${offices ? "people in suits" : "people in bright jumpers"} pour in and the queue doubles back twice and reaches the end of the street, while the ${offices ? "office blocks" : "houses"} behind light up. The cat sits up to look. You hold your head in your hands.`,
+    sounds: [
+      ...purr(0, 1.4, 0.09), ...bell(0.5, 24, 0.1), ...crowd(FLOOD - 0.2, 9), ...steps(FLOOD - 0.4, 3.6, 12), ...steps(FLOOD, 4, 13), ...steps(FLOOD + 0.2, 4.4, 11),
+      ...whoosh(FLOOD, 0.9, 0.12, 300, 1400), ...tune(FLOOD + 0.55, [0, 4, 7, 12, 16, 19]), ...mrow(FLOOD + 0.8),
+      // The bell on the counter, at first now and then.
+      ...Array.from({ length: 14 }, (_, i) => bell(6.4 - 4.2 * (1 - i / 13) ** 0.8, 24, 0.08, 0.5)).flat(),
+      ...Array.from({ length: 6 }, (_, i) => speak(2.6 + i * 0.62, ["Excuse me", "Is this the queue?", "Hello?", "After you", "One, please", "How long?"][i]!, 120 + noise(i) * 160, 0.11)).flat(),
+    ],
     camera: (t) => pan(t, FLOOD + 0.1, 2.2, { centre: [6, 3, 1.7], closer: 1.75 }, wide),
     draw(s, t) {
       s.box(-1, -1, -0.3, 13.2, 11, 0.3, "#b9c6b0");
@@ -582,13 +633,22 @@ export function takeoff(market: Market): Scene {
   }
 }
 
+/** The bell, then the coin: out of the drawer, over the edge of the table and down on its side. */
+const DING = 2.55, OUT = 2.95, EDGE = 4.05, FLAT = 5;
+
 export const profit: Scene = {
   length: 6.8, night: true, centre: [4.6, 3.1, 1.1], size: [410, 340],
   alt: "Evening in the office. A colleague works an adding machine whose paper tape, all in red, runs off the table and across the floor. The last line prints in green, and a single gold coin rolls out. Everyone watches it cross the table and drop. The cat puts a paw on it, and everyone cheers.",
+  sounds: [
+    ...Array.from({ length: 12 }, (_, i) => [...tap(0.05 + i * 0.1745, 1300, 0.28), ...tap(0.1 + i * 0.1745, 2100, 0.14)]).flat(), ...tap(DING - 0.1, 1300, 0.3),
+    ...bell(DING, 26, 0.3, 1.4), ...whoosh(DING + 0.15, 0.2, 0.1, 500, 900), ...tap(DING + 0.33, 500, 0.4),
+    ...bell(OUT + 0.35, 31, 0.12, 0.4), { kind: "hiss", at: OUT + 0.35, lasts: EDGE - OUT - 0.35, loud: 0.06, held: true, flutter: 7, pitch: 3600, to: 2700, narrow: 9 },
+    // Three bounces, each lower than the last.
+    ...[0, 0.21, 0.42].flatMap((after, i) => bell(EDGE + 0.35 + after, 31, 0.2 - i * 0.05, 0.6)), ...tap(FLAT + 0.1, 380, 0.25), ...joy(FLAT + 0.35), ...claps(FLAT + 0.4, 6.8), ...meow(6.2, 1, 0.15),
+  ],
   camera: (t) => (t < 3 ? pan(t, 0.2, 2.2, { centre: [4.6, 3.1, 1.1], closer: 1.05 }, { centre: [4.2, 2.8, 1.1], closer: 1.42 }) : pan(t, 3.4, 1.3, { centre: [4.2, 2.8, 1.1], closer: 1.42 }, { centre: [4.6, 3.1, 1.1], closer: 1 })),
   draw(s, t) {
     const { ctx } = s;
-    const DING = 2.55, OUT = 2.95, EDGE = 4.05, FLAT = 5;
     room(s, 9, 6.2, 3.4, "#c9cdb8", "#a9a78a");
     for (const x of [0.8, 5.6]) s.on("left", x, 0, 2.9, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 40);

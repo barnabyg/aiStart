@@ -1,6 +1,7 @@
-/** Plays one cut-scene on a canvas, fitted into the space above its caption. */
+/** Plays one cut-scene on a canvas, fitted into the space above its caption, with its sound. */
 import { Iso } from "./iso.ts";
 import type { Scene } from "./props.ts";
+import { Speaker } from "./speaker.ts";
 
 export class Cinema {
   private time = 0;
@@ -13,12 +14,15 @@ export class Cinema {
   private readonly caption: HTMLElement;
   private readonly scene: Scene;
   private readonly onDone: () => void;
+  private readonly speaker: Speaker;
 
-  constructor(canvas: HTMLCanvasElement, caption: HTMLElement, scene: Scene, onDone: () => void) {
+  constructor(canvas: HTMLCanvasElement, caption: HTMLElement, scene: Scene, sound: boolean, onDone: () => void) {
     this.canvas = canvas;
     this.caption = caption;
     this.scene = scene;
     this.onDone = onDone;
+    // A still picture has no moments for the sounds to go with.
+    this.speaker = new Speaker(this.still ? [] : scene.sounds ?? [], sound);
     if (this.still) {
       this.time = scene.length;
       this.finish();
@@ -27,7 +31,13 @@ export class Cinema {
     this.watcher.observe(canvas);
   }
 
+  /** Turns the sound on or off without disturbing the picture. */
+  sound(on: boolean) {
+    this.speaker.turn(on);
+  }
+
   stop() {
+    this.speaker.stop();
     cancelAnimationFrame(this.frame);
     this.watcher.disconnect();
   }
@@ -41,6 +51,7 @@ export class Cinema {
     // Capped, so that switching tabs pauses the scene instead of jumping ahead.
     this.time += Math.min(0.1, this.last ? (now - this.last) / 1000 : 0);
     this.last = now;
+    this.speaker.reach(this.time);
     this.paint();
     if (!this.done && this.time >= this.scene.length) this.finish();
     this.frame = requestAnimationFrame(this.tick);

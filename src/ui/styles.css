@@ -447,6 +447,7 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .scene h2 { font-size: 30px; }
   .scene p { font-size: 16px; }
   .scene-buttons { grid-template-columns: auto auto; justify-content: space-between; align-items: center; }
+  .scene-buttons .primary { grid-row: span 2; }
   .theatre { padding: 18px 16px; }
   .theatre[open] { grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
   .theatre .meter b { font-size: 40px; }
