@@ -11,6 +11,7 @@ import {
 } from "./game.ts";
 import type { Action, Cluster, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
+import { yearOf } from "./words.ts";
 
 type RunPolicy = (g: Game, run: TrainingRun) => Action;
 
@@ -653,7 +654,7 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     idleAfterLaunch: launched.quarters ? launched.idle / launched.quarters : null,
     noWorkAfterLaunch: launched.quarters ? launched.noWork / launched.quarters : null,
     years: years.map((y, i) => ({
-      year: 2017 + i,
+      year: yearOf(4 * i + 1),
       affords: y.playing ? y.affords / y.playing : 0,
       lost: y.lost / games,
       workAfterLaunch: y.quarters ? y.work / y.quarters : null,

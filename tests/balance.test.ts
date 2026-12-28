@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import { betsCompany, finishedTechniques, freeCompute, inShortage, machinesWouldSave, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
+import { yearOf } from "../src/sim/words.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player, Summary, Year } from "../src/sim/players.ts";
 
@@ -55,7 +56,7 @@ test("in ordinary play, selling in one market is safe enough and still beats pla
 // target is most games in every year, and 2018 just misses it: 49-50% over many games, and a few points either way over as few as these.
 test("the careful player can afford a run that matches the frontier in about half of games in 2018 and most in every other year, and still fails in some", () => {
   const { years, ousted, bankrupt } = run("Experiments at two sizes");
-  assert.deepEqual(years.map((y) => y.year), [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]);
+  assert.deepEqual([years[0]!.year, years.at(-1)!.year, years.length], [2017, yearOf(CONFIG.quarters), CONFIG.quarters / 4]);
   for (const { year, affords } of years) assert.ok(affords > (year === 2018 ? 0.43 : 0.5), `${year}: ${affords} of games`);
   // The target is 2-10%. Over many games it's about 5%, and these limits leave room for luck over as few as these.
   assert.ok(ousted + bankrupt > 0.02, `it should never be sure to survive: lost ${ousted + bankrupt}`);
@@ -294,11 +295,11 @@ test("how busy a player is counts only the quarters that begin with a product on
     },
   };
   const s = summarise(everyOtherQuarter, 1);
-  assert.equal(s.bankrupt, 0, "the game should run its full 32 quarters");
-  // Quarters 2 to 31: 15 busy ones of 3 focus and 15 idle ones. The first quarter's 3 focus came
-  // before the launch, and by the last nothing is on sale.
-  assert.equal(s.focusAfterLaunch, 45 / 30);
-  assert.equal(s.idleAfterLaunch, 15 / 30);
+  assert.equal(s.bankrupt, 0, "the game should run its full length");
+  // From quarter 2 to the last but one, half are busy ones of 3 focus and half are idle. The first
+  // quarter's 3 focus came before the launch, and by the last nothing is on sale.
+  assert.equal(s.focusAfterLaunch, 1.5);
+  assert.equal(s.idleAfterLaunch, 0.5);
   assert.equal(s.workAfterLaunch, 0);
   assert.equal(s.noWorkAfterLaunch, 1, "gigs aren't work");
 });

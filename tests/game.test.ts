@@ -37,6 +37,13 @@ function withModel(capability: number, seed = 1): Game {
   return g;
 }
 
+/** Does something with the game set to last this many quarters, and then puts its length back. */
+function lasting<T>(quarters: number, then: () => T): T {
+  const usual = C.quarters;
+  C.quarters = quarters;
+  try { return then(); } finally { C.quarters = usual; }
+}
+
 const research = (technique: TechniqueId): Action => ({ type: "research", technique });
 
 /** Works on a technique until it's finished, one step a quarter. */
@@ -606,8 +613,8 @@ test("buying machines is refused, with the reason, without the focus or the cash
   assert.equal(blocked({ ...g, focus: 0 }, buy), "Needs 1 focus.");
   assert.equal(blocked({ ...g, cash: 999 }, buy), "Not enough cash.");
   assert.equal(blocked({ ...runWith(true), cash: 5000 }, buy), "A training run is in progress.");
-  assert.equal(blocked({ ...g, quarter: 31 }, buy), null);
-  assert.equal(blocked({ ...g, quarter: 32, focus: 0 }, buy), "They'd arrive after the game ends.");
+  assert.equal(blocked({ ...g, quarter: C.quarters - 1 }, buy), null);
+  assert.equal(blocked({ ...g, quarter: C.quarters, focus: 0 }, buy), "They'd arrive after the game ends.");
 });
 
 test("a cluster sells at once and without focus, for 40% of the normal price in its first quarter and 5% less each quarter after", () => {
@@ -693,14 +700,15 @@ test("machines still owned at the end add the player's share of what they'd sell
   const g = { ...withModel(60), quarter: C.quarters, cash: 1000, stake: 0.5 };
   const over = (...bought: number[]) => apply({ ...withMachines(g, ...bought) }, end);
   const without = over();
-  for (const [bought, worth] of [[[31], 400], [[29, 30], 361 + 380], [[31, 32], 800]] as const) {
-    const after = over(...bought);
+  // How many quarters before the last each was bought.
+  for (const [ago, worth] of [[[1], 400], [[3, 2], 361 + 380], [[1, 0], 800]] as const) {
+    const after = over(...ago.map((n) => C.quarters - n));
     // Upkeep has been paid on those that had arrived, and nothing is on sale for them to save on.
-    const upkeep = 50 * bought.filter((q) => q < 32).length;
+    const upkeep = 50 * ago.filter((n) => n > 0).length;
     near(finalScore(after) - finalScore(without), 0.5 * (worth - upkeep));
     assert.equal(valuation(after), valuation(without));
   }
-  assert.equal(finalScore(apply({ ...withMachines(g, 31), cash: 100 }, end)), 0, "they don't save a company that has failed");
+  assert.equal(finalScore(apply({ ...withMachines(g, C.quarters - 1), cash: 100 }, end)), 0, "they don't save a company that has failed");
 });
 
 test("a killed run leaves its last forecast as evidence, sharper the later it ended, and no model", () => {
@@ -1053,8 +1061,10 @@ test("rounds are at least six quarters apart, and until then you're told when th
 
 test("a round too late for another says so instead of naming a quarter after the end", () => {
   const raisedIn = (quarter: number) => blocked(apply({ ...withModel(90), quarter }, raise()), raise());
-  assert.match(raisedIn(C.quarters - 6)!, /raise again from Q4 2024/);
-  assert.equal(raisedIn(C.quarters - 5), "Investors want six quarters between rounds, and the game ends before then.");
+  for (const [quarters, last] of [[32, "Q4 2024"], [40, "Q4 2026"]] as const) lasting(quarters, () => {
+    assert.ok(raisedIn(quarters - 6)!.includes(`raise again from ${last}`));
+    assert.equal(raisedIn(quarters - 5), "Investors want six quarters between rounds, and the game ends before then.");
+  });
 });
 
 test("a later round needs the quarter just ended to have met the board's target", () => {
@@ -1147,6 +1157,17 @@ test("the game ends after Q4 2024 and scores true capability, not the benchmark"
   const over = apply(g, end);
   assert.deepEqual([over.outcome, over.quarter], ["finished", 32]);
   near(finalScore(over), 3000 + 250 * (60 - 62.5 + 8) + 850);
+});
+
+test("a longer game plays on past 2024, and ends as the shorter one does", () => {
+  lasting(40, () => {
+    const g = withModel(60);
+    assert.equal(apply({ ...g, quarter: 32 }, end).quarter, 33);
+    const over = apply({ ...g, quarter: 40 }, end);
+    assert.deepEqual([over.outcome, over.quarter], ["finished", 40]);
+    // The best rival is at 74.5 by then, too far ahead for the model to count for anything.
+    near(finalScore(over), 3000 + 850);
+  });
 });
 
 test("strengths are one breakthrough, one dead end and four solid, and any technique can be either extreme", () => {
@@ -1509,16 +1530,16 @@ test("adoption leaves the game's own dice and its other headlines as they were",
   }
 });
 
-test("no headline is told twice in a game, whichever lab it's about", () => {
-  for (let seed = 0; seed < 50; seed++) {
+test("no headline is told twice in a game, whichever lab it's about and however long it lasts", () => {
+  for (const quarters of [32, 40]) for (let seed = 0; seed < 50; seed++) lasting(quarters, () => {
     let g: Game = { ...newGame(seed), cash: 1e5 };
     while (!g.outcome) g = apply(g, end);
     const told = g.headlines.map((h) => RIVALS.reduce((text, r) => text.replace(r, "A lab"), h.text));
     const openings = Object.values(MODALITIES).filter((m) => m.opens > 1).length;
     // The last two are the start and the end of the shortage.
     assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length + openings + 2);
-    assert.equal(new Set(told).size, told.length, `seed ${seed}`);
-  }
+    assert.equal(new Set(told).size, told.length, `seed ${seed}, ${quarters} quarters`);
+  });
 });
 
 test("once rivals have a technique, each product's best rival gains half of what that product would get from it", () => {
@@ -1993,7 +2014,7 @@ test("image work goes by the image profiles, and image rivals start at 10 and ga
   const big = { ...imageTest, size: 6400 } as Action;
   const readings = Array.from({ length: 200 }, (_, i) => apply({ ...g, rng: i * 7919 }, big).evidence[0]!.reading);
   assert.ok(Math.abs(readings.reduce((a, b) => a + b, 0) / readings.length - 68) < 0.6, "a scaler reaches 5 + 9 x 7 at $6.4M");
-  assert.deepEqual([OPENS, OPENS + 1, 32].map((q) => frontierAt(q, "image")), [10, 13, 55]);
+  assert.deepEqual([OPENS, OPENS + 1, OPENS + 15].map((q) => frontierAt(q, "image")), [10, 13, 55]);
 });
 
 test("the image generator needs an image model and an engineer, and sells to Consumer with 0.7 of the API's demand", () => {

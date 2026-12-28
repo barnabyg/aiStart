@@ -239,7 +239,7 @@ test("a size reads as compute, never as money", () => {
 test("the rent of a size is shown at today's price", () => {
   assert.equal(rentLine(at(1), 400), "Rent today: <b>$400k</b>.");
   assert.equal(rentLine(at(5), 1000), "Rent today: <b>$922k</b>, at 92% of the Q1 2017 price.");
-  assert.equal(rentLine(at(CONFIG.quarters), 1000), "Rent today: <b>$535k</b>, at 53% of the Q1 2017 price.");
+  assert.equal(rentLine(at(32), 1000), "Rent today: <b>$535k</b>, at 53% of the Q1 2017 price.");
 });
 
 /** A quarter of a game in which compute runs short from a chosen one. */
@@ -267,7 +267,7 @@ test("the player is told which way the price is going, that a shortage is coming
     [22, "A shortage has doubled the price. It halves in Q3 2022."],
     [23, `${falls}. The shortage ended in Q3 2022.`],
     // There's no later quarter for it to fall in.
-    [32, "The shortage ended in Q3 2022."],
+    [CONFIG.quarters, "The shortage ended in Q3 2022."],
   ] as const) assert.equal(priceNote(shortFrom(19, quarter)), says, `quarter ${quarter}`);
 });
 
@@ -392,9 +392,9 @@ test("selling takes a second step, which says what it leaves and what changes, o
 });
 
 test("the end screen says what machines added to the player's score, and nothing without any", () => {
-  const over = (...bought: number[]): Game => ({ ...owning(32, 400, ...bought), stake: 0.5, outcome: "finished" });
+  const over = (...bought: number[]): Game => ({ ...owning(CONFIG.quarters, 400, ...bought), stake: 0.5, outcome: "finished" });
   assert.equal(machinesInScore(over()), "");
-  assert.equal(machinesInScore(over(31, 30)), " That counts $390k for your machines, at what they'd sell for.");
+  assert.equal(machinesInScore(over(CONFIG.quarters - 1, CONFIG.quarters - 2)), " That counts $390k for your machines, at what they'd sell for.");
 });
 
 test("the office shows the machines you own from the quarter they arrive, and those on their way, apart from rented racks", () => {
@@ -467,7 +467,7 @@ test("until the shortage starts, the office and what people say are the same whe
 
 test("the end screen says when the shortage came, unless the game ended first", () => {
   assert.equal(shortageTruth(shortFrom(15, 14)), "");
-  for (const quarter of [15, 18, 19, 32]) assert.match(shortageTruth(shortFrom(15, quarter)), /Q3 2020/);
+  for (const quarter of [15, 18, 19, CONFIG.quarters]) assert.match(shortageTruth(shortFrom(15, quarter)), /Q3 2020/);
 });
 
 test("what the player reads about a run separates its size from its rent", () => {
@@ -664,6 +664,16 @@ test("the revenue chart has room for every quarter of the game", () => {
   const bars = [...svg.matchAll(/class="rev [^"]*" x="([\d.]+)"[^>]* width="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
   assert.equal(bars.length, CONFIG.quarters);
   bars.forEach(([x, wide], i) => assert.ok(wide > 4 && x + wide <= (bars[i + 1]?.[0] ?? width), `bar ${i + 1} at ${x}`));
+});
+
+test("two runs that land on top of each other at the biggest size are both on the board", () => {
+  const run = { kind: "run", modality: "text", family: "Attention", effective: 43200, size: 32000, cost: 32000, reading: 61, margin: 2, quarter: 28 } as const;
+  for (const width of [300, 420, 520]) {
+    const svg = evidenceBoard({ ...newGame(1), quarter: CONFIG.quarters, evidence: [run, run] }, { width, height: 300 });
+    const marks = [...svg.matchAll(/class="hit" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
+    assert.equal(new Set(marks).size, 2, "none hides another");
+    assert.ok(marks.every((x) => x > 34 && x < width - 5), `${marks} in ${width}`);
+  }
 });
 
 const IMAGES_OPEN = MODALITIES.image.opens;

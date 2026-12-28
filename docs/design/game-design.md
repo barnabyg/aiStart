@@ -34,7 +34,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 ## Shape of a game
 
-- 32 turns, one per quarter, Q1 2017 to Q4 2024.
+- 32 turns, one per quarter, Q1 2017 to Q4 2024. The length is `quarters` in `CONFIG`, and everything on screen that names the last year or counts the years works it out from that.
 - You start with $1,000k, 2 researchers, 1 engineer and 100% ownership.
 - You have **3 focus** per quarter: the founder's attention, and the limit on what you can do. A second funding round pays for managers, who add a fourth from the quarter after it.
 - The game ends after Q4 2024, at bankruptcy (cash below zero), or when the board ousts you.
@@ -728,7 +728,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | The managers arrive | The quarter their extra focus starts |
 | First new hire | The quarter they start |
 | First machines | The quarter the first machines the player bought arrive; other people's cats find out how warm they are |
-| Endings | Finished (a headquarters as tall as the final score), bankrupt or ousted |
+| Endings | Finished (a headquarters that's taller the higher the final score, up to 16 floors, or 20 if the game lasted ten years), bankrupt or ousted |
 
 No action is followed by more than two scenes. Only the end of a quarter can earn more, and the ones left over play when a later quarter ends, after anything newer. An ending always plays alone, so anything still waiting then is dropped. The first machines come second at the latest, so their scene never has to wait and can't play after they've gone.
 

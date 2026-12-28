@@ -1,5 +1,7 @@
+import { CONFIG as C } from "./config.ts";
+
 /** Small numbers in words, for text the player reads. */
-export const inWords = (n: number) => ["none", "one", "two", "three", "four", "five", "six"][n] ?? String(n);
+export const inWords = (n: number) => ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] ?? String(n);
 
 /** "a text model", "an image model". */
 export const modelOf = (modality: string) => `${/^[aeiou]/.test(modality) ? "an" : "a"} ${modality} model`;
@@ -9,4 +11,10 @@ export const money = (k: number) => {
   const n = Math.abs(k);
   return n >= 999.5 ? `${sign}$${(n / 1000).toFixed(2)}M` : `${sign}$${Math.round(n)}k`;
 };
-export const quarterName = (q: number) => `Q${((q - 1) % 4) + 1} ${2017 + Math.floor((q - 1) / 4)}`;
+/** The year a quarter falls in. */
+export const yearOf = (q: number) => 2017 + Math.floor((q - 1) / 4);
+export const quarterName = (q: number) => `Q${((q - 1) % 4) + 1} ${yearOf(q)}`;
+
+/** The year the game ends in, and how many it lasts. Any text that names either takes it from here. */
+export const lastYear = () => yearOf(C.quarters);
+export const yearsLong = () => lastYear() - yearOf(1) + 1;
