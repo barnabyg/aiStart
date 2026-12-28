@@ -5,7 +5,7 @@ import type { Market, ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, revenueChart } from "../src/ui/charts.ts";
-import { boardViews, choices, dearLine, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
+import { boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
@@ -231,6 +231,12 @@ test("the board turns between modalities once there's more than one, and until t
   assert.match(boardViews(at(IMAGES_OPEN), "image", "view"), /data-board-view="image" aria-pressed="true"/);
   assert.deepEqual([choices(at(IMAGES_OPEN - 1)), choices(at(IMAGES_OPEN))], [[], ["text", "image"]]);
   assert.deepEqual([modelWord(at(1), "text"), modelWord(at(IMAGES_OPEN), "text")], ["model", "text model"]);
+});
+
+test("the player is told how to read experiments, and once images open, that each modality needs its own", () => {
+  const advice = "How much an architecture improves with a bigger budget matters more than any one score.";
+  assert.equal(experimentAdvice(at(IMAGES_OPEN - 1)), advice);
+  assert.equal(experimentAdvice(at(IMAGES_OPEN)), `${advice} Each modality needs its own experiments.`);
 });
 
 test("a quarter that opens images says so, and no other does", () => {
