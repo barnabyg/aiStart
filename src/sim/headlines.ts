@@ -62,6 +62,7 @@ const ADOPTIONS: Record<TechniqueId, string> = {
   reasoning: "Rival labs all add reasoning effort. Their models now say 'hmm' first.",
   tools: "Tool use spreads to every rival lab. One model has already booked a meeting.",
   serving: "Efficient serving reaches every rival lab. Nobody will say who left the paper on the printer.",
+  training: "Rival labs all take up efficient training. Each says it had the idea first, in the shower.",
 };
 
 export const adoptionHeadline = (technique: TechniqueId) => ADOPTIONS[technique];
@@ -74,3 +75,7 @@ const OPENINGS: Record<Exclude<Modality, "text">, string> = {
 };
 
 export const openingHeadline = (modality: Exclude<Modality, "text">) => OPENINGS[modality];
+
+/** What the news says when compute runs short, and when there's enough again. Neither uses any dice. */
+export const SHORTAGE_STARTS = "There isn't enough compute to go round, and its price has doubled. Somebody is selling graphics cards out of a van.";
+export const SHORTAGE_ENDS = "The compute shortage is over, and prices have halved. The van now sells ice cream.";

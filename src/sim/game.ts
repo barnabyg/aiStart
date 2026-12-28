@@ -7,18 +7,31 @@
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, Modality, ModalitySettings, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
-import { adoptionHeadline, headlineFor, openingHeadline } from "./headlines.ts";
+import { adoptionHeadline, headlineFor, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
 import { inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
+
+/** Machines of the player's own, bought together. They arrive the quarter after. */
+export interface Cluster {
+  /** The quarter it was bought. */
+  bought: number;
+}
+
 export type Outcome = "finished" | "bankrupt" | "ousted";
 
 export interface Evidence {
-  kind: "test" | "run";
+  /** An "unfinished" run was killed or lost. Its reading is its last forecast, so it includes the luck of the run just as a "run" does. */
+  kind: "test" | "run" | "unfinished";
   modality: Modality;
   family: Family;
-  /** Budget after researcher and rollback effects: what the reading actually reflects. */
+  /** Size after researcher and rollback effects: what the reading actually reflects. */
   effective: number;
+  /** The compute it was given. */
+  size: number;
+  /** How much of that your own machines did. Missing if it was all rented. */
+  byMachines?: number;
+  /** The rent paid for the rest, even if a killed run got some of it back. */
   cost: number;
   reading: number;
   margin: number;
@@ -59,7 +72,12 @@ export interface Product {
 export interface TrainingRun {
   modality: Modality;
   family: Family;
-  budget: number;
+  /** The compute booked for it, how much of that your own machines did if any, and the rent paid for the rest at that quarter's price. */
+  size: number;
+  byMachines?: number;
+  rent: number;
+  /** What that size came to when it began, before any rollback. Nothing learned since makes a difference to it. */
+  effective: number;
   /** The techniques finished when it began, which are the ones the model will have. */
   techniques: TechniqueId[];
   /** Quarters of the run finished so far, 1 to 3. The run pauses after each. */
@@ -85,6 +103,8 @@ export interface QuarterRecord {
   revenue: number;
   /** What each product on sale brought in. Adds up to `revenue`. */
   sales: Partial<Record<ProductId, number>>;
+  /** What your machines saved on serving customers. */
+  saved: number;
   cash: number;
 }
 
@@ -99,6 +119,10 @@ export interface Game {
   researchers: number;
   engineers: number;
   arriving: Record<Role, number>;
+  /** Every cluster you have paid for, oldest first, including any still on its way. */
+  clusters: Cluster[];
+  /** The last quarter your machines worked on a run or an experiment, or null if they never have. `machinesBusy` says whether that's now. */
+  machinesUsed: number | null;
   evidence: Evidence[];
   /** Every model you have finished, oldest first, including any that scored worse than the last. */
   models: Model[];
@@ -131,16 +155,26 @@ export interface Game {
     strengths: Record<TechniqueId, Strength>;
     /** The quarter in which rivals adopt each technique. */
     adoptions: Record<TechniqueId, number>;
+    /** The quarter in which compute runs short. */
+    shortage: number;
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
   };
 }
 
+/** What compute is booked for: an experiment or a run. */
+export type Job = "test" | "train";
+
+/** An experiment or a run is chosen by its size. Lists of actions from before size and price were separate call that a budget. */
+type Sized = { size: number } | { budget: number };
+
+export const sizeOf = (a: Sized) => ("size" in a ? a.size : a.budget);
+
 export type Action =
   // Without a modality these mean text, so lists of actions from before there were others still replay.
-  | { type: "test"; modality?: Modality; family: Family; budget: number }
-  | { type: "train"; modality?: Modality; family: Family; budget: number }
+  // Without `machines` they rent everything, for the same reason. With it, your own machines do all they can first.
+  | ({ type: Job; modality?: Modality; family: Family; machines?: boolean } & Sized)
   | { type: "research"; technique: TechniqueId }
   | { type: "update" }
   | { type: "continue" }
@@ -153,11 +187,14 @@ export type Action =
   | { type: "scout" }
   | { type: "consult" }
   | { type: "hire"; role: Role }
+  | { type: "buy" }
+  // The oldest cluster that has arrived goes first.
+  | { type: "sell" }
   | { type: "raise"; amount: number }
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, raise: 2,
 } as const;
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
@@ -171,6 +208,9 @@ export const pastItsUse = (g: Game, type: keyof typeof FOCUS_COST) =>
   (type === "research" && nothingToResearch(g)) || (type === "update" && nothingToResearch(g) && g.models.length > 0 && !updateAdds(g).length);
 
 export const FORECAST_STAGES = C.forecastMargins.length;
+
+/** What killing a run would return now. The computers were booked up front, so it's only part of what's unspent. */
+export const killRefund = (run: TrainingRun) => run.rent * (1 - run.stage / (FORECAST_STAGES + 1)) * C.killReturns;
 
 // --- Derived values -------------------------------------------------------------------
 
@@ -198,6 +238,9 @@ const dealProfiles = (rng: Rng) => {
 /** Kept apart as well, so that a second takeoff left the first where it was. */
 const dateSecondTakeoff = (seed: number) => new Rng(seed ^ 0x1f83d9ab).int(C.secondTakeoffEarliest, C.secondTakeoffLatest);
 
+/** And once more, so that a shortage left everything else where it was. */
+const dateShortage = (seed: number) => new Rng(seed ^ 0x2f3a9c61).int(C.shortageEarliest, C.shortageLatest);
+
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const text = dealProfiles(rng);
@@ -216,6 +259,8 @@ export function newGame(seed: number): Game {
     researchers: C.startResearchers,
     engineers: C.startEngineers,
     arriving: { researcher: 0, engineer: 0 },
+    clusters: [],
+    machinesUsed: null,
     evidence: [],
     models: [],
     projects: [],
@@ -232,7 +277,7 @@ export function newGame(seed: number): Game {
     outcome: null,
     secret: {
       profiles: { text, image: dealt("image"), audio: dealt("audio"), video: dealt("video") }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
-      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), capabilities: [], run: null,
+      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), capabilities: [], run: null,
     },
   };
 }
@@ -252,8 +297,37 @@ export function frontierAt(quarter: number, modality: Modality = "text"): number
   return frontierStart + frontierGrowth * (quarter - opens);
 }
 
+/** The clusters that have arrived. Any others neither cost nor do anything yet. */
+export const arrivedClusters = (g: Game) => g.clusters.filter((c) => c.bought < g.quarter);
+
+/** The share of its first compute that a cluster still gives. One on its way counts as it will be when it arrives. */
+const ageing = (g: Game, c: Cluster) => (1 - C.clusterAgeing) ** Math.max(0, g.quarter - c.bought - 1);
+
+/** The compute all your machines give this quarter. */
+export const machineCompute = (g: Game) =>
+  arrivedClusters(g).reduce((sum, c) => sum + C.clusterCompute * ageing(g, c), 0);
+
+/** What a cluster sells for now, or on arrival if it's still on its way. It falls with its compute, and a shortage makes no difference. */
+export const resalePrice = (g: Game, c: Cluster) => C.clusterPrice * C.resaleShare * ageing(g, c);
+
+/** The cluster that would be sold next: the oldest that has arrived. */
+export const nextToSell = (g: Game): Cluster | undefined => arrivedClusters(g)[0];
+
+/** What everything you own would sell for, counting any still on its way at what it will fetch on arrival. */
+export const machinesWorth = (g: Game) => g.clusters.reduce((sum, c) => sum + resalePrice(g, c), 0);
+
+/** Whether your machines have worked on a run or an experiment this quarter. They can then do nothing else until the next. */
+export const machinesBusy = (g: Game) => g.machinesUsed === g.quarter;
+
+/** The compute your machines still have to give this quarter: all of it, or none. */
+export const freeCompute = (g: Game) => (machinesBusy(g) ? 0 : machineCompute(g));
+
+/** What your machines cost to run this quarter. */
+export const upkeep = (g: Game) => arrivedClusters(g).length * C.clusterUpkeep;
+
+/** What a quarter costs before anything is sold: the team, the overhead and any machines. */
 export const burn = (g: Game) =>
-  g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead;
+  g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead + upkeep(g);
 
 /** The share of revenue that serving customers takes for every product, before anything one adds of its own. */
 export const baseServingCost = (g: Game): number =>
@@ -262,14 +336,100 @@ export const baseServingCost = (g: Game): number =>
 /** The share of a product's revenue that goes on serving its customers. */
 export const servingCost = (g: Game, id: ProductId): number => baseServingCost(g) + (effortOf(g, id) === "high" ? C.highEffortCost : 0);
 
-/** What's left of some sales once the customers have been served, counting only products still on sale. */
-const afterServing = (g: Game, sales: Partial<Record<ProductId, number>>) =>
-  PRODUCT_IDS.filter((id) => onSale(g, id)).reduce((sum, id) => sum + (sales[id] ?? 0) * (1 - servingCost(g, id)), 0);
+type Sales = Partial<Record<ProductId, number>>;
 
-/** Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter. */
+const lastSales = (g: Game): Sales => g.history.at(-1)?.sales ?? {};
+
+/** Adds something up over the sales of the products still on sale. */
+const overSales = (g: Game, sales: Sales, each: (sold: number, id: ProductId) => number) =>
+  PRODUCT_IDS.filter((id) => onSale(g, id)).reduce((sum, id) => sum + each(sales[id] ?? 0, id), 0);
+
+/**
+ * What your machines save on serving the customers behind some sales. A unit of their compute covers a dollar
+ * of what serving costs, whatever compute rents for, and any left over is lost. It's nothing while they're busy.
+ */
+export const savedOnServing = (g: Game, sales = lastSales(g)) =>
+  Math.min(freeCompute(g), overSales(g, sales, (sold, id) => sold * servingCost(g, id)));
+
+/** What a cluster bought now would add to that in the quarter it arrives, if what's on sale sold as it did last quarter. */
+export function anotherWouldSave(g: Game): number {
+  const next = { ...g, quarter: g.quarter + 1 };
+  return savedOnServing({ ...next, clusters: [...g.clusters, { bought: g.quarter }] }) - savedOnServing(next);
+}
+
+/** What's left of some sales once the customers have been served, by your machines as far as they go. */
+const afterServing = (g: Game, sales: Sales) =>
+  overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales);
+
+/** The company once its busy machines are free again and those on their way have arrived. The rest are as they are now. */
+const machinesSettled = (g: Game): Game =>
+  ({ ...g, machinesUsed: null, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })) });
+
+/**
+ * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
+ * The rest of this quarter counts as it is. If machines are busy or on their way, every quarter after it
+ * counts with them all here and back with customers, both for what they cost and for what they save.
+ */
 export function runway(g: Game, cash = g.cash): number {
-  const net = burn(g) - afterServing(g, g.history.at(-1)?.sales ?? {});
+  const net = burn(g) - afterServing(g, lastSales(g));
+  if (net > 0 && cash < net) return cash / net;
+  if (machinesBusy(g) || arrivedClusters(g).length < g.clusters.length) return 1 + runway(machinesSettled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
+}
+
+/**
+ * When compute ran short, and the first quarter it was back to normal, or null while that's still to come.
+ * This is all anyone may know of the date until the game is over.
+ */
+export const shortageSoFar = ({ quarter, secret: { shortage } }: Game) =>
+  quarter < shortage ? null : { from: shortage, until: shortage + C.shortageQuarters };
+
+/** Whether there's a shortage now, which everyone can see. */
+export function inShortage(g: Game): boolean {
+  const dates = shortageSoFar(g);
+  return !!dates && g.quarter < dates.until;
+}
+
+/** What a unit of compute rents for this quarter. In Q1 2017 it was 1. */
+export const computePrice = (g: Game) => (1 - C.computePriceFall) ** (g.quarter - 1) * (inShortage(g) ? C.shortagePrice : 1);
+
+/** What an experiment or a run of this size would cost to rent for now, in full or for what your machines can't do. */
+export const rentFor = (g: Game, size: number, machines = false) =>
+  Math.max(0, size - (machines ? freeCompute(g) : 0)) * computePrice(g);
+
+/** The biggest size that this much cash would pay for now, renting it all or with your machines as well. */
+export const sizeFor = (g: Game, cash: number, machines = false) => cash / computePrice(g) + (machines ? freeCompute(g) : 0);
+
+/** What to note about an experiment or a run that your machines are about to help with, or nothing if they aren't. */
+const helpFor = (g: Game, size: number, machines = false) => machines && { byMachines: Math.min(size, freeCompute(g)) };
+
+/** How much of an experiment or a run was rented. */
+export const rentedFor = ({ size, byMachines = 0 }: Evidence | TrainingRun) => size - byMachines;
+
+/** The company once it has paid for an experiment or a run of this size, and put its machines to work on it if they're to help. */
+export const booked = (g: Game, size: number, machines = false): Game =>
+  ({ ...g, cash: g.cash - rentFor(g, size, machines), machinesUsed: machines ? g.quarter : g.machinesUsed });
+
+/** What a cluster of machines costs to buy now. A shortage doubles it, as it does rents, but it doesn't fall over the years as they do. */
+export const clusterPrice = (g: Game) => C.clusterPrice * (inShortage(g) ? C.shortagePrice : 1);
+
+/**
+ * What your machines would save this quarter on a run or an experiment of this size, which is the rent avoided,
+ * and what they'd save on customers instead, going by last quarter's sales.
+ */
+export const machinesWouldSave = (g: Game, size: number) =>
+  ({ run: Math.min(size, freeCompute(g)) * computePrice(g), customers: savedOnServing(g) });
+
+/** Whether machines would do better on a run or an experiment of this size than on customers, or are the only way to pay for it. */
+export function betterOnRun(g: Game, size: number): boolean {
+  const { run, customers } = machinesWouldSave(g, size);
+  return run > customers || rentFor(g, size) > g.cash;
+}
+
+/** Whether a run the company can pay for could finish it by going wrong. */
+export function betsCompany(g: Game, size: number, machines = false): boolean {
+  const rent = rentFor(g, size, machines);
+  return rent > 0 && rent <= g.cash && rent >= g.cash * C.betShare && runway(booked(g, size, machines)) < C.betRunway;
 }
 
 export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
@@ -278,12 +438,62 @@ export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
 export const consultIncome = (g: Game) =>
   Array.from({ length: g.gigs }, (_, i) => C.consultFee / 2 ** i).reduce((a, b) => a + b, 0);
 
-export const effectiveBudget = (g: Game, budget: number, modality: Modality = "text") =>
-  (budget * (1 + C.researcherBoost * (g.researchers - C.startResearchers))) / MODALITIES[modality].trainingCost;
+/** How much further efficient training makes every experiment and run go: nothing until it's finished, which is also when the player is told. */
+export const runsFurther = (g: Game): number => (isFinished(g, "training") ? C.runsFurtherWith[g.secret.strengths.training] : 0);
+
+/** What a size comes to once your researchers, efficient training and the modality have had their effect. Everything a run or an experiment shows goes by this. */
+export const effectiveSize = (g: Game, size: number, modality: Modality = "text") =>
+  (size * (1 + C.researcherBoost * (g.researchers - C.startResearchers)) * (1 + runsFurther(g))) / MODALITIES[modality].trainingCost;
+
+/**
+ * The size of the biggest experiment or finished run of a modality so far, with any architecture. It's never less than
+ * the smallest run would come to, so anyone can start small. Runs that were killed or lost don't count.
+ */
+const biggestSoFar = (g: Game, modality: Modality) =>
+  Math.max(effectiveSize(g, C.trainMinSize, modality), ...g.evidence.filter((e) => e.modality === modality && e.kind !== "unfinished").map((e) => e.effective));
+
+/** How many times the biggest size so far a run would be, and whether that's only the smallest run because nothing bigger has been tried. */
+export function leap(g: Game, size: number, modality: Modality = "text"): { times: number; untried: boolean } {
+  const biggest = biggestSoFar(g, modality);
+  return { times: effectiveSize(g, size, modality) / biggest, untried: biggest === effectiveSize(g, C.trainMinSize, modality) };
+}
+
+/** How likely a run is to spike, which goes by how big a leap it is. */
+export function spikeChance(g: Game, size: number, modality: Modality = "text"): number {
+  const doublings = Math.log2(leap(g, size, modality).times / C.safeLeap) / Math.log2(C.wildLeap / C.safeLeap);
+  return C.spikeChance + (C.spikeChanceMost - C.spikeChance) * Math.min(1, Math.max(0, doublings));
+}
 
 export function trueCapability(profile: Profile, effective: number): number {
   const p = PROFILES[profile];
   return p.base + p.slope * Math.log2(effective / 50);
+}
+
+/**
+ * What a full run of this effective size would probably score, going only by the player's own evidence
+ * for the architecture in that modality, or null if there is none. It's a straight line in doublings of
+ * size. How high the line sits comes from the evidence alone; how steeply it climbs starts as a guess
+ * and gives way to evidence at different sizes. The margin covers the luck of the run but not spikes.
+ */
+export function likelyScore(g: Game, family: Family, effective: number, modality: Modality = "text"): { score: number; margin: number } | null {
+  const seen = g.evidence.filter((e) => e.modality === modality && e.family === family).map((e) => ({
+    x: Math.log2(e.effective),
+    y: e.reading,
+    // A run's own luck stands between its reading, finished or not, and what the architecture usually does.
+    weight: 1 / (e.margin ** 2 + (e.kind === "test" ? 0 : C.runVariation ** 2)),
+  }));
+  if (!seen.length) return null;
+  const sum = (of: (e: (typeof seen)[number]) => number) => seen.reduce((total, e) => total + e.weight * of(e), 0);
+  const weight = sum(() => 1);
+  const [x, y] = [sum((e) => e.x) / weight, sum((e) => e.y) / weight];
+  const guess = 1 / C.likelyGainMargin ** 2;
+  const certainty = guess + sum((e) => (e.x - x) ** 2);
+  const gain = (guess * C.likelyGain + sum((e) => (e.x - x) * (e.y - y))) / certainty;
+  const away = Math.log2(effective) - x;
+  return {
+    score: y + gain * away,
+    margin: Math.sqrt(1 / weight + away ** 2 / certainty + C.runVariation ** 2 + C.finalMargin ** 2),
+  };
 }
 
 /** The highest-rated of some models, or null if there are none. The oldest wins a tie. */
@@ -357,15 +567,21 @@ export function estimate(g: Game, technique: TechniqueId): { points: number; mar
   return { points, margin: reading.margin };
 }
 
-/** The serving cost that a strength in points stands for, reading between the possible strengths. */
-export function servingCostAt(points: number): number {
+/** What a strength in points stands for, given what each possible strength does, reading between them. */
+function readBetween(does: Record<Strength, number>, points: number): number {
   const known = (Object.keys(STRENGTHS) as Strength[])
-    .map((s) => ({ points: STRENGTHS[s].points, cost: C.servingCostWith[s] })).sort((a, b) => a.points - b.points);
+    .map((s) => ({ points: STRENGTHS[s].points, does: does[s] })).sort((a, b) => a.points - b.points);
   const next = known.findIndex((k) => k.points >= points);
-  if (next < 1) return known.at(next)!.cost;
+  if (next < 1) return known.at(next)!.does;
   const [low, high] = [known[next - 1]!, known[next]!];
-  return low.cost + ((high.cost - low.cost) * (points - low.points)) / (high.points - low.points);
+  return low.does + ((high.does - low.does) * (points - low.points)) / (high.points - low.points);
 }
+
+/** The serving cost that a strength in points stands for. */
+export const servingCostAt = (points: number) => readBetween(C.servingCostWith, points);
+
+/** How much further a strength in points would make every experiment and run go. */
+export const runsFurtherAt = (points: number) => readBetween(C.runsFurtherWith, points);
 
 /** How many points a technique is worth: either as the player sees it or as it really is. */
 type Points = (g: Game, technique: TechniqueId) => number;
@@ -506,9 +722,9 @@ export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, Math.
 export const quarterFocus = (g: Game) =>
   C.focus + (g.rounds.filter((r) => r.quarter < g.quarter).length >= C.managersRound ? C.managersFocus : 0);
 
-/** Ownership x (valuation + cash), using true capability. Zero if the company failed. */
+/** Ownership x (valuation + cash + what the machines would sell for), using true capability. Zero if the company failed. */
 export const finalScore = (g: Game) =>
-  g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash) : 0;
+  g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash + machinesWorth(g)) : 0;
 
 // --- Legality -------------------------------------------------------------------------
 
@@ -537,6 +753,20 @@ export function nothingToScout(g: Game): string | null {
     ? `One market had taken off by ${quarterName(C.takeoffLatest)}, and your sales since show it wasn't the one you were in.` : null;
 }
 
+/** Why your machines can't work on a run or an experiment this quarter, or null if they can. */
+export function machinesUnusable(g: Game): string | null {
+  if (!g.clusters.length) return "You have no machines of your own.";
+  if (!arrivedClusters(g).length) return "Your machines arrive next quarter.";
+  return machinesBusy(g) ? "Your machines are busy until next quarter." : null;
+}
+
+/** Why your machines can't be sold this quarter, or null if they can. */
+function notForSale(g: Game): string | null {
+  if (!g.clusters.length) return "You have no machines to sell.";
+  if (!nextToSell(g)) return "Your machines can't be sold until they arrive next quarter.";
+  return machinesBusy(g) ? "Your machines have worked on a job this quarter, so they can't be sold until the next." : null;
+}
+
 /** Why an action isn't allowed right now, in words for the player, or null if it is. */
 export function blocked(g: Game, a: Action): string | null {
   if (g.outcome) return "The game is over.";
@@ -553,6 +783,8 @@ export function blocked(g: Game, a: Action): string | null {
       return null;
     case "retire":
       return onSale(g, a.product) ? null : `${PRODUCTS[a.product].name} isn't on sale.`;
+    case "sell":
+      return notForSale(g);
     case "setEffort": {
       const { name } = PRODUCTS[a.product];
       if (!onSale(g, a.product)) return `${name} isn't on sale.`;
@@ -566,16 +798,17 @@ export function blocked(g: Game, a: Action): string | null {
   }
   // Ahead of focus, as more focus wouldn't change any of these.
   const closed = a.type === "raise" ? roundClosed(g) : a.type === "scout" ? nothingToScout(g)
-    : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") : null;
+    : a.type === "buy" ? (g.quarter === C.quarters ? "They'd arrive after the game ends." : null)
+    : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") ?? (a.machines ? machinesUnusable(g) : null) : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
   if (g.focus < need) return `Needs ${need} focus.`;
   const afford = (cost: number) => (g.cash < cost ? "Not enough cash." : null);
   switch (a.type) {
     case "test":
-      return !(a.budget >= C.testMinBudget) ? `The smallest experiment is $${C.testMinBudget}k.` : afford(a.budget);
+      return !(sizeOf(a) >= C.testMinSize) ? `The smallest experiment is a size of ${C.testMinSize}k.` : afford(rentFor(g, sizeOf(a), a.machines));
     case "train":
-      return !(a.budget >= C.trainMinBudget) ? `The smallest run is $${C.trainMinBudget}k.` : afford(a.budget);
+      return !(sizeOf(a) >= C.trainMinSize) ? `The smallest run is a size of ${C.trainMinSize}k.` : afford(rentFor(g, sizeOf(a), a.machines));
     case "research": {
       const { name } = TECHNIQUES[a.technique];
       if (isFinished(g, a.technique)) return `You've already finished ${name.toLowerCase()}.`;
@@ -604,6 +837,8 @@ export function blocked(g: Game, a: Action): string | null {
     case "hire":
       // Past the limit an engineer is only a salary, and nobody can be let go.
       return a.role === "engineer" && g.engineers + g.arriving.engineer >= engineerLimit(g) ? "More engineers won't add revenue." : null;
+    case "buy":
+      return afford(clusterPrice(g));
     case "consult":
       return null;
   }
@@ -620,26 +855,22 @@ export function apply(before: Game, a: Action): Game {
 
   switch (a.type) {
     case "test": {
-      g.cash -= a.budget;
-      const { modality = "text" } = a;
-      const effective = effectiveBudget(g, a.budget, modality);
-      const reading = trueCapability(g.secret.profiles[modality][a.family], effective) + rng.normal(C.testMargin);
-      g.evidence.push({
-        kind: "test", modality, family: a.family, effective, cost: a.budget, reading, margin: C.testMargin, quarter: g.quarter,
-      });
+      const { rent, ...job } = book(g, a);
+      const reading = trueCapability(g.secret.profiles[job.modality][job.family], job.effective) + rng.normal(C.testMargin);
+      g.evidence.push({ kind: "test", ...job, cost: rent, reading, margin: C.testMargin, quarter: g.quarter });
       break;
     }
     case "train": {
-      g.cash -= a.budget;
-      const { modality = "text" } = a;
+      const job = book(g, a);
+      const { modality, family, size, effective } = job;
       const variation = rng.normal(C.runVariation);
       g.secret.run = {
         variation,
-        final: trueCapability(g.secret.profiles[modality][a.family], effectiveBudget(g, a.budget, modality)) + variation,
-        spikeAt: rng.chance(C.spikeChance) ? rng.int(1, FORECAST_STAGES) : null,
+        final: trueCapability(g.secret.profiles[modality][family], effective) + variation,
+        spikeAt: rng.chance(spikeChance(g, size, modality)) ? rng.int(1, FORECAST_STAGES) : null,
       };
       g.run = {
-        modality, family: a.family, budget: a.budget, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
+        ...job, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
       };
       g.lastRun = null;
       advanceRun(g, rng);
@@ -668,7 +899,7 @@ export function apply(before: Game, a: Action): Game {
       run.spike = false;
       run.rolledBackAt = run.stage;
       g.secret.run!.final =
-        trueCapability(g.secret.profiles[run.modality][run.family], effectiveBudget(g, run.budget, run.modality) * C.rollbackKeeps) +
+        trueCapability(g.secret.profiles[run.modality][run.family], run.effective * C.rollbackKeeps) +
         g.secret.run!.variation;
       run.forecasts[run.stage - 1] = forecast(g, rng, run.stage);
       break;
@@ -676,14 +907,11 @@ export function apply(before: Game, a: Action): Game {
     case "pushOn":
       g.run!.spike = false;
       g.run!.pushedOnAt = g.run!.stage;
-      if (!rng.chance(C.pushOnSurvival)) endRun(g, { kind: "lost", score: null, refund: 0, adopted: false });
+      if (!rng.chance(C.pushOnSurvival)) abandonRun(g, "lost", 0);
       break;
-    case "kill": {
-      const refund = g.run!.budget * (1 - g.run!.stage / (FORECAST_STAGES + 1));
-      g.cash += refund;
-      endRun(g, { kind: "killed", score: null, refund, adopted: false });
+    case "kill":
+      abandonRun(g, "killed", killRefund(g.run!));
       break;
-    }
     case "launch":
       g.cash -= C.launchCost;
       g.products.push({ id: a.product, since: g.quarter, effort: "normal" });
@@ -708,6 +936,16 @@ export function apply(before: Game, a: Action): Game {
     case "hire":
       g.arriving[a.role] += 1;
       break;
+    case "buy":
+      g.cash -= clusterPrice(g);
+      g.clusters.push({ bought: g.quarter });
+      break;
+    case "sell": {
+      const sold = nextToSell(g)!;
+      g.cash += resalePrice(g, sold);
+      g.clusters = g.clusters.filter((c) => c !== sold);
+      break;
+    }
     case "raise": {
       const target = boardTargetIfRaised(g);
       g.stake = stakeAfterRaise(g, a.amount);
@@ -724,11 +962,20 @@ export function apply(before: Game, a: Action): Game {
   return g;
 }
 
+/** Pays for an experiment or a run and puts any machines to work on it. Returns what both of them note about it. */
+function book(g: Game, a: Extract<Action, { type: Job }>) {
+  const { modality = "text", family, machines } = a;
+  const size = sizeOf(a), rent = rentFor(g, size, machines), help = helpFor(g, size, machines);
+  Object.assign(g, booked(g, size, machines));
+  return { modality, family, size, ...help, rent, effective: effectiveSize(g, size, modality) };
+}
+
 /** Copies everything `apply` may change. Entries in the lists are added or replaced, never edited. */
 function copy(g: Game): Game {
   return {
     ...g,
     arriving: { ...g.arriving },
+    clusters: [...g.clusters],
     evidence: [...g.evidence],
     models: [...g.models],
     projects: [...g.projects],
@@ -750,7 +997,7 @@ function forecast(g: Game, rng: Rng, stage: number) {
   return { value: g.secret.run!.final + rng.normal(margin), margin };
 }
 
-/** Runs the next quarter of the training budget, then pauses, or finishes the model. */
+/** Runs the next quarter of the training, then pauses, or finishes the model. */
 function advanceRun(g: Game, rng: Rng) {
   const run = g.run!;
   if (run.stage === FORECAST_STAGES) return finishRun(g, rng);
@@ -763,16 +1010,27 @@ function finishRun(g: Game, rng: Rng) {
   const run = g.run!;
   const { final } = g.secret.run!;
   const score = final + rng.normal(C.finalMargin);
-  const effective = effectiveBudget(g, run.budget, run.modality) * (run.rolledBackAt ? C.rollbackKeeps : 1);
-  g.evidence.push({
-    kind: "run", modality: run.modality, family: run.family, effective, cost: run.budget, reading: score, margin: C.finalMargin, quarter: g.quarter,
-  });
+  learnFrom(g, run, "run", score, C.finalMargin);
   const model: Model = { modality: run.modality, family: run.family, score, margin: C.finalMargin, quarter: g.quarter, techniques: run.techniques };
   g.models.push(model);
   g.secret.capabilities.push(final);
   // Each product picks its own model, so a better one goes straight into them.
   const adopted = bestModel(g, run.modality) === model || PRODUCT_IDS.some((id) => modelFor(g, id) === model);
   endRun(g, { kind: "finished", score, refund: 0, adopted });
+}
+
+/** Adds what a run showed to the evidence, at the size it came to after any rollback. */
+function learnFrom(g: Game, run: TrainingRun, kind: Evidence["kind"], reading: number, margin: number) {
+  const effective = run.effective * (run.rolledBackAt ? C.rollbackKeeps : 1);
+  g.evidence.push({ kind, modality: run.modality, family: run.family, effective, size: run.size, ...(run.byMachines && { byMachines: run.byMachines }), cost: run.rent, reading, margin, quarter: g.quarter });
+}
+
+/** Ends a run with no model. All that's left is its last forecast. */
+function abandonRun(g: Game, kind: "killed" | "lost", refund: number) {
+  const { value, margin } = g.run!.forecasts.at(-1)!;
+  g.cash += refund;
+  learnFrom(g, g.run!, "unfinished", value, margin);
+  endRun(g, { kind, score: null, refund, adopted: false });
 }
 
 function endRun(g: Game, result: Omit<RunResult, "run">) {
@@ -805,7 +1063,7 @@ function endQuarter(g: Game, rng: Rng) {
   const selling = MARKETS.filter((m) => g.products.some((p) => PRODUCTS[p.id].market === m));
   g.tookOff.push(...selling.filter((m) => hasTakenOff(g, m) && !g.tookOff.includes(m)));
   g.cash += afterServing(g, sales) - burn(g);
-  g.history.push({ quarter: g.quarter, revenue: g.revenue, sales, cash: g.cash });
+  g.history.push({ quarter: g.quarter, revenue: g.revenue, sales, saved: savedOnServing(g, sales), cash: g.cash });
 
   if (g.board && g.quarter >= g.board.due) {
     const met = g.revenue >= g.board.target;
@@ -830,4 +1088,7 @@ function endQuarter(g: Game, rng: Rng) {
   for (const m of openModalities(g)) {
     if (m !== "text" && settingsOf(m).opens === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: openingHeadline(m) });
   }
+  const short = shortageSoFar(g);
+  if (short?.from === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_STARTS });
+  if (short?.until === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_ENDS });
 }

@@ -6,7 +6,7 @@ import { clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from 
 import type { Look, Pose } from "./iso.ts";
 import { firstPicture, firstWords } from "./milestones.ts";
 import {
-  bicycle, CARD, cat, catOutside, cheers, during, idle, network, pan, PINE, plant, rackFront, rect, room, STEEL, TABBY, table, TEAM, WOOD, wrap, YOU,
+  bicycle, CARD, cat, catOutside, cheers, during, GINGER, idle, network, OURS, pan, PINE, plant, rackFront, rect, room, STEEL, TABBY, table, TEAM, WARM, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
 
@@ -170,6 +170,133 @@ export const rack: Scene = {
   },
 };
 
+/** Two rows of machines, along the back wall and the left one, in the order they're lowered in. The cat rides down on the last. */
+const ROW: { x: number; y: number; back: boolean }[] = [
+  { x: 5.45, y: 0.3, back: true }, { x: 0.3, y: 4.2, back: false }, { x: 4.2, y: 0.3, back: true }, { x: 0.3, y: 2.95, back: false },
+  { x: 1.7, y: 0.3, back: true }, { x: 0.3, y: 1.7, back: false }, { x: 2.95, y: 0.3, back: true },
+];
+const LANDS = [0.5, 0.8, 1.05, 1.26, 1.44, 1.6, 1.95];
+const THROW = 2.65, SHUSH = 6.05;
+
+/** Everyone else's cat: which machine it's heading for, when it turns up, and whether it comes by the window or the door. */
+const VISITORS: { coat: string; rack: number; at: number; window?: boolean; size: number; girth?: number }[] = [
+  { coat: GINGER, rack: 2, at: 3.75, size: 1.3, girth: 1.35 }, { coat: "#4a4650", rack: 3, at: 4.15, window: true, size: 1.2 },
+  { coat: "#efe9dc", rack: 5, at: 4.3, size: 1.2 }, { coat: "#a8643a", rack: 0, at: 4.65, window: true, size: 1.25 },
+  { coat: "#d9bd8c", rack: 1, at: 4.6, size: 1.2 }, { coat: "#6a4a3a", rack: 4, at: 4.8, size: 0.8 },
+];
+
+export const machines: Scene = {
+  length: 6.8, night: true, centre: [3.6, 3.1, 1.55], size: [400, 345],
+  alt: "Seven orange machines are lowered into a room on cables, under a banner reading \"All ours\". The cat rides in on the last. You throw a big switch while your team braces for the worst. Nothing goes wrong, everyone cheers, and the cat falls asleep on its warm machine. Then other people's cats come in at the door and the windows, one after another, until there's one asleep on every machine. You go to cheer again and are told: \"Shh!\"",
+  camera: (t) => pan(t, 2.9, 1.2, { centre: [3.1, 2.7, 1.6], closer: 1.22 }, { centre: [3.6, 3.1, 1.55], closer: 1 }),
+  draw(s, t) {
+    const { ctx } = s;
+    const W = 1.15, D = 1.1, H = 2.3;
+    const on = (i: number, row = 0) => ease(t, THROW + 0.35 + i * 0.07 + row * 0.03, 0.15);
+    const thud = LANDS.reduce((sum, at) => sum + jolt(t, at, 24), 0);
+    room(s, 8, 6.6, 4.5, "#9fb4ba", "#7d9298");
+    const pane = (c: CanvasRenderingContext2D) => {
+      rect(c, 0, 0, 40, 30, "#16283a");
+      c.fillStyle = "#2b4152";
+      for (let i = 0; i < 4; i++) { const h = 7 + noise(i + 6) * 9; c.fillRect(i * 10, 30 - h, 10, h); }
+      c.strokeRect(0, 0, 40, 30);
+    };
+    s.on("right", 0, 4.4, 4.05, pane);
+    s.on("left", 5.35, 0, 4.05, pane);
+    // It was hung with some pride.
+    s.on("left", 1.5, 0, 4.15, (c) => {
+      c.save();
+      c.rotate(thud * 0.02);
+      rect(c, 0, 0, 84, 22, OURS);
+      c.fillStyle = PAPER; c.font = "800 14px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("ALL OURS", 42, 16);
+      c.restore();
+    });
+    ROW.map((r, i) => ({ ...r, i })).sort((a, b) => a.x + a.y - b.x - b.y).forEach(({ x, y, back, i }) => {
+      const fall = clamp((t - LANDS[i]! + 0.7) / 0.7), z = 6 * (1 - fall ** 1.6) + Math.abs(jolt(t, LANDS[i]!, 18)) * 0.12;
+      if (fall <= 0) return;
+      const [w, d] = back ? [W, D] : [D, W];
+      const loose = ease(t, LANDS[i]! + 0.1, 0.4);
+      s.box(x, y, z, w, d, H, OURS);
+      const front = (c: CanvasRenderingContext2D) => rackFront(c, W * UNIT, H * UNIT, 7, t + i, (row) => on(i, row));
+      if (back) s.on("left", x, y + d, z + H, front);
+      else s.on("right", x + w, y + d, z + H, front);
+      // The cable that let it down goes back up for the next.
+      if (loose < 1) for (const [cx, cy] of [[x + 0.15, y + 0.15], [x + w - 0.15, y + d - 0.15]] as const) {
+        s.poly([[cx, cy, z + H + loose * 6], [x + w / 2, y + d / 2, z + H + 1.2 + loose * 6]], null, INK, false);
+        s.poly([[x + w / 2, y + d / 2, z + H + 1.2 + loose * 6], [x + w / 2, y + d / 2, 16]], null, INK, false);
+      }
+      if (i === ROW.length - 1) cat(s, x + w / 2, y + d / 2 + 0.1, TABBY, t, {
+        size: 1.35, z: z + H, ...(t > 3.55 ? { asleep: true } : { gaze: t < LANDS[i]! ? 0 : t < THROW ? 0.6 : -0.3, blink: t > 3.3 }),
+      });
+    });
+
+    // Everything on the floor, or on its way up from it, from the back to the front.
+    const scene: { depth: number; draw: () => void }[] = [];
+    const add = (x: number, y: number, draw: () => void) => scene.push({ depth: x + y, draw });
+    VISITORS.forEach((v, i) => {
+      if (t < v.at) return;
+      const { x, y, back } = ROW[v.rack]!;
+      const bed = [x + (back ? W : D) / 2, y + (back ? D : W) / 2 + 0.1] as const;
+      // The little one doesn't make it the first time.
+      const small = v.size < 1;
+      const walked = v.window ? 1 : ease(t, v.at, small ? 0.65 : 0.8), leaps = v.at + (v.window ? 0.4 : small ? 0.6 : 0.75);
+      const foot = v.window ? (back ? [bed[0], 0.1] : [0.1, bed[1]]) : back ? [bed[0] + 0.1, 2.1] : [2.1, bed[1] + 0.1];
+      const tries = small ? Math.sin(clamp((t - leaps) / 0.35) * Math.PI) * 1.5 : 0;
+      const up = ease(t, leaps + (small ? 0.4 : 0), 0.35);
+      const sill = v.window ? 2.95 : 0;
+      const cx = 8.4 + (foot[0]! - 8.4) * walked, cy = 5.2 + (foot[1]! - 5.2) * walked;
+      const px = cx + (bed[0] - cx) * up, py = cy + (bed[1] - cy) * up;
+      const settled = t > leaps + (small ? 1 : 0.75);
+      add(up > 0.5 ? 0 : px, up > 0.5 ? 0 : py, () => s.fade((t - v.at) * 6, () => cat(s, px, py, v.coat, t + i * 1.3, {
+        size: v.size, girth: v.girth ?? 1, z: sill + (H - sill) * up + tries + Math.sin(up * Math.PI) * 0.6,
+        ...(settled ? { asleep: true } : (walked < 1 || (up > 0 && up < 1)) ? { walk: t * 13 + i, gaze: v.window ? 0.8 : -0.8 } : { gaze: back ? -0.5 : 0.5 }),
+      })));
+    });
+
+    const braced = during(t, 2.15, THROW + 0.65, 0.25), relief = THROW + 0.75, crowd = 4.2, silent = t > SHUSH;
+    /** Whoever came in last is the one to stare at. */
+    const newest = VISITORS.filter((v) => t > v.at + 0.2).at(-1);
+    const watching = (x: number, y: number) => {
+      const to = newest ? ROW[newest.rack]! : ROW[6]!;
+      return clamp((to.x - to.y - (x - y)) * 0.3, -1, 1);
+    };
+    const mood = (who: number): Pose => ({
+      ...idle(t, who), hop: Math.abs(thud) * 0.04,
+      ...(t < 2.15 ? { mood: "happy" } : braced > 0.5 ? { blink: true } : t > crowd && !silent ? { mood: "shock" } : {}),
+      ...cheers(t, relief, crowd - 0.25, who),
+    });
+    const at = { you: [4.85, 4.75], a: [6.95, 2.6], b: [6.5, 4.9], c: [2.9, 5.6] } as const;
+    add(...at.a, () => s.person(...at.a, TEAM[0], { size: 1.25, gaze: t < 2 ? -0.7 : watching(...at.a), arms: [1.25 * braced, 1.25 * braced], lean: braced * 0.12, ...mood(1) }));
+    add(...at.b, () => s.person(...at.b, TEAM[1], { size: 1.25, gaze: silent ? -0.9 : t < 2 ? -0.7 : watching(...at.b), carry: "extinguisher", lean: braced * 0.1, ...mood(2) }));
+    add(...at.c, () => s.person(...at.c, TEAM[2], { size: 1.25, gaze: silent ? 0.8 : t < 2 ? 0.2 : watching(...at.c), arms: [0.7 * braced, 0.7 * braced], lean: braced * -0.12, ...mood(3) }));
+    // A big switch, for the sense of occasion.
+    const thrown = ease(t, THROW - 0.12, 0.16), hush = ease(t, SHUSH + 0.1, 0.35);
+    add(4.1, 4.55, () => {
+      s.box(3.85, 4.35, 0, 0.5, 0.5, 1, STEEL);
+      const [hx, hy] = s.at(4.1, 4.6, 1), angle = -0.5 + 2 * thrown;
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(angle);
+      rect(ctx, -1.8, -22, 3.6, 22, "#c9d6d0");
+      ctx.beginPath(); ctx.arc(0, -24, 4.4, 0, 7); ctx.fillStyle = "#b3261e"; ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
+    const again = during(t, 5.75, SHUSH + 0.05, 0.2);
+    add(...at.you, () => s.person(...at.you, YOU, {
+      size: 1.25, gaze: silent ? 0.7 : t < 2 ? -0.4 : watching(...at.you), ...mood(0),
+      ...(t < THROW + 0.2 && t > 2 ? { arms: [0.62 * ease(t, 2.05, 0.3) * (1 - 0.7 * thrown), 0], lean: -0.14 * thrown } : {}),
+      ...(t > 5.7 ? { arms: [0.8 * again + 0.12 * hush, 0.8 * again + 0.12 * hush], mood: silent ? undefined : "happy", droop: 0.35 * hush } : {}),
+    }));
+    for (const { draw } of scene.sort((a, b) => a.depth - b.depth)) draw();
+
+    // The lights think about it, and stay on.
+    s.dim(0.22 + 0.4 * during(t, THROW, THROW + 0.3, 0.1) - 0.06 * on(6));
+    ROW.forEach(({ x, y, back }, i) => s.glow(back ? x + 0.6 : x + 1.4, back ? y + 1.4 : y + 0.6, 1.3, 62, LIME, on(i) * (0.24 + Math.sin(t * 3 + i) * 0.03)));
+    s.glow(3.4, 3.2, 1, 190, WARM, on(6) * 0.22);
+    s.say(...at.b, "Shh!", spring(t, SHUSH, 0.25), 2.3, 1.15, 8);
+  },
+};
+
 /** What it thinks the cat sat on, and when. The last takes some thought. */
 const GUESSES: [from: number, word: string][] = [[2, "the"], [2.45, "Tuesday"], [2.9, "spoon"], [3.35, "the the"], [4, "moon"], [5.1, "hat"]];
 const NEON: Record<Family, string> = { Recurrent: "#7db4ff", Convolutional: "#ffa566", Attention: "#5fe0b4" };
@@ -213,8 +340,8 @@ const READING: Record<Family, (c: CanvasRenderingContext2D, t: number) => void> 
   },
 };
 
-export function training(family: Family, budget: number): Scene {
-  const racks = clamp(Math.floor(Math.log2(budget / 100)), 1, 5);
+export function training(family: Family, size: number): Scene {
+  const racks = clamp(Math.floor(Math.log2(size / 100)), 1, 5);
   const w = Math.max(5, racks * 1.9 + 0.8), first = (w - racks * 1.9 + 0.4) / 2;
   const colour = NEON[family];
   const centre: Scene["centre"] = [w / 2 + 0.7, 2.3, 3.5 + racks * 0.25];
@@ -485,7 +612,7 @@ export function technique(id: TechniqueId): Scene {
         });
       });
       // Room on the shelf for every technique there is.
-      const slot = 0.44, width = TECHNIQUE_IDS.length * slot + 0.1;
+      const slot = 0.4, width = TECHNIQUE_IDS.length * slot + 0.1;
       s.box(SHELF.x, 0, SHELF.z - 0.1, width, 0.55, 0.1, WOOD);
       const [bw, bd, bh] = [0.32, 0.45, 0.72];
       /** A binder on its end, tipping over to the right as `fallen` goes from 0 to 1. */
@@ -633,14 +760,14 @@ export function ahead(score: number, rival: number): Scene {
   };
 }
 
-export function lost(budget: number): Scene {
+export function lost(rent: number): Scene {
   const UP = 1.5, DEAD = 2.5, SPRAY = 4.6;
   const RACKS = [0.4, 1.95, 3.5];
   /** The loss, in pixels across and down from the screen's top left. It doesn't stop at the edge. */
   const curve: [number, number][] = [[4, 12], [14, 32], [26, 42], [40, 47], [50, 44], [58, 28], [63, 6], [66, -14], [68, -32]];
   return {
     length: 6.8, night: true, centre: [4.8, 2.8, 1.8], size: [430, 380],
-    alt: `The team watches a red line on a screen, and a run that cost ${money(budget)}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
+    alt: `The team watches a red line on a screen, and a run that cost ${rent ? money(rent) : "a quarter of its machines' time"}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
     camera: (t) => (t < 3 ? pan(t, 0.3, 1.5, { centre: [4.8, 2.8, 1.8], closer: 1 }, { centre: [5.6, 1.6, 2.3], closer: 1.25 }) : pan(t, 3, 1.3, { centre: [5.6, 1.6, 2.3], closer: 1.25 }, { centre: [4.8, 2.8, 1.8], closer: 1 })),
     draw(s, t) {
       const { ctx } = s;

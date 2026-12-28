@@ -1,4 +1,4 @@
-/** Every tunable number in the prototype. Money is in thousands of dollars. */
+/** Every tunable number in the prototype. Money is in thousands of dollars, and compute in what a thousand dollars rented in Q1 2017. */
 
 export const FAMILIES = ["Recurrent", "Convolutional", "Attention"] as const;
 export type Family = (typeof FAMILIES)[number];
@@ -6,7 +6,7 @@ export type Family = (typeof FAMILIES)[number];
 export const MARKETS = ["Enterprise", "Consumer"] as const;
 export type Market = (typeof MARKETS)[number];
 
-/** `base` is capability at a $50k run; `slope` is the gain per doubling of budget. */
+/** `base` is capability at a size of 50; `slope` is the gain per doubling of size. */
 export const PROFILES = {
   scaler: { base: 5, slope: 9 },
   steady: { base: 15, slope: 5 },
@@ -34,7 +34,7 @@ export interface ModalitySettings {
   /** The best rival's capability in that quarter, and what it gains each quarter after. */
   frontierStart: number;
   frontierGrowth: number;
-  /** How many times text's budget it takes to get as far. */
+  /** How many times text's compute it takes to get as far. */
   trainingCost: number;
   /** What its models can be sold as. Every product belongs to one modality. */
   products: readonly ProductId[];
@@ -55,7 +55,7 @@ export const MODALITY_IDS = Object.keys(MODALITIES) as Modality[];
 /** How strong a technique can be, in capability points at full effect, and how many of the techniques are dealt it. */
 export const STRENGTHS = {
   breakthrough: { points: 10, count: 1 },
-  solid: { points: 5, count: 3 },
+  solid: { points: 5, count: 4 },
   deadEnd: { points: 1, count: 1 },
 } as const;
 export type Strength = keyof typeof STRENGTHS;
@@ -111,9 +111,20 @@ export const TECHNIQUES = {
     highEffortOnly: false,
     inModels: false,
   },
+  training: {
+    name: "Efficient training",
+    helps: {},
+    blurb: "It learns as much from less homework.",
+    highEffortOnly: false,
+    inModels: false,
+  },
 } as const satisfies Record<string, TechniqueSettings>;
 export type TechniqueId = keyof typeof TECHNIQUES;
 export const TECHNIQUE_IDS = Object.keys(TECHNIQUES) as TechniqueId[];
+
+/** The techniques that work for the whole company instead of going into models. Each does something of its own, so what differs is kept in maps by these. */
+export type CompanyWide = { [T in TechniqueId]: (typeof TECHNIQUES)[T]["inModels"] extends false ? T : never }[TechniqueId];
+export const isCompanyWide = (t: TechniqueId): t is CompanyWide => !TECHNIQUES[t].inModels;
 
 /** The products that write software. */
 export const CODING: ProductId[] = ["cli", "gui"];
@@ -134,23 +145,56 @@ export const CONFIG = {
   researcherSalary: 45,
   engineerSalary: 40,
   overhead: 20,
-  /** Extra budget effect from each researcher beyond the starting two. */
+  /** How much further each researcher makes compute go, beyond the starting two. */
   researcherBoost: 0.1,
   /** Extra revenue from each engineer beyond one per product, up to `engineerBoostCap`. */
   engineerBoost: 0.25,
   engineerBoostCap: 0.5,
 
   // Every margin is a typical error: about two readings in three land inside it.
-  testMinBudget: 30,
+  /** The smallest experiment. */
+  testMinSize: 30,
   testMargin: 2,
 
-  trainMinBudget: 200,
+  /** The smallest run. */
+  trainMinSize: 200,
   runVariation: 3,
   forecastMargins: [8, 5, 3],
   finalMargin: 2,
-  spikeChance: 0.25,
+  /** How likely a run is to spike when it's up to `safeLeap` times the biggest size so far. */
+  spikeChance: 0.3,
+  safeLeap: 2,
+  /** The same at `wildLeap` times or more. In between it rises evenly with each doubling. */
+  spikeChanceMost: 0.5,
+  wildLeap: 16,
   rollbackKeeps: 0.6,
   pushOnSurvival: 0.5,
+  /** The share of a run's unspent rent that comes back if it's killed. What the player reads says "half". */
+  killReturns: 0.5,
+  /** A run bets the company when it takes at least this share of the cash and leaves less than this many quarters of runway. */
+  betShare: 0.5,
+  betRunway: 2,
+  /** What the likely score takes a doubling of size to gain until evidence says otherwise, and the margin on that. */
+  likelyGain: 6,
+  likelyGainMargin: 3,
+
+  /** How much cheaper compute gets each quarter, as a share of its price. It starts at 1. */
+  computePriceFall: 0.02,
+  /** How many times its usual price compute costs in the one shortage of the game, and how many quarters that lasts. What the player reads says "double". */
+  shortagePrice: 2,
+  shortageQuarters: 4,
+  /** The quarters in which it can start: Q1 2020 to Q4 2022. */
+  shortageEarliest: 13,
+  shortageLatest: 24,
+
+  /** What a cluster of machines costs to buy, which a shortage raises as it does rents, and to run each quarter from when it arrives. */
+  clusterPrice: 1000,
+  clusterUpkeep: 50,
+  /** The compute it gives in its first quarter, and the share of that it loses each quarter after. */
+  clusterCompute: 250,
+  clusterAgeing: 0.05,
+  /** The share of the normal price that a new cluster sells for. It falls with the cluster's compute, and a shortage doesn't raise it. */
+  resaleShare: 0.4,
 
   /** One step of a project. */
   researchCost: 50,
@@ -184,6 +228,8 @@ export const CONFIG = {
   servingCost: 0.25,
   /** What efficient serving cuts it to, by how strong the technique is. */
   servingCostWith: { breakthrough: 0.1, solid: 0.15, deadEnd: 0.23 } satisfies Record<Strength, number>,
+  /** How much further efficient training makes every experiment and run go, by how strong the technique is. */
+  runsFurtherWith: { breakthrough: 0.75, solid: 0.35, deadEnd: 0.05 } satisfies Record<Strength, number>,
   /** Added to a product's serving cost while it runs at high reasoning effort. */
   highEffortCost: 0.1,
   takeoffMultiplier: 3,
@@ -207,7 +253,7 @@ export const CONFIG = {
   managersFocus: 1,
 
   boardGrace: 4,
-  boardMinTarget: 150,
+  boardMinTarget: 180,
   /** How many times its revenue at the raise the board expects once the grace is over. */
   boardGrowth: 1.5,
   boardConfidence: 3,
@@ -221,7 +267,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 117961,
+  careful: 138485,
   /** "Knows the answer" */
-  knowing: 159087,
+  knowing: 179227,
 };

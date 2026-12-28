@@ -8,6 +8,8 @@ import type { Game, RunResult, TrainingRun } from "../sim/game.ts";
 import { money, score } from "./format.ts";
 import { still } from "./motion.ts";
 import type { RunMood } from "./office.ts";
+import { optionsAfterRun } from "./options.ts";
+import { comparedWithLast, forecastKept, killChoice } from "./runs.ts";
 
 type Pt = [progress: number, loss: number];
 /** One continuous stretch of the curve. `hot` is the range of points where the loss is out of control. */
@@ -31,7 +33,13 @@ export class Theatre {
   result: RunResult | null = null;
   segments: Segment[] = [];
   drawn = 0;
+  /** How a finished run compares with the one before it. */
+  private compared = "";
   private pushing = false;
+  /** What a lost run left on the evidence board. */
+  private kept = "";
+  /** What's open to the player after a run that came to nothing. */
+  private options = "";
   private frame = 0;
   private repaint: () => void;
   private readonly rival: number;
@@ -94,6 +102,9 @@ export class Theatre {
     }
     if (g.run) this.run = g.run;
     else this.result = g.lastRun;
+    if (this.result?.kind === "finished") this.compared = comparedWithLast(g);
+    if (this.result?.kind === "lost") this.kept = forecastKept(g);
+    if (this.result) this.options = optionsAfterRun(g);
   }
 
   skip() {
@@ -147,10 +158,10 @@ export class Theatre {
 
   /** Money burned at the point the curve has reached. */
   get spent() {
-    if (this.result && !this.animating) return this.run.budget;
+    if (this.result && !this.animating) return this.run.rent;
     const pts = this.segments.at(-1)!.pts;
     const p = pts[Math.min(pts.length - 1, Math.floor(this.drawn * pts.length))]![0];
-    return this.run.budget * Math.min(this.pushing ? this.run.stage / PARTS : 1, p);
+    return this.run.rent * Math.min(this.pushing ? this.run.stage / PARTS : 1, p);
   }
 
   chart(): string {
@@ -204,7 +215,7 @@ export class Theatre {
       return `<p class="run-status">${this.pushing ? "Pushing on. Will it come back down?" : "Training…"}</p><button class="ghost" data-run="skip">Skip ahead</button>`;
     }
     if (result?.kind === "lost") {
-      return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.budget)} is gone and there is no model.</p>
+      return `<h3>The run is lost</h3><p>The loss never came back down. ${run.rent ? `All ${money(run.rent)} is gone` : "Your machines' quarter is gone"} and there is no model.</p><p>${this.kept}</p><p>${this.options}</p>
         <button class="primary" data-run="close">Back to the company</button>`;
     }
     if (result?.kind === "finished") {
@@ -214,17 +225,17 @@ export class Theatre {
         <h3><span class="sr">Your model scores ${score(s)} ±${C.finalMargin}. </span>${gap >= 0 ? `You beat the best rival by ${score(gap)}` : `${score(-gap)} behind the best rival`}</h3>
         <p>${result.adopted && this.own !== null && s <= this.own ? "Your best model scores higher, but this one's techniques make it better for some products." : gap >= 0 && result.adopted ? "Nobody has a better model, for now." : !result.adopted ? "" : this.own === null ? "It works, but nobody will be impressed yet." : "It's the best you've built, but not the best there is."}
         ${result.adopted ? "" : "It doesn't beat the model you already have, so you'll keep using that one."}</p>
+        ${this.compared && `<p>${this.compared}</p>`}${this.options && `<p>${this.options}</p>`}
         <button class="primary" data-run="close">Back to the company</button>`;
     }
-    const refund = money(run.budget * (1 - run.stage / PARTS));
-    const kill = `<button class="ghost" data-run="kill">Kill the run, recover ${refund}</button>`;
+    const kill = `<button class="ghost" data-run="kill">${killChoice(run)}</button>`;
     if (run.spike) {
       return `<h3 class="alarm">The loss has spiked</h3>
         <p>Before this, the forecast was ${score(f.value)} ±${f.margin}.</p>
         <div class="choices">
-          <button class="primary" data-run="rollBack">Roll back<small>Safe, but wastes ${Math.round((1 - C.rollbackKeeps) * 100)}% of the budget's effect</small></button>
+          <button class="primary" data-run="rollBack">Roll back<small>Safe, but wastes ${Math.round((1 - C.rollbackKeeps) * 100)}% of the run's effect</small></button>
           <button class="danger" data-run="pushOn">Push on<small>A coin flip on the whole run</small>
-            <span class="odds"><span>It recovers</span><span>All ${money(run.budget)} is lost</span></span></button>
+            <span class="odds"><span>It recovers</span><span>${run.rent ? `All ${money(run.rent)}` : "The run"} is lost</span></span></button>
           ${kill}</div>`;
     }
     return `<h3>Forecast: ${score(f.value)} ±${f.margin}</h3>

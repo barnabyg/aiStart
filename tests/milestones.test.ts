@@ -34,7 +34,7 @@ function play(start: Game, actions: Action[]) {
 function smooth(change: Partial<Game> = {}): Game {
   for (let seed = 1; ; seed++) {
     const g = { ...newGame(seed), cash: 1e5, ...change };
-    if (apply(g, { type: "train", family: "Attention", budget: 400 }).secret.run!.spikeAt === null) return g;
+    if (apply(g, { type: "train", family: "Attention", size: 400 }).secret.run!.spikeAt === null) return g;
   }
 }
 
@@ -58,12 +58,12 @@ function spiky(lost: boolean): Game {
 }
 
 const next: Action = { type: "endQuarter" };
-const train: Action = { type: "train", family: "Attention", budget: 400 };
+const train: Action = { type: "train", family: "Attention", size: 400 };
 const coder: Model = { modality: "text", family: "Attention", score: 40, margin: 2, quarter: 1, techniques: ["tools"] };
 const finish: Action[] = [{ type: "continue" }, { type: "continue" }, { type: "continue" }];
 
 test("the first test installs the rack, and later tests show nothing", () => {
-  const t: Action = { type: "test", family: "Recurrent", budget: 50 };
+  const t: Action = { type: "test", family: "Recurrent", size: 50 };
   assert.deepEqual(play(newGame(1), [t, t]).earned, [["rack"], []]);
 });
 
@@ -106,18 +106,20 @@ test("each way the game can end has its scene, and nothing else plays alongside 
 /** The same game with every hidden truth changed, but nothing the player has seen. */
 const twist = (g: Game): Game => ({
   ...g,
-  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7 }, capabilities: [-99], run: null },
+  secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Enterprise", takeoff: 1, secondTakeoff: 2, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid", training: g.secret.strengths.training === "breakthrough" ? "deadEnd" : "breakthrough" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7, training: 10 }, shortage: 24, capabilities: [-99], run: null },
 });
 
 test("until the game ends, scenes are the same whatever the hidden truth is", () => {
   const seller: Game = { ...newGame(1), cash: 1e5, focus: 20, models: [coder] };
   const playthroughs: [Game, Action[]][] = [
     [smooth({ focus: 20 }), [
-      { type: "test", family: "Recurrent", budget: 50 }, train, ...finish,
+      { type: "test", family: "Recurrent", size: 50 }, train, ...finish,
       { type: "launch", product: "chat" }, { type: "raise", amount: 500 }, { type: "hire", role: "engineer" }, next,
     ]],
     [spiky(true), [train, { type: "pushOn" }]],
     [busy(), [next, next]],
+    // The shortage is still to come, but sooner than in the game it's compared with.
+    [{ ...busy(), quarter: 14, clusters: [{ bought: 14 }], secret: { ...busy().secret, shortage: 20 } }, Array<Action>(5).fill(next)],
     [{ ...seller, products: [{ id: "api", since: 1, effort: "normal" }] }, Array<Action>(8).fill(next)],
   ];
   const covered = new Set<Cue["id"]>();
@@ -134,7 +136,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
       for (const c of cuesFor(before, a, game, new Set())) covered.add(c.id);
     }
   }
-  for (const id of ["ahead", "lost", "takeoff", "profit", "managers"] as const) assert.ok(covered.has(id), `${id} was compared`);
+  for (const id of ["ahead", "lost", "takeoff", "profit", "managers", "machines"] as const) assert.ok(covered.has(id), `${id} was compared`);
 });
 
 test("the first coding product gets a scene of its own, whichever it is, and it plays once", () => {
@@ -223,6 +225,14 @@ test("a run lost after pushing on gets a scene, and one that survives, is stoppe
   assert.deepEqual(cuesFor(game, { type: "scout" }, apply(game, { type: "scout" }), new Set()), [], "the run stays on record, but its scene is over");
 });
 
+test("work done wholly on machines of your own earns no scene about a rented rack, and losing it isn't put as losing rent", () => {
+  const own = { ...spiky(true), clusters: [{ bought: 0 }, { bought: 0 }] };
+  const onOwn: Action = { ...train, machines: true } as Action;
+  assert.deepEqual(play(own, [onOwn, { type: "pushOn" }, { type: "test", family: "Attention", size: 50 }]).earned, [["training"], ["lost"], ["rack"]]);
+  assert.match(captionFor({ id: "lost", rent: 0 }).text, /^And a whole quarter of your machines' time\./);
+  assert.doesNotMatch(sceneFor({ id: "lost", rent: 0 }).alt, /\$/);
+});
+
 test("the managers' scene plays in the quarter their extra focus starts, and not when the money lands", () => {
   const start: Game = { ...busy(), quarter: 8, focus: 4, rounds: [{ amount: 500, quarter: 1 }], board: { target: 100, due: 5, confidence: 3 }, revenue: 500, arriving: { researcher: 0, engineer: 0 } };
   const { game, earned } = play(start, [{ type: "raise", amount: 500 }, next, next]);
@@ -295,6 +305,17 @@ test("the first voice and the first film depend only on the benchmark score, and
   }
 });
 
+test("the first machines bought get a scene in the quarter they arrive, once, however many come", () => {
+  const buy: Action = { type: "buy" };
+  const { earned } = play({ ...newGame(1), cash: 1e5, focus: 9 }, [buy, buy, next, buy, next, next]);
+  assert.deepEqual(earned, [[], [], ["machines"], [], [], []]);
+});
+
+test("the machines' scene never waits for a later quarter, when they might have been sold", () => {
+  const start: Game = { ...busy(), clusters: [{ bought: 6 }] };
+  assert.deepEqual(play(start, [next]).shown, [["takeoff", "machines"]]);
+});
+
 test("no action is followed by more than two scenes, and the rest play when later quarters end", () => {
   const { earned, shown } = play({ ...busy(), focus: 20 }, [next, step("feedback"), next, next]);
   assert.deepEqual(earned, [["takeoff", "profit", "managers", "hire"], [], [], []]);
@@ -315,7 +336,7 @@ test("the gallery has every kind of scene, and each is described and about the r
   // Listed as a record so that adding a scene without showing it here won't compile.
   const every: Record<Cue["id"], true> = {
     garage: true, rack: true, training: true, words: true, picture: true, voice: true, film: true, ahead: true, lost: true, technique: true, launch: true, coding: true,
-    takeoff: true, profit: true, board: true, managers: true, hire: true, finished: true, bankrupt: true, ousted: true,
+    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, finished: true, bankrupt: true, ousted: true,
   };
   assert.deepEqual(new Set(GALLERY.map((c) => c.id)), new Set(Object.keys(every)));
   for (const cue of GALLERY) {

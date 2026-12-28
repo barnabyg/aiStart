@@ -4,7 +4,7 @@
  * truth. (`finalScore` is safe because it is zero until the game is over.)
  */
 import { CODING, FAMILIES, PRODUCT_IDS, TECHNIQUES } from "../sim/config.ts";
-import { bestModel, finalScore, frontierAt, isFinished, quarterFocus } from "../sim/game.ts";
+import { arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, rentFor, sizeOf } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import { money, quarterName } from "./format.ts";
@@ -12,13 +12,13 @@ import { money, quarterName } from "./format.ts";
 export type Cue =
   | { id: "garage" }
   | { id: "rack" }
-  | { id: "training"; family: Family; budget: number }
+  | { id: "training"; family: Family; size: number }
   | { id: "words"; score: number }
   | { id: "picture"; score: number }
   | { id: "voice"; score: number }
   | { id: "film"; score: number }
   | { id: "ahead"; score: number; rival: number }
-  | { id: "lost"; budget: number }
+  | { id: "lost"; rent: number }
   | { id: "technique"; technique: TechniqueId }
   | { id: "launch"; product: ProductId }
   | { id: "coding"; product: ProductId }
@@ -27,6 +27,7 @@ export type Cue =
   | { id: "board"; amount: number }
   | { id: "managers" }
   | { id: "hire"; role: Role }
+  | { id: "machines" }
   | { id: "finished"; worth: number }
   | { id: "bankrupt"; quarter: number }
   | { id: "ousted"; quarter: number };
@@ -46,9 +47,10 @@ const FIRST_OF_ITS_KIND = [["image", "picture"], ["audio", "voice"], ["video", "
 /** The scenes an action has just earned, in order, leaving out any already shown this game. */
 export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<Cue["id"]>): Cue[] {
   const cues: Cue[] = [];
-  if (a.type === "test" || a.type === "train") cues.push({ id: "rack" });
+  // The rack is a rented one, which work done wholly on your own machines doesn't need.
+  if ((a.type === "test" || a.type === "train") && rentFor(before, sizeOf(a), a.machines)) cues.push({ id: "rack" });
   // It shows a model learning to read, so it's only for text.
-  if (a.type === "train" && (a.modality ?? "text") === "text") cues.push({ id: "training", family: a.family, budget: a.budget });
+  if (a.type === "train" && (a.modality ?? "text") === "text") cues.push({ id: "training", family: a.family, size: sizeOf(a) });
   const speaks = bestModel(after);
   if (!bestModel(before) && speaks) cues.push({ id: "words", score: speaks.score });
   for (const [modality, id] of FIRST_OF_ITS_KIND) {
@@ -60,7 +62,7 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     const rival = frontierAt(after.quarter);
     if (ended.score! > rival) cues.push({ id: "ahead", score: ended.score!, rival });
   }
-  if (ended?.kind === "lost") cues.push({ id: "lost", budget: ended.run.budget });
+  if (ended?.kind === "lost") cues.push({ id: "lost", rent: ended.run.rent });
   if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
   if (a.type === "launch") cues.push({ id: "launch", product: a.product });
   if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
@@ -71,6 +73,8 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     // The most telling first, as the later ones may have to wait. See `schedule`.
     const market = toldOf(after);
     if (market && !toldOf(before)) cues.push({ id: "takeoff", market });
+    // Second at the latest, so it never waits: by a later quarter the machines might have been sold.
+    if (!arrivedClusters(before).length && arrivedClusters(after).length) cues.push({ id: "machines" });
     if (paidItsWay(before, after)) cues.push({ id: "profit" });
     if (quarterFocus(after) > quarterFocus(before)) cues.push({ id: "managers" });
     if (before.arriving.researcher + before.arriving.engineer > 0) {
@@ -156,7 +160,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
-      title: "The run is lost", text: `All ${money(cue.budget)} of it. On the bright side, nothing was actually on fire.` };
+      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : "And a whole quarter of your machines' time."} On the bright side, nothing was actually on fire.` };
     case "technique": return {
       title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
     case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };
@@ -178,6 +182,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first new hire", text: cue.role === "engineer"
         ? "They've just opened the codebase. They've gone very quiet."
         : "They've read every paper on the subject. They have notes on yours." };
+    case "machines": return {
+      title: "Your first machines", text: "All yours, and ready to serve. The first six customers have let themselves in." };
     case "finished": return {
       title: "The last night of 2024", text: "Eight years ago this was four people in a garage." };
     case "bankrupt": return {
@@ -190,14 +196,14 @@ export function captionFor(cue: Cue): { title: string; text: string } {
 /** One of everything, for watching them all in turn. Scenes that depend on something appear once for each kind. */
 export const GALLERY: Cue[] = [
   { id: "garage" }, { id: "rack" },
-  ...FAMILIES.map((family, i): Cue => ({ id: "training", family, budget: 200 * 4 ** i })),
+  ...FAMILIES.map((family, i): Cue => ({ id: "training", family, size: 200 * 4 ** i })),
   { id: "words", score: 10 }, { id: "words", score: 20 }, { id: "words", score: 40 },
   { id: "picture", score: 12 }, { id: "picture", score: 28 }, { id: "picture", score: 45 },
   ...[12, 28, 45].map((score): Cue => ({ id: "voice", score })), ...[12, 28, 45].map((score): Cue => ({ id: "film", score })),
-  { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", budget: 400 },
+  { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", rent: 400 },
   { id: "technique", technique: "feedback" },
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-  { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  { id: "machines" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
 ];

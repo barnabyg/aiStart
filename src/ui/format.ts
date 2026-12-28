@@ -1,5 +1,8 @@
+import { money } from "../sim/words.ts";
 export { money, quarterName } from "../sim/words.ts";
 
+/** A size, which is an amount of compute. It's counted in what a thousand dollars rented in Q1 2017, so it reads like money without the sign. */
+export const compute = (size: number) => money(size).replace("$", "");
 export const percent = (x: number) => `${Math.round(x * 100)}%`;
 export const score = (x: number) => (x < 0 ? "−" : "") + Math.abs(x).toFixed(1);
 export const quarters = (n: number) =>
