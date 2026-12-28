@@ -51,12 +51,12 @@ test("in ordinary play, selling in one market is safe enough and still beats pla
   assert.ok(Math.abs(one.ousted - both.ousted) < 0.05, `ousted ${one.ousted} and ${both.ousted}`);
 });
 
-// It raises no more than it needs, which scores best but leaves it poor in 2018 if its first run goes badly. That
-// year used to be in most games too, and the design's targets say why it no longer is.
-test("the careful player can afford a run that matches the frontier in every year but 2018, in most games, and still fails in some", () => {
+// It raises no more than it needs, which scores best but leaves it poor in 2018 if its first run goes badly. So that
+// year is met only just: 51-52% over many games, and anything from 49% to 55% over as few as these.
+test("the careful player can afford a run that matches the frontier in about half of games in 2018 and most in every other year, and still fails in some", () => {
   const { years, ousted, bankrupt } = run("Experiments at two sizes");
   assert.deepEqual(years.map((y) => y.year), [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]);
-  for (const { year, affords } of years) assert.ok(affords > (year === 2018 ? 0.2 : 0.5), `${year}: ${affords} of games`);
+  for (const { year, affords } of years) assert.ok(affords > (year === 2018 ? 0.43 : 0.5), `${year}: ${affords} of games`);
   // The target is 2-10%, and exact figures over more games are in the design's targets.
   assert.ok(ousted + bankrupt > 0.02, `it should never be sure to survive: lost ${ousted + bankrupt}`);
   assert.ok(ousted + bankrupt < 0.05, `careful play should usually survive: lost ${ousted + bankrupt}`);

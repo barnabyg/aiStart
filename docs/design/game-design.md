@@ -4,7 +4,7 @@ You run an AI start-up from a garage in 2017 to the end of 2024. You decide what
 
 Money is in thousands of dollars unless stated. So is compute, but in what a dollar rented in Q1 2017, and without the dollar sign: see [size and price](#size-and-price).
 
-**Status:** everything here is built and covers 2017–2024: all of Stage A and Stage B of the [plan](plan.md). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave two things to watch: a company that stays with text has little to do after 2022, and video is worth more than any other choice after text.
+**Status:** everything here is built and covers 2017–2024: all of Stage A and Stage B of the [plan](plan.md), and the training runs and compute that came after them. Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave two things to watch: a company that stays with text has little to do after 2022, and video is worth more than any other choice after text.
 
 ## The questions the game asks
 
@@ -380,7 +380,7 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 
 `npm run balance` plays scripted strategies against the real rules, 5,000 games each. Give it a second number to start from another seed, for a separate set of games.
 
-- **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four text products, reasoning effort, and one last run in Q4 2024 with whatever cash is left. It waits out a shortage before replacing a model, though not before training its first of a kind. It raises a small second round, for the managers, only while the first takeoff should at least double what it sells by the time the board looks. The rows starting "…" below it change one thing about that player, except that the one that sells in one market also raises more, $850k, as it does better that way.
+- **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four text products, reasoning effort, and one last run in Q4 2024 with whatever cash is left. It waits out a shortage before replacing a model, though not before training its first of a kind. It raises a small second round, for the managers, only while the first takeoff should at least double what it sells by the time the board looks. The rows starting "…" below it change one thing about that player, except that two also raise more, as they do better that way: $850k for the one that sells in one market, and $1.1M for the one that buys machines in 2017.
 - **… and bets everything when money is short** puts all but $100k into a run whenever it has less than eight quarters of runway and is behind the best rival. That nearly always includes its first run.
 - **… and buys machines** puts its spare focus and cash into a cluster once it should bring back at least 1.2 times its price by the end and leave $500k. It works that out from last quarter's sales, how fast markets grow and the chance of a takeoff, all of which a player can see. It puts them on a run when that saves more than serving would, or when it couldn't pay for a run without them. It sells one once it should bring in less than it fetches, or when it has less than two quarters of cash. It buys its first late in 2020 on average, and about five in all.
 - **… and buys machines in 2017** also buys a cluster straight after its first raise, in Q3 2017, and asks for $1.1M instead of $550k to pay for it.
@@ -444,8 +444,8 @@ Each was checked on four separate sets of 5,000 games, three of them never used 
 
 | Check | Target | Measured | |
 |---|---|---|---|
-| Careful player can afford a run that matches the frontier at some point in every year * | In most games | 51–52% of games in 2018, 86–100% in other years | Met, **only just in 2018**. `npm test` guards the other years |
-| Careful player goes bankrupt or is ousted * | 2–10% | 2.7–3.4%, over six sets | Met. `npm test` checks for 2–5% |
+| Careful player can afford a run that matches the frontier at some point in every year * | In most games | 51–52% of games in 2018, 86–100% in other years | Met, **only just in 2018**. `npm test` checks for half in the other years, and for 43% in 2018, as 1,000 games can be a few points out |
+| Careful player goes bankrupt or is ousted * | 2–10% | 2.7–3.4%, over six sets | Met, **with help**: this player now raises less in its first round, $550k where it was $650k, and the usual chance of a spike is 30% where the spec had 25%. See [what tuning changed](#what-tuning-changed). `npm test` checks for 2–5% |
 | Ordinary play goes bankrupt or is ousted * | No more than 30% | 23–25% | Met |
 | Killing poor runs compared with never killing, careful player * | Within 1.25 times | Less than 1.01 times | Met |
 | Buying machines when they look worth it compared with always renting, careful player * | Within 1.25 times | 1.01–1.02 times | Met |
