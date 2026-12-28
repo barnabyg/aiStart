@@ -81,6 +81,8 @@ let ui: {
   /** Whether the group of actions that are past their use is unfolded. */
   past: boolean;
   notice: string;
+  /** Keeps the notice above the list while the action that gave it is still open. Otherwise it scrolls with the list, to leave room for an open action. */
+  pinned: boolean;
 };
 
 function start(seed: number) {
@@ -93,7 +95,7 @@ function start(seed: number) {
   seen = new Set();
   queue = [];
   waiting = [];
-  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, technique: "feedback", product: "api", retiring: null, tuning: null, managing: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "" };
+  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, technique: "feedback", product: "api", retiring: null, tuning: null, managing: null, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "", pinned: false };
   render();
 }
 
@@ -323,9 +325,11 @@ function act(a: Action) {
     ui.open = null;
     place = "past";
   }
+  ui.pinned = !!ui.open;
   playScenes(() => {
     if (a.type === "train") theatre = new Theatre(game, before, paintTheatre);
     render();
+    if (!ui.pinned) app.querySelector(".list")!.scrollTop = 0;
     if (a.type === "scout") app.querySelector(".finding")?.scrollIntoView({ block: "nearest" });
   });
 }
@@ -383,7 +387,7 @@ function header(from: Game) {
   const retiredSales = PRODUCT_IDS.some((id) => game.history.at(-1)?.sales[id] && !onSale(game, id));
   const board = game.board
     ? `<div class="stat"><dt>Board confidence</dt><dd class="${game.board.confidence === 1 ? "bad" : ""}">${pips(game.board.confidence, C.boardConfidence, from.board?.confidence)}<span class="sr">${game.board.confidence} of 3</span></dd>
-       <small>${game.board.due > C.quarters ? "No target before the end" : `Wants ${money(game.board.target)} ${game.quarter < game.board.due ? `from ${quarterName(game.board.due)}` : "every quarter"}`}</small></div>`
+       <small>${game.board.due > C.quarters ? "No target before the end" : `Wants ${money(game.board.target)} ${game.quarter < game.board.due ? `from ${quarterName(game.board.due)}` : "a quarter"}`}</small></div>`
     : `<div class="stat"><dt>Board</dt><dd>None</dd><small>Nobody to answer to yet</small></div>`;
   return `<header>
     <div class="when"><h1>${quarterName(game.quarter)}</h1>
@@ -446,9 +450,10 @@ function actions(from: Game) {
     <button class="row" id="past" data-toggle="past" aria-expanded="${ui.past}"><b>Less useful now</b><span>${past.map((a) => a.name).join(", ")}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
     ${ui.past ? `<ul>${past.map(row).join("")}</ul>` : ""}</li>`;
   const rows = ACTIONS.filter((a) => !past.includes(a)).map(row).join("") + group;
+  const notice = `<div class="notice ${ui.notice ? "news-flash" : ""} ${from === game ? "" : "new"}" role="status"><p>${ui.notice || "Spend your focus, then end the quarter."}</p></div>`;
   return `<section class="sheet actions"><div class="head"><h2>This quarter</h2><span class="focus">${pips(game.focus, quarterFocus(game), from.focus)} ${game.focus} focus left</span></div>
-    <div class="notice ${ui.notice ? "news-flash" : ""} ${from === game ? "" : "new"}" role="status"><p>${ui.notice || "Spend your focus, then end the quarter."}</p></div>
-    <ul>${rows}</ul>
+    ${ui.pinned ? notice : ""}
+    <div class="list">${ui.pinned ? "" : notice}<ul>${rows}</ul></div>
     <button class="end ${game.focus ? "" : "ready"}" id="end" data-do="end">End ${quarterName(game.quarter)}</button></section>`;
 }
 
@@ -477,7 +482,7 @@ const ROOMY = 4;
 function productLine({ id, since, effort }: Product) {
   const { name } = PRODUCTS[id];
   const gap = (quality(game, id) ?? 0) - rivalQuality(game, id);
-  return `<li><button class="product line" id="manage-${id}" data-manage="${id}" aria-expanded="false"><b>${name}${effort === "high" ? " <small>high effort</small>" : ""}</b>
+  return `<li><button class="product line" id="manage-${id}" data-manage="${id}" aria-expanded="false"><b>${name}${effort === "high" ? ` <small>high<span class="sr"> effort</span></small>` : ""}</b>
       <span class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}${guessMark(id)}</span>${earned(id, since)}</button></li>`;
 }
 
@@ -502,7 +507,7 @@ function productRow({ id, since, effort }: Product) {
   return `<li class="${open || tuning ? "open" : ""}"><div class="product"><b>${game.products.length > ROOMY ? `<button id="manage-${id}" data-manage="${id}" aria-expanded="true">${name}</button>` : name} <small>for ${market}</small></b>
       ${earned(id, since)}
       <button class="link" id="retire-${id}" data-retire="${id}" aria-expanded="${open}" aria-label="Retire ${name}">Retire</button>
-      <span class="quality"><span>Quality ${score(ours)}, best rival ${score(theirs)}${guessMark(id)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
+      <span class="quality"><span>Quality ${score(ours)}, rival ${score(theirs)}${guessMark(id)}</span> <b class="${gap < 0 ? "bad" : ""}">${score(Math.abs(gap))} ${gap < 0 ? "behind" : "ahead"}</b>${dial}</span></div>
     ${tuning ? effortDetail(id, effort) : ""}
     ${open ? `<div class="detail"><p>Frees its engineer. Relaunching costs ${money(C.launchCost)}.</p>
       <button class="primary" id="confirm-retire" data-do="retire" data-product="${id}">Retire<span class="sr"> ${name}</span></button></div>` : ""}</li>`;
@@ -534,9 +539,11 @@ function side(from: Game) {
   // to help choose what to sell and is also beside Launch; then the chart, while a product's controls are open.
   const selling = game.products.length;
   const choosing = !!(ui.retiring || ui.tuning || (selling > ROOMY && ui.managing && onSale(game, ui.managing)));
-  const crowded = selling > ROOMY - 1, full = selling > ROOMY;
-  // What the model is gives way to what it adds when room is short, as the evidence board shows it too.
-  const about = model ? `${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : `You have no ${modelWord(game, modality)} yet.`;
+  const crowded = selling > (several ? 2 : 3), full = selling > ROOMY;
+  // The takeoff note also goes early once there's nothing left to wait for.
+  const waiting = game.tookOff.length < MARKETS.length && game.quarter < C.secondTakeoffLatest;
+  // What the model is gives way to what it adds when room is short, as the evidence board shows it too. With several, the table says which are missing.
+  const about = model ? `${model.family}, ${quarterName(model.quarter)}, ±${model.margin}${model.techniques.length ? ", before techniques" : ""}.` : several ? "" : `You have no ${modelWord(game, modality)} yet.`;
   const max = Math.max(60, rival, model?.score ?? 0);
   const wide = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
   const bar = (cls: string, v: number, was: number, label: string) =>
@@ -548,7 +555,7 @@ function side(from: Game) {
     <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
       ${everSold(game) && !(choosing && full) ? revenueChart(game, from, crowded ? 50 : undefined) : ""}
-      ${choosing || full ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
+      ${choosing || full || (crowded && !waiting) ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
 
@@ -557,7 +564,7 @@ function render() {
   const from = !theatre && shown ? shown : game;
   if (!theatre) shown = game;
   const focused = document.activeElement?.id;
-  const scrolls = [".news ol", ".actions ul"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
+  const scrolls = [".news ol", ".list"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
     <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${evidence()}</div>${actions(from)}${side(from)}</div>`;
@@ -648,6 +655,7 @@ function runChoice(choice: string) {
     machines = null;
     modal.close();
     ui.open = null;
+    ui.pinned = false;
     return playScenes(render);
   }
   advance({ type: choice as "continue" | "rollBack" | "pushOn" });
@@ -749,6 +757,7 @@ document.addEventListener("click", (e) => {
   const d = el.dataset;
   if (d.open) {
     ui.open = ui.open === d.open ? null : (d.open as Pick);
+    ui.pinned = false;
     // The board turns to whatever bears on the choice.
     if (ui.open === "research" || ui.open === "update") ui.board = "techniques";
     else if (ui.open === "test" || ui.open === "train") ui.board = "architectures";
@@ -813,6 +822,8 @@ app.addEventListener("change", (e) => {
   if (el.type !== "radio") return;
   Object.assign(ui, { [el.name]: el.value });
   render();
+  // A choice can make the panel taller.
+  app.querySelector(".open")?.scrollIntoView({ block: "nearest" });
 });
 
 app.addEventListener("input", (e) => {
