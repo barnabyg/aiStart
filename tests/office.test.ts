@@ -23,13 +23,13 @@ function play(start: Game, actions: Action[]) {
 function smooth(): Game {
   for (let seed = 1; ; seed++) {
     const g = { ...newGame(seed), cash: 1e5, focus: 20 };
-    if (apply(g, { type: "train", family: "Attention", budget: 800 }).secret.run!.spikeAt === null) return g;
+    if (apply(g, { type: "train", family: "Attention", size: 800 }).secret.run!.spikeAt === null) return g;
   }
 }
 
 const story: Action[] = [
-  { type: "test", family: "Recurrent", budget: 50 },
-  { type: "train", family: "Attention", budget: 800 }, { type: "continue" }, { type: "continue" }, { type: "continue" },
+  { type: "test", family: "Recurrent", size: 50 },
+  { type: "train", family: "Attention", size: 800 }, { type: "continue" }, { type: "continue" }, { type: "continue" },
   { type: "launch", product: "chat" }, { type: "scout" }, { type: "consult" }, { type: "raise", amount: 500 },
   { type: "hire", role: "engineer" }, { type: "endQuarter" },
   { type: "launch", product: "api" }, { type: "endQuarter" }, { type: "retire", product: "chat" }, { type: "endQuarter" },
@@ -80,7 +80,7 @@ const study: Action[] = [
   { type: "research", technique: "feedback" }, { type: "research", technique: "context" }, { type: "endQuarter" },
   { type: "research", technique: "feedback" }, { type: "endQuarter" },
   { type: "research", technique: "feedback" }, { type: "endQuarter" },
-  { type: "train", family: "Attention", budget: 800 }, { type: "continue" }, { type: "continue" }, { type: "continue" },
+  { type: "train", family: "Attention", size: 800 }, { type: "continue" }, { type: "continue" }, { type: "continue" },
 ];
 
 /** A company whose run at the end of `study` goes smoothly. */
@@ -129,14 +129,14 @@ test("the board's target is drawn even when revenue is nowhere near it", () => {
 });
 
 test("repeated tests at one size are drawn side by side", () => {
-  const e = { kind: "test", modality: "text", family: "Recurrent", effective: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
+  const e = { kind: "test", modality: "text", family: "Recurrent", effective: 50, size: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
   const svg = evidenceBoard({ ...newGame(1), evidence: [e, e, e] }, { width: 500, height: 400 });
   const xs = [...svg.matchAll(/class="hit" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
   assert.equal(new Set(xs).size, 3);
 });
 
 test("the evidence board shows one modality at a time", () => {
-  const e = { kind: "test", modality: "text", family: "Recurrent", effective: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
+  const e = { kind: "test", modality: "text", family: "Recurrent", effective: 50, size: 50, cost: 50, reading: 15, margin: 2, quarter: 1 } as const;
   const other = { ...e, modality: "image", reading: 90 } as const;
   const g = { ...newGame(1), evidence: [e] };
   const both = { ...g, evidence: [other, e] };
@@ -148,7 +148,7 @@ test("the evidence board shows one modality at a time", () => {
 
 /** One finished run and one that wasn't, both of the same architecture and size. */
 const runs = (): Game => {
-  const run = { kind: "run", modality: "text", family: "Attention", effective: 400, cost: 400, reading: 32, margin: 2, quarter: 2 } as const;
+  const run = { kind: "run", modality: "text", family: "Attention", effective: 400, size: 400, cost: 400, reading: 32, margin: 2, quarter: 2 } as const;
   return { ...newGame(1), evidence: [run, { ...run, kind: "unfinished", effective: 240, reading: 20, margin: 8 }] };
 };
 
@@ -166,7 +166,7 @@ test("an unfinished run is told apart from a finished one on the board, in the t
 test("after an unfinished run, the message says what came back and what the evidence board gained", () => {
   const ended = (kind: "killed" | "lost", refund: number, evidence: Partial<Evidence> = {}): Game => {
     const e = { ...runs().evidence[1]!, ...evidence };
-    const run = { modality: e.modality, family: e.family, budget: e.cost, techniques: [], stage: 1, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null };
+    const run = { modality: e.modality, family: e.family, size: e.size, rent: e.cost, techniques: [], stage: 1, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null };
     return { ...newGame(1), evidence: [e], lastRun: { kind, run, refund, score: null, adopted: false } };
   };
   assert.equal(unfinishedNews(ended("killed", 150, { effective: 400 })),
@@ -178,7 +178,7 @@ test("after an unfinished run, the message says what came back and what the evid
 });
 
 test("the kill button says what would come back", () => {
-  const running = apply({ ...smooth(), cash: 1100 }, { type: "train", family: "Attention", budget: 1000 });
+  const running = apply({ ...smooth(), cash: 1100 }, { type: "train", family: "Attention", size: 1000 });
   assert.match(killChoice(running.run!), /recover \$375k/);
   assert.match(killChoice(apply(running, { type: "continue" }).run!), /recover \$250k/);
 });
@@ -187,20 +187,20 @@ test("the player is told the chance of a spike before committing, and why it's r
   const start = { ...newGame(1), cash: 1e5, quarter: MODALITIES.video.opens };
   assert.equal(spikeLine(start, "text", 400), "Spike chance 30%.");
   assert.equal(spikeLine(start, "text", 1600), "Spike chance 43%: 8 times the smallest run.");
-  const tried = apply(start, { type: "test", family: "Recurrent", budget: 500 });
+  const tried = apply(start, { type: "test", family: "Recurrent", size: 500 });
   assert.equal(spikeLine(tried, "text", 1000), "Spike chance 30%.");
   assert.equal(spikeLine(tried, "text", 1200), "Spike chance 32%: 2.4 times the biggest you've finished.");
   assert.equal(spikeLine(tried, "text", 32000), "Spike chance 50%: 64 times the biggest you've finished.");
   // What was tried on text says nothing about images.
   assert.equal(spikeLine(tried, "image", 1600), "Spike chance 43%: 8 times the smallest run on images.");
-  assert.equal(spikeLine(apply(start, { type: "test", modality: "image", family: "Recurrent", budget: 500 }), "image", 2000),
+  assert.equal(spikeLine(apply(start, { type: "test", modality: "image", family: "Recurrent", size: 500 }), "image", 2000),
     "Spike chance 37%: 4 times the biggest you've finished.");
   // A dear modality is judged by what the budget comes to there, for the smallest run too.
   assert.equal(spikeLine(start, "video", 400), "Spike chance 30%.");
 });
 
 test("what's said about the chance of a spike is the same whatever the hidden truth is", () => {
-  const start = apply({ ...newGame(1), cash: 1e5 }, { type: "test", family: "Recurrent", budget: 500 });
+  const start = apply({ ...newGame(1), cash: 1e5 }, { type: "test", family: "Recurrent", size: 500 });
   const other: Game = { ...start, secret: newGame(5).secret };
   assert.notDeepEqual(start.secret, other.secret);
   assert.equal(spikeLine(start, "text", 3200), spikeLine(other, "text", 3200));
@@ -359,7 +359,7 @@ test("the player is told what a video budget counts as before committing to it, 
 });
 
 test("a cheap video experiment stays on the evidence board, though it counts for less than the usual smallest budget", () => {
-  const cheap = { kind: "test", modality: "video", family: "Recurrent", effective: 10, cost: 30, reading: 15, margin: 2, quarter: 25 } as const;
+  const cheap = { kind: "test", modality: "video", family: "Recurrent", effective: 10, size: 30, cost: 30, reading: 15, margin: 2, quarter: 25 } as const;
   const svg = evidenceBoard(at(MODALITIES.video.opens, { evidence: [cheap] }), { width: 400, height: 300, modality: "video", plan: { effective: 10, label: "This experiment" } });
   assert.match(svg, /at \$10k, for \$30k:/, "both what it counts as and what it cost");
   assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [cheap] }), "video"), /<th>What the budget counts as<\/th>/);
@@ -395,7 +395,7 @@ test("the comparison with rivals keeps every kind of model in view", () => {
 });
 
 const reading = (effective: number, score: number, more: Partial<Evidence> = {}): Evidence =>
-  ({ kind: "test", modality: "text", family: "Attention", effective, cost: effective, reading: score, margin: 2, quarter: 1, ...more });
+  ({ kind: "test", modality: "text", family: "Attention", effective, size: effective, cost: effective, reading: score, margin: 2, quarter: 1, ...more });
 
 test("before a run, the likely score is shown beside your best model and the best rival of that modality, and says what it leaves out", () => {
   const g = at(MODALITIES.image.opens, {
@@ -466,10 +466,10 @@ test("the comparison says when the architecture was different, and skips other k
 
 test("a run that was rolled back is compared at the size it came to, and played for real the comparison follows the evidence", () => {
   let g = smooth();
-  const run = (budget: number): Action[] => [{ type: "train", family: "Attention", budget }, { type: "continue" }, { type: "continue" }, { type: "continue" }];
+  const run = (size: number): Action[] => [{ type: "train", family: "Attention", size }, { type: "continue" }, { type: "continue" }, { type: "continue" }];
   g = play(g, run(800)).at(-1)!;
   assert.equal(comparedWithLast(g), "");
-  g = apply(g, { type: "train", family: "Attention", budget: 1600 });
+  g = apply(g, { type: "train", family: "Attention", size: 1600 });
   const spiked = { ...g, run: { ...g.run!, spike: true } };
   g = apply(spiked, { type: "rollBack" });
   while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });

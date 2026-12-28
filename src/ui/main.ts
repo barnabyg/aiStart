@@ -2,9 +2,9 @@ import "./styles.css";
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
-  apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveBudget, engineerBoost, everSold, finalScore,
+  apply, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, consultFee, consultIncome, effectiveSize, engineerBoost, everSold, finalScore,
   FOCUS_COST, frontierAt, fullShare, isFinished, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
-  projectOf, quality, quarterFocus, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
+  projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
 import type { Action, Effort, Game, Model, Product, Role } from "../sim/game.ts";
@@ -26,7 +26,7 @@ import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
 
-const BUDGETS = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
+const SIZES = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
 
 const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Experiment", blurb: "Try an architecture small first" },
@@ -101,15 +101,15 @@ function start(seed: number) {
 
 // --- Choosing an action ---------------------------------------------------------------
 
-const budgetsFor = (kind: "test" | "train") => {
-  const min = kind === "test" ? C.testMinBudget : C.trainMinBudget;
-  const list = BUDGETS.filter((b) => b >= min && b <= game.cash);
+const sizesFor = (kind: "test" | "train") => {
+  const min = kind === "test" ? C.testMinSize : C.trainMinSize;
+  const list = SIZES.filter((s) => s >= min && rentFor(game, s) <= game.cash);
   return list.length ? list : [min];
 };
 
-function chosenBudget(kind: "test" | "train") {
-  const list = budgetsFor(kind);
-  return list.filter((b) => b <= ui[kind]).at(-1) ?? list[0]!;
+function chosenSize(kind: "test" | "train") {
+  const list = sizesFor(kind);
+  return list.filter((s) => s <= ui[kind]).at(-1) ?? list[0]!;
 }
 
 const chosenRaise = () => Math.min(ui.raise, Math.floor(maxRaise(game) / 50) * 50);
@@ -119,7 +119,7 @@ const chosenProduct = () => (onSale(game, ui.product) ? unsold(game)[0] ?? ui.pr
 
 function chosenAction(id: Pick): Action {
   switch (id) {
-    case "test": case "train": return { type: id, modality: ui.modality, family: ui.family, budget: chosenBudget(id) };
+    case "test": case "train": return { type: id, modality: ui.modality, family: ui.family, size: chosenSize(id) };
     case "research": return { type: id, technique: ui.technique };
     case "launch": return { type: id, product: chosenProduct() };
     case "hire": return { type: id, role: ui.role };
@@ -140,26 +140,26 @@ const productLabel = (id: string) => {
 };
 
 /** How a slider's setting is read out. For a run that includes its likely score and chance of a spike, which change as it moves. */
-const spoken = (kind: "test" | "train", budget: number) =>
-  kind === "test" ? money(budget) : `${money(budget)}, ${likelyWords(game, ui.family, budget, ui.modality)}`;
+const spoken = (kind: "test" | "train", size: number) =>
+  kind === "test" ? money(size) : `${money(size)}, ${likelyWords(game, ui.family, size, ui.modality)}`;
 
-function budgetSlider(kind: "test" | "train") {
-  const list = budgetsFor(kind);
+function sizeSlider(kind: "test" | "train") {
+  const list = sizesFor(kind);
   return `<label class="slider"><span>Budget</span>
-    <input type="range" id="budget" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenBudget(kind))}" aria-valuetext="${spoken(kind, chosenBudget(kind))}"/>
-    <output id="amount">${money(chosenBudget(kind))}</output></label>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenBudget(kind), ui.modality)}</div>` : ""}`;
+    <input type="range" id="size" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenSize(kind))}" aria-valuetext="${spoken(kind, chosenSize(kind))}"/>
+    <output id="amount">${money(chosenSize(kind))}</output></label>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenSize(kind), ui.modality)}</div>` : ""}`;
 }
 
 /** What the open action will do, in numbers. Refreshed as sliders move. */
 function consequence(id: Pick): string {
   const after = (cost: number) => leaves(game, cost);
   switch (id) {
-    case "test": return `Reads capability to about ±${C.testMargin}. ${dearLine(game, ui.modality, chosenBudget("test"))} ${bestModel(game, ui.modality) ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
+    case "test": return `Reads capability to about ±${C.testMargin}. ${dearLine(game, ui.modality, chosenSize("test"))} ${bestModel(game, ui.modality) ? "Your current model won't change. " : ""}${after(rentFor(game, chosenSize("test")))}`;
     case "train": {
       const included = modelTechniques(game, ui.modality);
       const lifts = matchesRival(game, ui.modality) ? "" : liftLine(game, ui.modality);
-      const budget = chosenBudget("train");
-      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${dearLine(game, ui.modality, budget)} ${lifts && `${lifts} `}${whatItLeaves(game, budget)}`;
+      const size = chosenSize("train");
+      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${dearLine(game, ui.modality, size)} ${lifts && `${lifts} `}${whatItLeaves(game, size)}`;
     }
     case "research": return isFinished(game, ui.technique) ? `Finished. ${finishedNote(ui.technique)}` : `${nextStep(ui.technique)} ${after(stepCost(game, ui.technique))}`;
     case "update": {
@@ -254,7 +254,7 @@ function controls(id: Pick, from: Game): string {
   switch (id) {
     case "test": case "train": {
       const kinds = choices(game);
-      return (id === "test" ? `<p class="quiet">${experimentAdvice(game)}</p>` : "") + (kinds.length ? radios("modality", kinds, ui.modality, (m) => MODALITIES[m as Modality].name) : "") + radios("family", FAMILIES, ui.family, familyLabel) + budgetSlider(id);
+      return (id === "test" ? `<p class="quiet">${experimentAdvice(game)}</p>` : "") + (kinds.length ? radios("modality", kinds, ui.modality, (m) => MODALITIES[m as Modality].name) : "") + radios("family", FAMILIES, ui.family, familyLabel) + sizeSlider(id);
     }
     case "launch": return (unsold(game).length ? radios("product", unsold(game), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote(game)}</p>` + scoutNotes();
     case "research": return `<p class="quiet">${dealLine()} Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
@@ -285,8 +285,8 @@ function scoutNotes() {
 
 function confirmLabel(id: Pick): string {
   switch (id) {
-    case "test": return `Experiment with ${ui.family}${onWhat(ui.modality)} at ${money(chosenBudget("test"))}`;
-    case "train": return trainLabel(game, ui.modality, ui.family, chosenBudget("train"));
+    case "test": return `Experiment with ${ui.family}${onWhat(ui.modality)} at ${money(chosenSize("test"))}`;
+    case "train": return trainLabel(game, ui.modality, ui.family, chosenSize("train"));
     case "research": return `Research ${TECHNIQUES[ui.technique].name.toLowerCase()} for ${money(stepCost(game, ui.technique))}`;
     case "update": return `Update for ${money(C.updateCost)}`;
     case "launch": return `Launch ${PRODUCTS[chosenProduct()].name}`;
@@ -403,8 +403,8 @@ function header(from: Game) {
 
 function plan() {
   if (ui.open !== "test" && ui.open !== "train") return null;
-  const budget = chosenBudget(ui.open);
-  return { effective: effectiveBudget(game, budget, ui.modality), label: `This ${ui.open === "test" ? "experiment" : "run"}`, family: ui.open === "train" ? ui.family : undefined };
+  const size = chosenSize(ui.open);
+  return { effective: effectiveSize(game, size, ui.modality), label: `This ${ui.open === "test" ? "experiment" : "run"}`, family: ui.open === "train" ? ui.family : undefined };
 }
 
 function evidence() {
@@ -607,9 +607,9 @@ let machines: Live | null = null;
 function openTheatre() {
   paintedPanel = "";
   machines?.stop();
-  const room = machineRoom(theatre!.run.budget, () => theatre?.mood ?? "waiting");
+  const room = machineRoom(theatre!.run.size, () => theatre?.mood ?? "waiting");
   machines = new Live(() => room);
-  show("theatre", `<div class="stage"><h2>Training ${theatre!.run.family}${onWhat(theatre!.run.modality)}</h2><div id="loss"></div></div><aside><div class="machines"></div><p class="meter"><small>Spent</small><b id="spent"></b><small>of ${money(theatre!.run.budget)}</small></p><div id="panel" aria-live="polite"></div></aside>`);
+  show("theatre", `<div class="stage"><h2>Training ${theatre!.run.family}${onWhat(theatre!.run.modality)}</h2><div id="loss"></div></div><aside><div class="machines"></div><p class="meter"><small>Spent</small><b id="spent"></b><small>of ${money(theatre!.run.rent)}</small></p><div id="panel" aria-live="polite"></div></aside>`);
   machines.canvas.setAttribute("aria-label", "Your racks at work on the run.");
   modal.querySelector(".machines")!.append(machines.canvas);
   paintTheatre();
@@ -830,7 +830,7 @@ app.addEventListener("input", (e) => {
   const el = e.target as HTMLInputElement;
   const kind = el.dataset.slider as "test" | "train" | "raise" | undefined;
   if (!kind || !ui.open) return;
-  ui[kind] = kind === "raise" ? Number(el.value) : budgetsFor(kind)[Number(el.value)]!;
+  ui[kind] = kind === "raise" ? Number(el.value) : sizesFor(kind)[Number(el.value)]!;
   // Redraw around the slider, not the slider itself, or the drag would be lost.
   const text = money(ui[kind]);
   el.setAttribute("aria-valuetext", kind === "raise" ? text : spoken(kind, ui[kind]));

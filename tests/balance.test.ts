@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
-import { betsCompany, finishedTechniques } from "../src/sim/game.ts";
+import { betsCompany, finishedTechniques, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player, Summary, Year } from "../src/sim/players.ts";
@@ -82,7 +82,7 @@ test("a player short of money can bet nearly everything on a run, which wins no 
     override try(a: Action): boolean {
       const { g } = this;
       const allowed = super.try(a);
-      if (allowed && a.type === "train" && betsCompany(g, a.budget)) bets.push(g.cash - a.budget);
+      if (allowed && a.type === "train" && betsCompany(g, sizeOf(a))) bets.push(g.cash - rentFor(g, sizeOf(a)));
       return allowed;
     }
   }
@@ -229,7 +229,7 @@ test("how busy a player is counts only the quarters that begin with a product on
     name: "Every other quarter",
     quarter: (t) => {
       if (t.g.quarter === 1) {
-        t.try({ type: "train", family: "Attention", budget: 200 });
+        t.try({ type: "train", family: "Attention", size: 200 });
         t.try({ type: "launch", product: "api" });
       } else if (t.g.quarter % 2 === 0) {
         for (let gig = 0; gig < 3; gig++) t.try({ type: "consult" });

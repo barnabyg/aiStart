@@ -34,7 +34,7 @@ function play(start: Game, actions: Action[]) {
 function smooth(change: Partial<Game> = {}): Game {
   for (let seed = 1; ; seed++) {
     const g = { ...newGame(seed), cash: 1e5, ...change };
-    if (apply(g, { type: "train", family: "Attention", budget: 400 }).secret.run!.spikeAt === null) return g;
+    if (apply(g, { type: "train", family: "Attention", size: 400 }).secret.run!.spikeAt === null) return g;
   }
 }
 
@@ -58,12 +58,12 @@ function spiky(lost: boolean): Game {
 }
 
 const next: Action = { type: "endQuarter" };
-const train: Action = { type: "train", family: "Attention", budget: 400 };
+const train: Action = { type: "train", family: "Attention", size: 400 };
 const coder: Model = { modality: "text", family: "Attention", score: 40, margin: 2, quarter: 1, techniques: ["tools"] };
 const finish: Action[] = [{ type: "continue" }, { type: "continue" }, { type: "continue" }];
 
 test("the first test installs the rack, and later tests show nothing", () => {
-  const t: Action = { type: "test", family: "Recurrent", budget: 50 };
+  const t: Action = { type: "test", family: "Recurrent", size: 50 };
   assert.deepEqual(play(newGame(1), [t, t]).earned, [["rack"], []]);
 });
 
@@ -113,7 +113,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
   const seller: Game = { ...newGame(1), cash: 1e5, focus: 20, models: [coder] };
   const playthroughs: [Game, Action[]][] = [
     [smooth({ focus: 20 }), [
-      { type: "test", family: "Recurrent", budget: 50 }, train, ...finish,
+      { type: "test", family: "Recurrent", size: 50 }, train, ...finish,
       { type: "launch", product: "chat" }, { type: "raise", amount: 500 }, { type: "hire", role: "engineer" }, next,
     ]],
     [spiky(true), [train, { type: "pushOn" }]],

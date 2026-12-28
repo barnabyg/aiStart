@@ -26,11 +26,11 @@ export interface OfficeView {
   mood: "fine" | "low" | "critical";
 }
 
-/** One rack for a $200k run, and another each time the budget doubles, up to three. */
-export const racksFor = (budget: number) => clamp(Math.floor(Math.log2(budget / 100)), 1, 3);
+/** One rack for a run of 200k, and another each time the size doubles, up to three. */
+export const racksFor = (size: number) => clamp(Math.floor(Math.log2(size / 100)), 1, 3);
 
 export function officeFor(g: Game): OfficeView {
-  const spends = [...g.evidence.map((e) => e.cost), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.budget] : []))];
+  const spends = [...g.evidence.map((e) => e.size), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.size] : []))];
   const best = Math.max(1, ...g.history.map((h) => h.revenue));
   const left = runway(g);
   const model = bestModel(g);
@@ -289,8 +289,8 @@ function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit
 export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind";
 
 /** The machines doing the work, beside the training curve. */
-export function machineRoom(budget: number, mood: () => RunMood): Scene {
-  const racks = racksFor(budget), width = racks * 1.15 + 1.6;
+export function machineRoom(size: number, mood: () => RunMood): Scene {
+  const racks = racksFor(size), width = racks * 1.15 + 1.6;
   return {
     length: 0, night: true, sky: "transparent", centre: [width / 2, 1.6, 0.8], size: [250, 150], alt: "",
     draw(s, t) {
