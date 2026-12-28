@@ -7,8 +7,8 @@
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, Modality, ModalitySettings, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
-import { adoptionHeadline, headlineFor, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
-import { inWords, modelOf, money, quarterName } from "./words.ts";
+import { adoptionHeadline, headlineFor, limitHeadline, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
+import { compute, inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
 
@@ -103,9 +103,12 @@ export interface QuarterRecord {
   revenue: number;
   /** What each product on sale brought in. Adds up to `revenue`. */
   sales: Partial<Record<ProductId, number>>;
+  /** What each would have brought in with compute for everyone, and the share of customers turned away. Neither is there if nobody was. */
+  wanted?: Partial<Record<ProductId, number>>;
+  turnedAway?: number;
   /** What your machines saved on serving customers. */
   saved: number;
-  /** The compute its customers took to serve, and how much that was for each dollar of what serving cost. Neither is there if nothing sold. */
+  /** The compute its customers needed, turned away or not, and how much that was for each dollar of what serving them costs. Neither is there if nobody wanted anything. */
   need?: number;
   usage?: number;
   cash: number;
@@ -128,6 +131,8 @@ export interface Game {
   machinesUsed: number | null;
   /** The compute they had left after it, which still served customers. It means nothing once that quarter is over: `freeCompute` says what they have now. */
   machinesLeft: number;
+  /** The compute that runs and experiments have rented this quarter. */
+  rented: number;
   evidence: Evidence[];
   /** Every model you have finished, oldest first, including any that scored worse than the last. */
   models: Model[];
@@ -272,6 +277,7 @@ export function newGame(seed: number): Game {
     clusters: [],
     machinesUsed: null,
     machinesLeft: 0,
+    rented: 0,
     evidence: [],
     models: [],
     projects: [],
@@ -367,9 +373,24 @@ export const baseServingCost = (g: Game): number =>
 /** The share of a product's revenue that goes on serving its customers. */
 export const servingCost = (g: Game, id: ProductId): number => baseServingCost(g) + (effortOf(g, id) === "high" ? C.highEffortCost : 0);
 
+/** Whether there's only so much compute to go round yet. */
+export const limited = (g: Game) => g.quarter >= C.usageFrom;
+
+/** The most compute a company can rent in a quarter, for training and customers together. */
+export const rentLimit = (quarter: number) => (quarter < C.usageFrom ? Infinity : C.rentLimit * (1 + C.rentLimitGrowth) ** (quarter - C.usageFrom));
+
+/** What runs and experiments have left of that this quarter. */
+const rentLeft = (g: Game) => Math.max(0, rentLimit(g.quarter) - g.rented);
+
+/** All the compute still to be had this quarter, rented or from your machines. What's left of it when the quarter ends serves customers. */
+export const poolLeft = (g: Game) => rentLeft(g) + freeCompute(g);
+
 type Sales = Partial<Record<ProductId, number>>;
 
-const lastSales = (g: Game): Sales => g.history.at(-1)?.sales ?? {};
+const total = (sales: Sales) => Object.values(sales).reduce((sum, sold) => sum + sold, 0);
+
+/** What customers wanted last quarter, including any turned away. They come back once there's room, so this is what to expect of the next. */
+const lastSales = (g: Game): Sales => g.history.at(-1)?.wanted ?? g.history.at(-1)?.sales ?? {};
 
 /** Adds something up over the sales of the products still on sale. */
 const overSales = (g: Game, sales: Sales, each: (sold: number, id: ProductId) => number) =>
@@ -387,8 +408,43 @@ export const usageSeen = (g: Game) => g.history.filter((h) => h.usage !== undefi
 /** The compute it takes to serve the customers behind some sales. */
 export const needFor = (g: Game, sales = lastSales(g), usage = usageSeen(g)) => servingBill(g, sales) * usage;
 
+/** The share of the customers behind some sales that there's compute for. */
+function servedShare(g: Game, sales = lastSales(g), usage = usageSeen(g)): number {
+  const need = needFor(g, sales, usage), left = poolLeft(g);
+  return need > left ? left / need : 1;
+}
+
+/** What it would mean to end the quarter with too little compute for everyone, going by last quarter's sales and usage. */
+export interface Shortfall {
+  /** The share of customers turned away, and the sales they'd have made. */
+  share: number;
+  sales: number;
+  /** Whether what's left would miss the board's target, and whether that would be once too often. */
+  missesTarget: boolean;
+  ousts: boolean;
+  /** What it would take off the company's final valuation, if this is the last quarter. */
+  valuation: number;
+}
+
+/** What a run or an experiment of this size would do to customers, or what those there have been already will. It makes no difference whose machines do it. */
+export function shortfall(g: Game, size = 0): Shortfall {
+  const wants = overSales(g, lastSales(g), (sold) => sold);
+  const share = 1 - servedShare(size ? booked(g, size) : g);
+  const sales = wants * share;
+  const missesTarget = share > 0 && !!g.board && g.quarter >= g.board.due && wants - sales < g.board.target;
+  return { share, sales, missesTarget, ousts: missesTarget && g.board!.confidence === 1, valuation: g.quarter === C.quarters ? C.valuationPerRevenue * sales : 0 };
+}
+
+/** The share of all your customers that you've turned away since compute was limited, and the sales they'd have made. */
+export function turnedAwayInAll(g: Game): { share: number; sales: number } {
+  const since = g.history.filter((h) => h.quarter >= C.usageFrom);
+  const wanted = since.reduce((sum, h) => sum + total(h.wanted ?? h.sales), 0);
+  const sales = since.reduce((sum, h) => sum + (h.wanted ? total(h.wanted) - h.revenue : 0), 0);
+  return { share: wanted ? sales / wanted : 0, sales };
+}
+
 /**
- * What your machines save on serving the customers behind some sales. They cover the same share of the bill as they
+ * What your machines save on serving the customers behind some sales, or as many of them as there's compute for. They cover the same share of the bill as they
  * do of the compute it takes, whatever compute rents for, and any left over is lost. What runs and experiments have
  * taken this quarter can't be used here.
  */
@@ -403,23 +459,30 @@ export function anotherWouldSave(g: Game): number {
   return savedOnServing({ ...next, clusters: [...g.clusters, { bought: g.quarter }] }) - savedOnServing(next);
 }
 
-/** What's left of some sales once the customers have been served, by your machines as far as they go. */
-const afterServing = (g: Game, sales: Sales, usage = usageSeen(g)) =>
-  overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales, usage);
+/** The sales it would add next quarter, by serving customers there'd be no compute for without it. */
+export function anotherWouldServe(g: Game): number {
+  const next = { ...settled(g), clusters: g.clusters, quarter: g.quarter + 1 };
+  return shortfall(next).sales - shortfall({ ...next, clusters: [...g.clusters, { bought: g.quarter }] }).sales;
+}
 
-/** The company once machines that have worked are free again and those on their way have arrived. The rest are as they are now. */
-const machinesSettled = (g: Game): Game =>
-  ({ ...g, machinesUsed: null, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })) });
+/** What's left of some sales once the customers there's compute for have been served, by your machines as far as they go. */
+const afterServing = (g: Game, sales: Sales, usage = usageSeen(g)) =>
+  overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) * servedShare(g, sales, usage) + savedOnServing(g, sales, usage);
+
+/** The company once everything that runs and experiments have taken is back, and machines on their way have arrived. The rest is as it is now. */
+const settled = (g: Game): Game =>
+  ({ ...g, machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })) });
 
 /**
  * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
  * The rest of this quarter counts as it is. If machines have worked or are on their way, every quarter after it
- * counts with them all here and back with customers, both for what they cost and for what they save.
+ * counts with them all here and back with customers, both for what they cost and for what they save. Customers turned
+ * away by a run or an experiment are back in the next quarter too.
  */
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - afterServing(g, lastSales(g));
   if (net > 0 && cash < net) return cash / net;
-  if (machinesWorked(g) || arrivedClusters(g).length < g.clusters.length) return 1 + runway(machinesSettled(g), cash - net);
+  if (machinesWorked(g) || arrivedClusters(g).length < g.clusters.length || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
 }
 
@@ -439,36 +502,57 @@ export function inShortage(g: Game): boolean {
 /** What a unit of compute rents for this quarter. In Q1 2017 it was 1. */
 export const computePrice = (g: Game) => (1 - C.computePriceFall) ** (g.quarter - 1) * (inShortage(g) ? C.shortagePrice : 1);
 
-/** What an experiment or a run of this size would cost to rent for now, in full or for what your machines can't do. */
-export const rentFor = (g: Game, size: number, machines = false) =>
-  Math.max(0, size - (machines ? freeCompute(g) : 0)) * computePrice(g);
+/**
+ * Where the compute for an experiment or a run would come from: your machines first if they're to help, and then
+ * renting. What's past the limit on renting falls to your machines, even if you meant to leave them on customers.
+ */
+export function sources(g: Game, size: number, machines = false): { own: number; rented: number } {
+  const free = freeCompute(g), most = rentLeft(g);
+  const own = machines ? Math.min(size, free) : 0;
+  if (size - own <= most) return { own, rented: size - own };
+  // Taking nearly all of them counts as all, or rounding could leave a sliver that looks like a machine to spare.
+  return { own: size - most > free - 1e-6 ? free : size - most, rented: most };
+}
 
-/** The biggest size that this much cash would pay for now, renting it all or with your machines as well. */
-export const sizeFor = (g: Game, cash: number, machines = false) => cash / computePrice(g) + (machines ? freeCompute(g) : 0);
+/** What an experiment or a run of this size would cost to rent for now, using your machines for as little of it as possible or for all they can do. */
+export const rentFor = (g: Game, size: number, machines = false) => sources(g, size, machines).rented * computePrice(g);
+
+/** The biggest size that this much cash would pay for now, renting it all or with your machines as well. It's never more than there is. */
+export function sizeFor(g: Game, cash: number, machines = false): number {
+  const rented = cash / computePrice(g);
+  return rented >= rentLeft(g) ? poolLeft(g) : rented + (machines ? freeCompute(g) : 0);
+}
 
 /** What to note about an experiment or a run that your machines are about to help with, or nothing if they aren't. */
-const helpFor = (g: Game, size: number, machines = false) => machines && { byMachines: Math.min(size, freeCompute(g)) };
+function helpFor(g: Game, size: number, machines = false) {
+  const { own } = sources(g, size, machines);
+  return (machines || own > 0) && { byMachines: own };
+}
 
-/** The company once its machines have worked on an experiment or a run of this size, as far as they go. */
+/** The company once its machines have given this much to an experiment or a run. */
 const putToWork = (g: Game, size: number): Game =>
   ({ ...g, machinesUsed: g.quarter, machinesLeft: Math.max(0, freeCompute(g) - size) });
 
 /** How much of an experiment or a run was rented. */
 export const rentedFor = ({ size, byMachines = 0 }: Evidence | TrainingRun) => size - byMachines;
 
-/** The company once it has paid for an experiment or a run of this size, and put its machines to work on it if they're to help. */
-export const booked = (g: Game, size: number, machines = false): Game =>
-  ({ ...(machines ? putToWork(g, size) : g), cash: g.cash - rentFor(g, size, machines) });
+/** The company once it has paid for an experiment or a run of this size, and put its machines to work on it if they're to help or have to. */
+export function booked(g: Game, size: number, machines = false): Game {
+  const { own, rented } = sources(g, size, machines);
+  return { ...(machines || own > 0 ? putToWork(g, own) : g), rented: g.rented + rented, cash: g.cash - rentFor(g, size, machines) };
+}
 
 /** What a cluster of machines costs to buy now. A shortage doubles it, as it does rents, but it doesn't fall over the years as they do. */
 export const clusterPrice = (g: Game) => C.clusterPrice * (inShortage(g) ? C.shortagePrice : 1);
 
 /**
  * What your machines would save this quarter if a run or an experiment of this size used them, which is the rent avoided
- * and whatever the rest of them save on customers, and what they'd save if they all stayed on customers. It goes by last quarter's sales.
+ * and whatever the rest of them save on customers, and what they'd save if as many as possible stayed on customers. It goes by last quarter's sales.
  */
-export const machinesWouldSave = (g: Game, size: number) =>
-  ({ run: Math.min(size, freeCompute(g)) * computePrice(g) + savedOnServing(putToWork(g, size)), customers: savedOnServing(g) });
+export function machinesWouldSave(g: Game, size: number): { run: number; customers: number } {
+  const avoided = sources(g, size, true).own - sources(g, size).own;
+  return { run: avoided * computePrice(g) + savedOnServing(booked(g, size, true)), customers: savedOnServing(booked(g, size)) };
+}
 
 /** Whether machines would do better on a run or an experiment of this size than on customers, or are the only way to pay for it. */
 export function betterOnRun(g: Game, size: number): boolean {
@@ -758,7 +842,7 @@ export const moreToLaunch = (g: Game) => unsold(g).length > 0;
 /** One engineer for each product, one for the next launch if there is one, and as many to spare as still add revenue. */
 const engineerLimit = (g: Game) => g.products.length + (moreToLaunch(g) ? 1 : 0) + C.engineerBoostCap / C.engineerBoost;
 
-/** What investors would pay today. They only see the benchmark score, as you do. */
+/** What investors would pay today. They only see the benchmark score, as you do, and they pay for the sales you made, not the ones you turned away. */
 export const valuation = (g: Game) => valuationFor(g, bestModel(g)?.score ?? 0);
 
 export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
@@ -766,7 +850,11 @@ export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
 export const stakeAfterRaise = (g: Game, amount: number) =>
   (g.stake * valuation(g)) / (valuation(g) + amount);
 
-export const boardTargetIfRaised = (g: Game) => Math.max(C.boardMinTarget, Math.round(g.revenue * C.boardGrowth));
+/** It goes by what customers wanted, or turning them all away for a quarter would buy an easy target. */
+export const boardTargetIfRaised = (g: Game) => {
+  const { wanted } = g.history.at(-1) ?? {};
+  return Math.max(C.boardMinTarget, Math.round((wanted ? total(wanted) : g.revenue) * C.boardGrowth));
+};
 
 /** The focus a quarter begins with. Managers start the quarter after the round that pays for them, as any hire would. */
 export const quarterFocus = (g: Game) =>
@@ -820,6 +908,13 @@ function notForSale(g: Game): string | null {
     : "Some of your machines' compute has worked on a job this quarter, so none of them can be sold until the next.";
 }
 
+/** Why there isn't the compute for an experiment or a run of this size, or null if there is. */
+function tooBig(g: Game, size: number): string | null {
+  const left = poolLeft(g);
+  if (size <= left) return null;
+  return left ? `There's only ${compute(left)} of compute left to get this quarter.` : "Your runs and experiments have used all the compute there is until next quarter.";
+}
+
 /** Why an action isn't allowed right now, in words for the player, or null if it is. */
 export function blocked(g: Game, a: Action): string | null {
   if (g.outcome) return "The game is over.";
@@ -857,11 +952,12 @@ export function blocked(g: Game, a: Action): string | null {
   const need = FOCUS_COST[a.type];
   if (g.focus < need) return `Needs ${need} focus.`;
   const afford = (cost: number) => (g.cash < cost ? "Not enough cash." : null);
+  const rent = (a: { machines?: boolean } & Sized) => tooBig(g, sizeOf(a)) ?? afford(rentFor(g, sizeOf(a), a.machines));
   switch (a.type) {
     case "test":
-      return !(sizeOf(a) >= C.testMinSize) ? `The smallest experiment is a size of ${C.testMinSize}k.` : afford(rentFor(g, sizeOf(a), a.machines));
+      return !(sizeOf(a) >= C.testMinSize) ? `The smallest experiment is a size of ${C.testMinSize}k.` : rent(a);
     case "train":
-      return !(sizeOf(a) >= C.trainMinSize) ? `The smallest run is a size of ${C.trainMinSize}k.` : afford(rentFor(g, sizeOf(a), a.machines));
+      return !(sizeOf(a) >= C.trainMinSize) ? `The smallest run is a size of ${C.trainMinSize}k.` : rent(a);
     case "research": {
       const { name } = TECHNIQUES[a.technique];
       if (isFinished(g, a.technique)) return `You've already finished ${name.toLowerCase()}.`;
@@ -1110,15 +1206,20 @@ export function productRevenue(g: Game, { id }: Product): number {
 export const quarterRevenue = (g: Game) => g.products.reduce((sum, p) => sum + productRevenue(g, p), 0);
 
 function endQuarter(g: Game, rng: Rng) {
-  const sales = Object.fromEntries(g.products.map((p) => [p.id, productRevenue(g, p)]));
-  g.revenue = quarterRevenue(g);
+  const wanted: Sales = Object.fromEntries(g.products.map((p) => [p.id, productRevenue(g, p)]));
+  const usage = usageNow(g);
+  // With too little compute for everyone, each product turns away the same share of its customers. Nothing else comes of it.
+  const served = servedShare(g, wanted, usage);
+  const short = served < 1;
+  const sales: Sales = short ? Object.fromEntries(g.products.map(({ id }) => [id, wanted[id]! * served])) : wanted;
+  g.revenue = quarterRevenue(g) * served;
   // Nothing is said about a market the player isn't in, or scouting would lose its point.
   const selling = MARKETS.filter((m) => g.products.some((p) => PRODUCTS[p.id].market === m));
   g.tookOff.push(...selling.filter((m) => hasTakenOff(g, m) && !g.tookOff.includes(m)));
-  const usage = usageNow(g);
-  g.cash += afterServing(g, sales, usage) - burn(g);
+  g.cash += afterServing(g, wanted, usage) - burn(g);
   g.history.push({
-    quarter: g.quarter, revenue: g.revenue, sales, saved: savedOnServing(g, sales, usage), ...(g.revenue > 0 && { need: needFor(g, sales, usage), usage }), cash: g.cash,
+    quarter: g.quarter, revenue: g.revenue, sales, ...(short && { wanted, turnedAway: 1 - served }), saved: savedOnServing(g, wanted, usage),
+    ...(total(wanted) > 0 && { need: needFor(g, wanted, usage), usage }), cash: g.cash,
   });
 
   if (g.board && g.quarter >= g.board.due) {
@@ -1133,6 +1234,7 @@ function endQuarter(g: Game, rng: Rng) {
   g.quarter += 1;
   g.focus = quarterFocus(g);
   g.gigs = 0;
+  g.rented = 0;
   g.researchers += g.arriving.researcher;
   g.engineers += g.arriving.engineer;
   g.arriving = { researcher: 0, engineer: 0 };
@@ -1144,7 +1246,8 @@ function endQuarter(g: Game, rng: Rng) {
   for (const m of openModalities(g)) {
     if (m !== "text" && settingsOf(m).opens === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: openingHeadline(m) });
   }
-  const short = shortageSoFar(g);
-  if (short?.from === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_STARTS });
-  if (short?.until === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_ENDS });
+  const shortage = shortageSoFar(g);
+  if (shortage?.from === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_STARTS });
+  if (shortage?.until === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_ENDS });
+  if (g.quarter === C.limitNotice) g.headlines.unshift({ quarter: g.quarter, text: limitHeadline() });
 }

@@ -234,7 +234,7 @@ const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, rounds: 2, raiseUpTo: 5
 const raiseOnce = (t: Table, upTo: number) =>
   !t.g.rounds.length && t.try({ type: "raise", amount: Math.min(upTo, maxRaise(t.g)) });
 
-/** The biggest it makes its first run, and any. It does worse with anything bigger in the last quarter. */
+/** The biggest it makes its first run, and any. */
 const BIGGEST = { first: 1600, any: 32000 };
 
 /** How far ahead of the best rival it aims with any other run, cash allowing. Big runs a few years apart beat small ones often. */
@@ -256,7 +256,7 @@ function servingIn(g: Game, quarter: number): number {
   return g.products.reduce((sum, { id }) => {
     const { market } = PRODUCTS[id];
     const grows = g.tookOff.includes(market) ? 1 : timesSize(g, market, quarter);
-    return sum + (last.sales[id] ?? 0) * servingCost(g, id) * grows * C.marketGrowth ** (quarter - last.quarter);
+    return sum + ((last.wanted ?? last.sales)[id] ?? 0) * servingCost(g, id) * grows * C.marketGrowth ** (quarter - last.quarter);
   }, 0);
 }
 
@@ -327,10 +327,12 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   if (!last) raise();
   if (plan.owns === "from 2017" && t.g.quarter <= 4 && !t.g.clusters.length) t.try({ type: "buy" });
   if (last) research();
-  // A run in the last quarter is worth more than an early launch, and takes the techniques with it.
   if (plan.rush && !last) launch();
-  train();
-  for (const modality of plan.adds ?? []) workOn(modality);
+  // Investors value the last quarter's sales, and a run then would turn away too many of the customers behind them.
+  if (!last) {
+    train();
+    for (const modality of plan.adds ?? []) workOn(modality);
+  }
   if (plan.oneMarket) changeMarket();
   launch();
   afford({ type: "update" }, C.updateCost, 2);
@@ -379,8 +381,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const { g } = t;
     const model = bestModel(g);
     const family = t.family.text!;
-    const bets = plan.bets && !last && runway(g) < LAST_BET.runway && !matchesRival(g, "text");
-    const most = bets ? Infinity : !model ? BIGGEST.first : last ? BIGGEST.any : Math.min(BIGGEST.any, sizeToReach(g, family, frontierAt(g.quarter, model.modality) + AIM));
+    const bets = plan.bets && runway(g) < LAST_BET.runway && !matchesRival(g, "text");
+    const most = bets ? Infinity : !model ? BIGGEST.first : Math.min(BIGGEST.any, sizeToReach(g, family, frontierAt(g.quarter, model.modality) + AIM));
     // Until something sells, it keeps enough back to launch.
     const { size, machines } = book(most, bets ? g.cash - LAST_BET.leaves : spendable(g) - (g.products.length ? 0 : C.launchCost));
     if (size < C.trainMinSize) return;
@@ -390,7 +392,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       // A better model can wait until compute is back to its usual price.
       if (inShortage(g)) return;
       if (expected(g, family, effectiveSize(g, size)) < model.score + 3) return;
-      if (!last && (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained.text! < 3)) return;
+      if (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained.text! < 3) return;
     }
     if (t.try({ type: "train", family, size, machines })) t.lastTrained.text = t.g.quarter;
   }
@@ -417,7 +419,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const family = t.family[modality]!;
     const model = bestModel(g, modality);
     const rival = frontierAt(g.quarter, modality);
-    if (model && !last && (model.score >= rival + 3 || inShortage(g))) return;
+    if (model && (model.score >= rival + 3 || inShortage(g))) return;
     const { size, machines } = book(Math.min(BIGGEST.any, sizeToReach(g, family, rival + aim, modality)), spendable(g) * share);
     if (size < C.trainMinSize) return;
     if (model && expected(g, family, effectiveSize(g, size, modality), modality) < model.score + 3) return;

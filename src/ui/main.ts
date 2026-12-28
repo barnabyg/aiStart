@@ -26,7 +26,7 @@ import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shor
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { companyNote, dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
-import { computeView, usageTruth } from "./usage.ts";
+import { computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "./usage.ts";
 
 type Pick = keyof typeof FOCUS_COST;
 
@@ -157,7 +157,7 @@ const productLabel = (id: string) => {
 function spoken(kind: Job, size: number) {
   const machines = usesMachines(kind, size);
   const rent = rentFor(game, size, machines);
-  return `${compute(size)}, ${rent ? `${money(rent)} to rent` : "no rent"}${machines ? ", using your machines" : ""}${kind === "test" ? "" : `, ${likelyWords(game, ui.family, size, ui.modality)}`}`;
+  return `${compute(size)}, ${rent ? `${money(rent)} to rent` : "no rent"}${machines ? ", using your machines" : ""}${kind === "test" ? "" : `, ${likelyWords(game, ui.family, size, ui.modality)}`}${turnsAwayWords(game, size)}`;
 }
 
 /** The choice of what the player's machines do, with what each would save. It needs only a line, and isn't there for anyone without machines. */
@@ -167,9 +167,11 @@ function machineChoice(kind: Job) {
   return `<div role="radiogroup" aria-label="Your machines">${radios("job", ["run", "customers"], usesMachines(kind) ? "run" : "customers", (job) => savingOn(game, size, job === "run"))}</div>`;
 }
 
-/** What a size costs, and where the price is going. */
-const rentLines = (kind: Job) =>
-  `<p>${rentLine(game, chosenSize(kind), usesMachines(kind))}</p><p class="quiet price">${priceNote(game, game.quarter > 1 && chosenRent(kind) > 0)}</p>`;
+/** What a size costs, where the price is going, and what the size would do to customers, all close enough to the slider to be seen while it moves. */
+const rentLines = (kind: Job) => {
+  const starves = turnsAway(game, chosenSize(kind));
+  return `<p>${rentLine(game, chosenSize(kind), usesMachines(kind))}</p><p class="quiet price">${priceNote(game, game.quarter > 1 && chosenRent(kind) > 0)}</p>${starves && `<p class="served">${starves}</p>`}`;
+};
 
 function sizeSlider(kind: Job) {
   const list = offered(kind);
@@ -220,7 +222,7 @@ function consequence(id: Pick): string {
       const round = game.rounds.length + 1;
       const due = game.quarter + C.boardGrace;
       return `Round ${round} of ${C.rounds}. You'd keep ${percent(stakeAfterRaise(game, amount))} of the company.
-        ${due > C.quarters ? "The game ends before the board would hold you to a new target." : `From ${quarterName(due)}, the board expects ${money(boardTargetIfRaised(game))} revenue a quarter. Three misses in a row and you're out.`}${managersNote(round)}`;
+        ${due > C.quarters ? "The game ends before the board would hold you to a new target." : `From ${quarterName(due)}, the board expects ${money(boardTargetIfRaised(game))} revenue a quarter. Three misses in a row and you're out.`}${game.history.at(-1)?.turnedAway ? " Investors go by the sales you made, so turning customers away last quarter means a lower price." : ""}${managersNote(round)}`;
     }
   }
 }
@@ -426,7 +428,7 @@ function describe(a: Action, before: Game): string {
         ${h.saved ? `<span class="up">${signed(h.saved)} saved by machines</span>` : ""}
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
-        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span>${takeoff}${opened}${managers}${board}`;
+        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${turnedAwayNews(game)}${takeoff}${opened}${managers}${board}`;
     }
     default: return "";
   }
@@ -436,6 +438,7 @@ function describe(a: Action, before: Game): string {
 
 function header(from: Game) {
   const r = runway(game);
+  const starved = !!game.history.at(-1)?.turnedAway;
   const retiredSales = PRODUCT_IDS.some((id) => game.history.at(-1)?.sales[id] && !onSale(game, id));
   const board = game.board
     ? `<div class="stat"><dt>Board confidence</dt><dd class="${game.board.confidence === 1 ? "bad" : ""}">${pips(game.board.confidence, C.boardConfidence, from.board?.confidence)}<span class="sr">${game.board.confidence} of 3</span></dd>
@@ -446,7 +449,7 @@ function header(from: Game) {
       <div class="ticks" aria-label="Quarter ${game.quarter} of ${C.quarters}">${Array.from({ length: C.quarters }, (_, i) => `<i class="${i + 1 < game.quarter ? "past" : i + 1 === game.quarter ? "now" : ""}"></i>`).join("")}</div></div>
     <dl>
       <div class="stat"><dt>Cash</dt><dd><span class="counter"><span id="cash">${money(game.cash)}</span></span></dd><small>Costs ${money(burn(game))} a quarter</small></div>
-      <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : retiredSales ? "Without what you retired" : "At last quarter's revenue"}</small></div>
+      <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : retiredSales ? "Without what you retired" : starved ? "If you'd served everyone" : "At last quarter's revenue"}</small></div>
       <div class="stat"><dt>You own</dt><dd>${percent(game.stake)}</dd><small>Company worth ${money(valuation(game))}</small></div>
       ${board}
       <div class="stat"><dt>Team</dt><dd>${game.researchers + game.engineers}${game.arriving.researcher + game.arriving.engineer ? `<small>+${game.arriving.researcher + game.arriving.engineer} joining</small>` : ""}</dd><small>${people(game.researchers, "researcher")}, ${people(game.engineers, "engineer")}</small></div>
@@ -804,7 +807,7 @@ function openEnding() {
   // The keyboard starts at the title. Starting at the button would scroll past the score to reach it.
   show("letter ending", `<div class="cols"><div><h2 id="ending" tabindex="-1" autofocus>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
-    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}${usageTruth(game)}</dl>
+    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}${usageTruth(game)}${turnedAwayTruth(game)}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
     <div>${boardViews(game, ui.modality, "reveal")}<p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);

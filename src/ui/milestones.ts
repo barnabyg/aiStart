@@ -29,6 +29,7 @@ export type Cue =
   | { id: "managers" }
   | { id: "hire"; role: Role }
   | { id: "machines" }
+  | { id: "waitlist" }
   | { id: "finished"; worth: number }
   | { id: "bankrupt"; quarter: number }
   | { id: "ousted"; quarter: number };
@@ -76,6 +77,7 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     if (market && !toldOf(before)) cues.push({ id: "takeoff", market });
     // Second at the latest, so it never waits: by a later quarter the machines might have been sold.
     if (!arrivedClusters(before).length && arrivedClusters(after).length) cues.push({ id: "machines" });
+    if (after.history.at(-1)!.turnedAway) cues.push({ id: "waitlist" });
     if (paidItsWay(before, after)) cues.push({ id: "profit" });
     if (quarterFocus(after) > quarterFocus(before)) cues.push({ id: "managers" });
     if (before.arriving.researcher + before.arriving.engineer > 0) {
@@ -187,6 +189,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
         : "They've read every paper on the subject. They have notes on yours." };
     case "machines": return {
       title: "Your first machines", text: "All yours, and ready to serve. The first six customers have let themselves in." };
+    case "waitlist": return {
+      title: "Your first waiting list", text: "There isn't enough compute for everyone, so they've all taken a number. The cat didn't, and has been seen." };
     case "finished": return {
       title: `The last night of ${lastYear()}`, text: `${capital(inWords(yearsLong()))} years ago this was four people in a garage.` };
     case "bankrupt": return {
@@ -208,5 +212,5 @@ export const GALLERY: Cue[] = [
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-  { id: "machines" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  { id: "machines" }, { id: "waitlist" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
 ];

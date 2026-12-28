@@ -10,7 +10,7 @@ import {
 } from "./props.ts";
 import type { Scene } from "./props.ts";
 import {
-  beep, bell, birds, claps, click, crickets, crowd, joy, LANDS_AFTER, meow, mrow, paws, purr, scribble, snore, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
+  beep, bell, birds, claps, click, crickets, crowd, joy, LANDS_AFTER, meow, mrow, paper, paws, powerDown, purr, scribble, snore, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
 } from "./sounds.ts";
 import type { Sound } from "./sounds.ts";
 
@@ -731,5 +731,120 @@ export const profit: Scene = {
       if (pounce >= 1) { ctx.beginPath(); ctx.ellipse(cx + 5, cy - 2, 4.2, 2, 0.25, 0, 7); ctx.fillStyle = shade(TABBY, 0.35); ctx.fill(); ctx.stroke(); }
     }
     plant(s, 8.2, 0.8, 1.1, 0, jolt(t, happy, 12) * 0.08);
+  },
+};
+
+/** A steel shutter on its way. */
+const rattle = (from: number, until: number): Sound[] => Array.from({ length: Math.ceil((until - from) / 0.04) }, (_, i) => tap(from + i * 0.04, 900 + noise(i) * 700, 0.16)).flat();
+
+/** When the lights go, when the shutter lands, when everyone gets a number, and when the cat is seen to. */
+const FLICKER = 1.35, SHUT = 2.05, NUMBERS = 2.75, HOPS = 4.75, SERVED = 5.35;
+
+/** The people waiting, from the front of the queue to the back, and the numbers they're given. */
+const WAITING: { x: number; y: number; who: Look }[] = Array.from({ length: 9 }, (_, i) => ({
+  x: 4.2 - Math.max(0, i - 4) * 0.88, y: 1.75 + Math.min(i, 4) * 0.86,
+  who: { shirt: (i % 3 ? JUMPERS : SUITS)[i % 4]!, hair: HAIR[(i * 5 + 1) % HAIR.length]!, skin: SKIN[(i * 2 + 1) % SKIN.length]!, ...(i % 3 ? {} : { tie: "#2f6fb0" }) },
+}));
+
+export const waitlist: Scene = {
+  length: 6.6, night: false, centre: [3.7, 2.9, 1.25], size: [350, 310],
+  alt: "A waiting room with a queue at a hatch. The sign above it says it's serving number 41. The lights flicker, someone in the hatch looks alarmed, and a steel shutter comes down with \"Full\" painted on it. A machine on the wall spits out a long ribbon of tickets, and everyone gets a number in the thousands. Then the office cat strolls past the whole queue and jumps on the counter. The shutter opens just far enough for a hand to push out a bowl.",
+  sounds: [
+    ...crowd(0, SHUT, 0.05), ...bell(0.45, 19, 0.16), ...powerDown(FLICKER, 0.7, 0.12), ...rattle(SHUT - 0.45, SHUT), ...thud(SHUT, 1.8, 0.5),
+    ...paper(NUMBERS), ...paper(NUMBERS + 0.25), ...paper(NUMBERS + 0.5), ...speak(NUMBERS + 0.75, "Four thousand and two?", VOICES.stranger, 0.24),
+    ...paws(3.5, HOPS), ...thud(HOPS + 0.35, 0.4, 0.12), ...meow(HOPS + 0.42, 1, 0.2), ...rattle(SERVED - 0.15, SERVED + 0.1), ...tap(SERVED + 0.3, 1900, 0.2),
+    ...speak(SERVED + 0.5, "Oi!", VOICES.suit, 0.28), ...purr(SERVED + 0.6, 9, 0.1),
+  ],
+  camera: (t) => pan(t, 2.1, 0.9, { centre: [4.3, 1.4, 1.5], closer: 1.65 }, { centre: [3.7, 2.9, 1.25], closer: 1 }),
+  draw(s, t) {
+    room(s, 7.6, 6, 3.7, "#dfe3cf", "#b9c4a8");
+    // The hatch, and as much of the shutter as is down.
+    const [HX, HW, HZ, HH] = [3.55, 2.1, 1, 1.45];
+    const down = t < SHUT ? ease(t, SHUT - 0.45, 0.45) : 1 - 0.27 * ease(t, SERVED - 0.15, 0.25);
+    // The lights come back for the cat, and stay on.
+    const out = t > FLICKER && t < SERVED && noise(Math.floor(t * 14)) > 0.45;
+    s.on("left", HX, 0, HZ + HH, (c) => {
+      const [w, h] = [HW * UNIT, HH * UNIT];
+      rect(c, 0, 0, w, h, out ? "#54503f" : "#ffe9ae");
+      c.save();
+      c.beginPath(); c.rect(0, 0, w, h); c.clip();
+      for (let i = 0; i < 3; i++) rect(c, 3 + i * 18, 4, 13, h, out ? "#26312d" : "#3c4b45");
+      c.restore();
+    });
+    s.ctx.save();
+    // Whoever is on the hatch stands behind its sill.
+    s.ctx.beginPath();
+    for (const [x, z] of [[HX, HZ], [HX + HW, HZ], [HX + HW, HZ + HH], [HX, HZ + HH]] as const) s.ctx.lineTo(...s.at(x, 0, z));
+    s.ctx.clip();
+    const alarmed = t > FLICKER + 0.15;
+    s.person(HX + 1.05, 0.05, TEAM[1], { ...idle(t, 2), sit: true, hop: 0.62, gaze: alarmed ? Math.sin(t * 9) : -0.2, mood: alarmed ? "shock" : "happy", ...(alarmed ? { arms: [1.25, 1.25] } : {}) });
+    s.ctx.restore();
+    s.on("left", HX, 0, HZ + HH, (c) => {
+      const w = HW * UNIT, h = HH * UNIT * down;
+      if (h <= 0) return;
+      c.save();
+      c.beginPath(); c.rect(0, 0, w, h); c.clip();
+      rect(c, 0, 0, w, h, "#9aa8a4");
+      c.strokeStyle = "#76857f";
+      for (let y = h % 5; y < h; y += 5) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+      c.fillStyle = "#b3261e"; c.font = "800 17px Archivo, sans-serif"; c.textAlign = "center";
+      c.fillText("FULL", w / 2, h - 13);
+      c.restore();
+      c.strokeStyle = INK; c.strokeRect(0, 0, w, h);
+    });
+    // The number being served, which has stopped going up.
+    s.on("left", HX + 0.3, 0, 3.4, (c) => {
+      rect(c, 0, 0, 39, 19, INK);
+      c.textAlign = "center";
+      c.fillStyle = "#8fb39c"; c.font = "700 5px Archivo, sans-serif"; c.fillText("NOW SERVING", 19.5, 6.5);
+      c.fillStyle = t < SHUT || t > SERVED || t % 1 < 0.6 ? LIME : "#33443c"; c.font = "700 10px ui-monospace, monospace"; c.fillText(t < 0.45 ? "0040" : "0041", 19.5, 16.5);
+    });
+    // The ticket machine has never been so busy.
+    s.on("left", 1.7, 0, 2.35, (c) => { rect(c, 0, 0, 17, 22, "#c8475a"); rect(c, 3, 15, 11, 2.5, INK); c.fillStyle = PAPER; c.font = "700 3.6px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("TAKE A", 8.5, 7); c.fillText("NUMBER", 8.5, 12.5); });
+    const tape = ease(t, NUMBERS, 1.3) * 2.6;
+    if (tape > 0) {
+      const [hangs, lies] = [Math.min(tape, 1.7), Math.max(0, tape - 1.7)];
+      s.poly([[1.85, 0.06, 1.72], [2.15, 0.06, 1.72], [2.15, 0.06 + hangs * 0.12, 1.72 - hangs], [1.85, 0.06 + hangs * 0.12, 1.72 - hangs]], PAPER);
+      if (lies) s.poly([[1.85, 0.26, 0.02], [2.15, 0.26, 0.02], [2.25, 0.26 + lies, 0.02], [1.95, 0.26 + lies, 0.02]], PAPER);
+    }
+    plant(s, 0.65, 0.65, 1.1);
+
+    s.box(HX - 0.15, 0, HZ - 0.12, HW + 0.3, 0.75, 0.12, WOOD);
+    s.box(HX, 0, 0, HW, 0.55, HZ - 0.12, "#e0701f");
+    // Past everyone, up, and first to be served.
+    const [strolls, leaps] = [ease(t, 3.4, HOPS - 3.4), ease(t, HOPS, 0.35)];
+    const seat = { x: HX + 1.4, y: 0.3 }, cx = 5.35, cy = 6.1 - 4.4 * strolls;
+    const eats = ease(t, SERVED + 0.4, 0.3);
+    const office = () => cat(s, cx + (seat.x - cx) * leaps, cy + (seat.y - cy) * leaps, TABBY, t, {
+      size: 1.25, z: HZ * leaps + Math.sin(leaps * Math.PI) * 0.6, gaze: leaps < 1 ? 0.8 : -0.55,
+      ...(leaps < 1 ? { walk: t * 12 } : { eating: eats * (0.8 + Math.sin(t * 7) * 0.15) }),
+    });
+    const bowl = ease(t, SERVED + 0.05, 0.3);
+    if (leaps > 0.5) office();
+    if (bowl > 0) {
+      // The hand that feeds it.
+      const y = 0.05 + 0.38 * bowl;
+      if (t < SERVED + 0.75) s.box(HX + 1, 0, HZ + 0.05, 0.12, y * (1 - ease(t, SERVED + 0.45, 0.25)), 0.1, TEAM[1].skin);
+      s.box(HX + 0.85, y, HZ, 0.42, 0.3, 0.14, "#5a78b8");
+    }
+
+    const bounce = Math.abs(jolt(t, SHUT, 16)) * 0.1;
+    // From the back to the front, so that nobody nearer is behind anybody.
+    for (const { who, x, y, i } of WAITING.map((w, i) => ({ ...w, i })).sort((a, b) => a.x + a.y - b.x - b.y)) {
+      const has = ease(t, NUMBERS + 0.25 + i * 0.09, 0.25), watching = t > 3.9;
+      s.person(x, y, who, {
+        ...idle(t, i), hop: 0.012 + bounce, gaze: watching ? (cy > y + 0.3 ? 0.2 : 0.85) : has ? -0.3 : 0.6, arms: [0, has * 0.36],
+        ...(t < FLICKER ? { mood: "happy" } : t < NUMBERS ? { mood: "shock" } : { mood: "sad", droop: watching ? 0 : has * 0.6 }),
+      });
+      // Each holds up the number they were given.
+      if (has > 0.6) s.on("left", x + 0.33, y + 0.2, 1.28, (c) => {
+        rect(c, 0, 0, 17, 9, PAPER);
+        c.fillStyle = INK; c.font = "700 6.5px ui-monospace, monospace"; c.textAlign = "center"; c.fillText(String(4002 + i), 8.5, 7);
+      });
+    }
+    if (leaps <= 0.5) s.fade((t - 3.4) * 5, office);
+    const front = WAITING[0]!;
+    s.say(front.x, front.y, "4,002?", spring(t, NUMBERS + 0.75, 0.3) * (1 - ease(t, HOPS - 0.2, 0.25)), 2, 1.1, -18);
+    s.say(WAITING[1]!.x, WAITING[1]!.y, "Oi!", spring(t, SERVED + 0.5, 0.3), 2, 1.15);
   },
 };

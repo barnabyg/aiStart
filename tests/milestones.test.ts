@@ -150,6 +150,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     // The shortage is still to come, but sooner than in the game it's compared with.
     [{ ...busy(), quarter: 14, clusters: [{ bought: 14 }], secret: { ...busy().secret, shortage: 20 } }, Array<Action>(5).fill(next)],
     [{ ...seller, products: [{ id: "api", since: 1, effort: "normal" }] }, Array<Action>(8).fill(next)],
+    [popular(), [everything, next]],
   ];
   const covered = new Set<Cue["id"]>();
   for (const [start, actions] of playthroughs) {
@@ -165,7 +166,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
       for (const c of cuesFor(before, a, game, new Set())) covered.add(c.id);
     }
   }
-  for (const id of ["ahead", "lost", "takeoff", "profit", "managers", "machines"] as const) assert.ok(covered.has(id), `${id} was compared`);
+  for (const id of ["ahead", "lost", "takeoff", "profit", "managers", "machines", "waitlist"] as const) assert.ok(covered.has(id), `${id} was compared`);
 });
 
 test("the first coding product gets a scene of its own, whichever it is, and it plays once", () => {
@@ -345,6 +346,28 @@ test("the machines' scene never waits for a later quarter, when they might have 
   assert.deepEqual(play(start, [next]).shown, [["takeoff", "machines"]]);
 });
 
+/** A company with plenty of customers, on a day when an experiment can take all the compute there is. */
+const popular = (change: Partial<Game> = {}): Game => {
+  const g: Game = { ...newGame(1), quarter: 26, cash: 1e5, focus: 9, models: [coder], products: [{ id: "api", since: 2, effort: "normal" }], ...change };
+  g.secret = { ...g.secret, capabilities: [40] };
+  return g;
+};
+const everything: Action = { type: "test", family: "Attention", size: 8240 };
+
+test("the first quarter in which customers are turned away gets a scene, once, and a quarter with enough for everyone doesn't", () => {
+  const { earned } = play(popular(), [next, { ...everything, size: 8000 }, next, { ...everything, size: 8700 }, next]);
+  assert.ok(!earned[0]!.includes("waitlist"));
+  assert.equal(earned.flat().filter((id) => id === "waitlist").length, 1);
+  assert.ok(play(popular(), [everything, next]).earned[1]!.includes("waitlist"));
+});
+
+test("the waiting list waits its turn behind a takeoff and the first machines, and gives way to an ending", () => {
+  const g = popular({ clusters: [{ bought: 26 }], arriving: { researcher: 1, engineer: 0 } });
+  const { shown } = play({ ...g, focus: 9 }, [everything, next, next]);
+  assert.deepEqual(shown.slice(1), [["takeoff", "machines"], ["profit", "waitlist"]]);
+  assert.deepEqual(play({ ...g, cash: 5000 }, [everything, next]).shown[1], ["bankrupt"]);
+});
+
 test("no action is followed by more than two scenes, and the rest play when later quarters end", () => {
   const { earned, shown } = play({ ...busy(), focus: 20 }, [next, step("feedback"), next, next]);
   assert.deepEqual(earned, [["takeoff", "profit", "managers", "hire"], [], [], []]);
@@ -365,7 +388,7 @@ test("the gallery has every kind of scene, and each is described and about the r
   // Listed as a record so that adding a scene without showing it here won't compile.
   const every: Record<Cue["id"], true> = {
     garage: true, rack: true, training: true, words: true, picture: true, voice: true, film: true, ahead: true, lost: true, technique: true, launch: true, coding: true,
-    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, finished: true, bankrupt: true, ousted: true,
+    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, waitlist: true, finished: true, bankrupt: true, ousted: true,
   };
   assert.deepEqual(new Set(GALLERY.map((c) => c.id)), new Set(Object.keys(every)));
   for (const cue of GALLERY) {
