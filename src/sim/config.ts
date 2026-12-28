@@ -153,6 +153,9 @@ export const CONFIG = {
   pushOnSurvival: 0.5,
   /** The share of a run's unspent budget that comes back if it's killed. */
   killReturns: 0.5,
+  /** What the likely score takes a doubling of size to gain until evidence says otherwise, and the margin on that. */
+  likelyGain: 6,
+  likelyGainMargin: 3,
 
   /** One step of a project. */
   researchCost: 50,

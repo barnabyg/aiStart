@@ -5,9 +5,10 @@ import type { Market, ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
+import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
-import { killChoice, unfinishedNews } from "../src/ui/runs.ts";
+import { comparedWithLast, killChoice, unfinishedNews } from "../src/ui/runs.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
@@ -358,4 +359,85 @@ test("the comparison with rivals keeps every kind of model in view", () => {
   assert.equal(table.match(/class="theirs [^>]*style/g)?.length, 3);
   assert.equal(table.match(/None/g)?.length, 1, "only audio has no model");
   assert.ok(!table.includes("Video"), "it hasn't opened");
+});
+
+const reading = (effective: number, score: number, more: Partial<Evidence> = {}): Evidence =>
+  ({ kind: "test", modality: "text", family: "Attention", effective, cost: effective, reading: score, margin: 2, quarter: 1, ...more });
+
+test("before a run, the likely score is shown beside your best model and the best rival of that modality, and says what it leaves out", () => {
+  const g = at(MODALITIES.image.opens, {
+    evidence: [reading(400, 30), reading(400, 12, { modality: "image" })],
+    models: [{ modality: "text", family: "Attention", score: 41.2, margin: 2, quarter: 1, techniques: [] }],
+  });
+  const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  assert.match(text(likelyFigures(g, "Attention", 400, "text")), /^Likely score 30\.0 ±4\.1 Your best 41\.2 Best rival 40\.0 .*two runs in three.*spike/);
+  assert.match(text(likelyFigures(g, "Attention", 800, "text")), /^Likely score 36\.0 ±5\.1 /, "it changes with the budget");
+  assert.match(text(likelyFigures(g, "Attention", 400, "image")), /^Likely score 12\.0 ±4\.1 Your best None Best rival 10\.0 /);
+  assert.equal(likelyWords(g, "Attention", 800, "text"), "likely score 36.0, give or take 5.1");
+});
+
+test("without evidence there's no likely score, and the player is told why", () => {
+  const g = at(MODALITIES.image.opens, { evidence: [reading(400, 30)] });
+  assert.match(likelyFigures(g, "Recurrent", 400, "text"), /You haven't tried Recurrent yet\./);
+  assert.match(likelyFigures(g, "Attention", 400, "image"), /You haven't tried Attention on images yet/);
+  for (const html of [likelyFigures(g, "Recurrent", 400, "text"), likelyFigures(g, "Attention", 400, "image")]) assert.doesNotMatch(html, /±|two runs in three/);
+  assert.equal(likelyWords(g, "Recurrent", 400, "text"), "no likely score");
+});
+
+test("the evidence board draws the likely range at the planned size, only when a run is planned and there's evidence to go by", () => {
+  const g: Game = { ...newGame(1), evidence: [reading(50, 10), reading(200, 60, { family: "Recurrent" })] };
+  const board = (plan: Parameters<typeof evidenceBoard>[1]["plan"]) => evidenceBoard(g, { width: 500, height: 400, plan });
+  const run = { effective: 1600, label: "This run" };
+  const svg = board({ ...run, family: "Attention" });
+  const range = /<g class="range"[^>]*aria-label="Likely score of this run: 40\.0 ±(1[0-9]\.\d)"[^>]*>.*?<rect[^>]* x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/s.exec(svg)!;
+  const [margin, x, y, width, height] = range.slice(1).map(Number) as [number, number, number, number, number];
+  const line = Number(/class="plan" x1="([\d.]+)"/.exec(svg)![1]);
+  assert.ok(Math.abs(x + width / 2 - line) < 0.1, "at the planned size");
+  // Gridlines 10 points apart give the scale to measure it by.
+  const rule = (points: number) => Number(new RegExp(`y="([\\d.]+)" text-anchor="end">${points}<`).exec(svg)![1]) - 4;
+  const point = (rule(0) - rule(40)) / 40;
+  assert.ok(Math.abs(height - 2 * margin * point) < 1.5, `${height} high for ±${margin}`);
+  assert.ok(Math.abs(y + height / 2 - rule(40)) < 1, "around the likely score");
+  assert.doesNotMatch(board(run), /class="range"/, "an experiment isn't a run");
+  assert.doesNotMatch(board({ ...run, family: "Convolutional" }), /class="range"/, "nothing to go by");
+  const secrets = [1, 2, 3, 4, 5].map((seed) => evidenceBoard({ ...g, secret: newGame(seed).secret }, { width: 500, height: 400, plan: { ...run, family: "Attention" } }));
+  assert.equal(new Set(secrets).size, 1, "it gives away nothing hidden");
+});
+
+/** A company whose finished runs, oldest first, came out as given. */
+function finished(...runs: [size: number, score: number, more?: Partial<Pick<Model, "family" | "modality">>][]): Game {
+  const models = runs.map(([, score, more], i): Model => ({ modality: "text", family: "Attention", score, margin: 2, quarter: i + 1, techniques: [], ...more }));
+  return at(MODALITIES.image.opens, { models, evidence: runs.map(([size, score, more], i) => reading(size, score, { kind: "run", quarter: i + 1, ...more })) });
+}
+
+test("a finished run is compared with the last finished one of its kind, by size and score", () => {
+  assert.equal(comparedWithLast(finished([400, 30])), "", "nothing to compare it with");
+  assert.equal(comparedWithLast(finished([400, 30], [800, 39.2])), "Twice the size of your last text run, 9 points better.");
+  assert.equal(comparedWithLast(finished([800, 39], [400, 38.1])), "Half the size of your last text run, 1 point worse.");
+  assert.equal(comparedWithLast(finished([400, 30], [1000, 30.4])), "2.5 times the size of your last text run, about the same score.");
+  assert.equal(comparedWithLast(finished([1000, 30], [300, 20])), "30% of the size of your last text run, 10 points worse.");
+  assert.equal(comparedWithLast(finished([400, 30], [410, 33])), "The same size as your last text run, 3 points better.");
+  assert.equal(comparedWithLast({ ...finished([400, 30], [800, 39]), quarter: 5 }), "Twice the size of your last run, 9 points better.", "only one kind so far");
+});
+
+test("the comparison says when the architecture was different, and skips other kinds of model and runs that never finished", () => {
+  assert.equal(comparedWithLast(finished([400, 30, { family: "Recurrent" }], [800, 39])),
+    "Twice the size of your last text run, 9 points better. That one was Recurrent, so size isn't the only difference.");
+  assert.equal(comparedWithLast(finished([400, 30], [900, 12, { modality: "image" }], [800, 39])), "Twice the size of your last text run, 9 points better.");
+  assert.equal(comparedWithLast(finished([400, 30], [900, 12, { modality: "image" }])), "");
+  const g = finished([400, 30], [800, 39]);
+  const forecast = reading(1600, 50, { kind: "unfinished", margin: 8 });
+  assert.equal(comparedWithLast({ ...g, evidence: [g.evidence[0]!, forecast, g.evidence[1]!] }), "Twice the size of your last text run, 9 points better.");
+});
+
+test("a run that was rolled back is compared at the size it came to, and played for real the comparison follows the evidence", () => {
+  let g = smooth();
+  const run = (budget: number): Action[] => [{ type: "train", family: "Attention", budget }, { type: "continue" }, { type: "continue" }, { type: "continue" }];
+  g = play(g, run(800)).at(-1)!;
+  assert.equal(comparedWithLast(g), "");
+  g = apply(g, { type: "train", family: "Attention", budget: 1600 });
+  const spiked = { ...g, run: { ...g.run!, spike: true } };
+  g = apply(spiked, { type: "rollBack" });
+  while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
+  assert.match(comparedWithLast(g), /^1\.2 times the size of your last run after the rollback, /);
 });

@@ -203,6 +203,23 @@ A new model goes straight into every live product it would be better for. That u
 
 Every ± is a typical error: about two readings in three land inside it.
 
+### The likely score
+
+As you choose a budget, Train shows what a run of that size would probably score, beside your best model of that modality and its best rival. The evidence board draws the same range at that size.
+
+- It goes only by your own evidence for that architecture in that modality, never by the hidden profile. With none, there's no figure and Train says so.
+- It draws a straight line in doublings of size. How high the line sits comes from your evidence. How steeply it climbs starts as a guess of 6 points a doubling, ±3, and gives way to what you've seen at different sizes.
+- So evidence at one size gives a range that widens the further you go from it, and evidence at a second size narrows it, more so the further apart they are.
+- Each reading counts by its own margin. A run, finished or not, counts for less than an experiment with the same margin, because its own luck of ±3 is in it.
+- The ± covers what you don't know about the line, the luck of the run and the ±2 on its score. It never falls below about ±3.6. As everywhere else, about two results in three land inside it.
+- **It leaves out spikes**, and says so.
+
+With one experiment at $50k, a $400k run is likely to score 18 more, ±9.9. A second experiment at $200k makes that ±4.6.
+
+The guess is `likelyGain` and `likelyGainMargin` in `CONFIG`. ±3 is wide enough that two runs in three land inside even with a single experiment to go by, whatever mix of profiles comes up. The estimate is `likelyScore` in the rules, so scripted players could use it, but they still use a simpler line of their own.
+
+When a run finishes, the result compares it with the last finished run of the same modality, as in "Twice the size of your last run, 9 points better." Size here is what the budget came to after researchers, training cost and any rollback, as on the evidence board. It says so if the architecture was different.
+
 ## Rivals and revenue
 
 - The **frontier** is the best rival model. It starts at 16 and rises 1.5 each quarter, reaching 62.5 by the end. Matching that takes a run of about $4.2M with the best architecture.
@@ -392,7 +409,7 @@ One page, no scrolling between decisions:
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. For video the budget axis shows what each budget counts as. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
-- **Centre:** available actions and remaining focus. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with a bigger budget matters more than any one score and, once images open, that each modality needs its own experiments. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
+- **Centre:** available actions and remaining focus. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with a bigger budget matters more than any one score and, once images open, that each modality needs its own experiments. Train shows the [likely score](#the-likely-score) as the budget moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale the list and the revenue chart are drawn closer together. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs goes then, as it's also beside Launch, and the chart makes way while a product is open.
 - **Overlay:** the training run.
 
