@@ -151,6 +151,7 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 .past li:last-child { border-bottom: 0; }
 .detail { padding: 2px 8px 12px; display: grid; gap: 10px; }
 .detail p { font-size: 14px; }
+.detail .finding { font-size: 18px; }
 .why { color: var(--bad); font-weight: 600; }
 .radios { display: flex; flex-wrap: wrap; gap: 6px; }
 .radios input { position: absolute; opacity: 0; }
@@ -297,7 +298,7 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
 .delta.down { color: var(--bad); }
 .pips .spent { animation: spend 0.5s ease-out; }
 .pips .filled { animation: fill 0.35s ease-out calc(var(--n) * 0.09s) backwards; }
-.notice.new p { animation: arrive 0.35s ease-out; }
+.notice.new p, .finding.new { animation: arrive 0.35s ease-out; }
 .notice.new .ledger > * { animation: arrive 0.35s ease-out backwards; }
 .notice.new .ledger > :nth-child(2) { animation-delay: 0.55s; }
 .notice.new .ledger > :nth-child(3) { animation-delay: 0.9s; }
