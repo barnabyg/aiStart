@@ -79,6 +79,10 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .sheet.owned { font-size: 13px; line-height: 1.35; padding-block: 5px; }
 .owned h2, .owned p { display: inline; font-size: inherit; line-height: inherit; }
 .owned h2 { margin-right: 8px; }
+.owned .link { padding: 0; font-size: inherit; line-height: inherit; }
+.owned .detail { grid-template-columns: 1fr auto; align-items: center; margin-top: 5px; padding: 5px 8px; background: var(--wash); }
+.owned .detail p { display: block; font-size: 13px; }
+.owned .primary { padding: 6px 12px; font-size: 14px; }
 .evidence { display: flex; flex-direction: column; min-height: 0; }
 .board { position: relative; flex: 1; min-height: 0; }
 .board .chart { position: absolute; inset: 0; height: 100%; }

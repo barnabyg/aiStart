@@ -7,7 +7,7 @@ import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
-import { boughtNews, buyLine, machinesView, onRun, savingOn, whatBuyingLeaves, whyBusy } from "../src/ui/machines.ts";
+import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
@@ -224,7 +224,7 @@ test("until the shortage starts, everything said about compute is the same whene
   for (let quarter = 1; quarter < CONFIG.shortageLatest; quarter++) {
     const said = (shortage: number) => {
       const g = shortFrom(shortage, quarter);
-      return [rentLine(g, 1000), priceNote(g), trainLabel(g, "text", "Attention", 400), savingOn(owning(quarter, 400, quarter - 1), 400, true), whatItLeaves(g, 400), whatItLeaves(g, 900), buyLine(g), clusterPriceNote(g)];
+      return [rentLine(g, 1000), priceNote(g), trainLabel(g, "text", "Attention", 400), savingOn(owning(quarter, 400, quarter - 1), 400, true), whatItLeaves(g, 400), whatItLeaves(g, 900), buyLine(g), clusterPriceNote(g), machinesView(owning(quarter, 400, quarter - 1), true)];
     };
     assert.deepEqual(said(quarter + 1), said(CONFIG.shortageLatest), `quarter ${quarter}`);
   }
@@ -265,10 +265,11 @@ test("the price of machines comes with what's known of the shortage, and never w
 test("the view of your machines is empty until you buy some, then shows what they give, cost and saved, and any on their way", () => {
   assert.equal(machinesView(owning(9, 400)), "");
   const view = (g: Game) => plain(machinesView(g));
-  assert.equal(view(owning(9, 400, 8)), "Your machines 1 cluster gives 250k of compute. Costs $50k a quarter. New this quarter.");
-  assert.equal(view(owning(9, 400, 9)), "Your machines 1 cluster arrives in Q2 2019.");
-  assert.equal(view(owning(9, 400, 7)), "Your machines 1 cluster gives 238k of compute. Costs $50k a quarter. Saved $200k on serving last quarter.");
-  assert.equal(view(owning(9, 400, 6, 7, 9, 9)), "Your machines 2 clusters give 463k of compute. Cost $100k a quarter. Saved $200k on serving last quarter. 2 more arrive in Q2 2019.");
+  assert.equal(view(owning(9, 400, 8)), "Your machines 1 cluster gives 250k of compute for $50k a quarter. New this quarter. Sell for $400k");
+  assert.equal(view(owning(9, 400, 9)), "Your machines 1 cluster arrives in Q2 2019. Sell for $400k");
+  assert.equal(view(owning(9, 400, 7)), "Your machines 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k");
+  assert.equal(view(owning(9, 400, 6, 7, 9, 9)), "Your machines 2 clusters give 463k of compute for $100k a quarter. Saved $200k last quarter. 2 more in Q2 2019. Sell the oldest for $361k");
+  assert.match(view(owning(9, 400, 7, 7, 9)), /1 more in Q2 2019\. Sell one for \$380k$/, "they're all as old as each other");
 });
 
 test("Train and Experiment say what your machines would save on the job and on customers, or why they can't be used", () => {
@@ -283,7 +284,7 @@ test("Train and Experiment say what your machines would save on the job and on c
   assert.equal(whyBusy(busy), "Your machines are busy until next quarter.");
   // Without any here, there's no choice to explain.
   assert.deepEqual([newGame(1), owning(9, 400, 9)].map(whyBusy), ["", ""]);
-  assert.equal(plain(machinesView(busy)), "Your machines 1 cluster gives 250k , all in use. Costs $50k a quarter. New this quarter.");
+  assert.equal(plain(machinesView(busy)), "Your machines 1 cluster gives 250k , all in use, for $50k a quarter. New this quarter. Sell for $400k");
 });
 
 test("machines go where they save more as the size changes, until the player chooses, and only when they can be used", () => {
@@ -314,6 +315,34 @@ test("with no rent to pay, the price of compute is named where it's explained", 
 
 test("buying says when the machines arrive", () => {
   assert.equal(boughtNews(owning(5, 400, 5)), "Your machines arrive in Q2 2018, and start serving customers then.");
+});
+
+test("selling takes a second step, which says what it leaves and what changes, or why it can't be done", () => {
+  // Serving cost $100k last quarter, and the team costs $150k. One cluster covers all the serving and two do no more.
+  const g = { ...owning(9, 400, 7, 8), cash: 1000, researchers: 12 };
+  assert.equal(whatSellingLeaves(g), "Leaves $1.38M. Runway goes from 3.3 to 5.5 quarters. Upkeep falls by $50k a quarter. You can't undo it.");
+  assert.equal(whatSellingLeaves(apply(g, { type: "sell" })), "Leaves $1.78M. Runway goes from 5.5 to 5.9 quarters. Upkeep falls by $50k a quarter, but serving costs $100k more. You can't undo it.");
+  assert.match(whatSellingLeaves({ ...owning(9, 400, 8), cash: 1000 }), /Runway stays profitable\./);
+  // Without its cluster, serving takes $150k of $600k in sales, so the team costs $60k a quarter more than is left.
+  assert.match(whatSellingLeaves({ ...owning(9, 600, 8), cash: 650, researchers: 10 }), /Runway goes from profitable to 17\.5 quarters\./);
+  const [shut, open] = [machinesView(g), machinesView(g, true)];
+  assert.doesNotMatch(shut, /data-do/);
+  assert.match(shut, /data-toggle="sell" aria-expanded="false" aria-label="Sell the oldest cluster for \$380k"/);
+  assert.match(open, /aria-expanded="true"/);
+  assert.match(plain(open), /You can't undo it\. Sell the oldest cluster for \$380k$/);
+  assert.doesNotMatch(open, /disabled/);
+  const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  for (const [stuck, why] of [[busy, /worked on a job this quarter/], [owning(9, 400, 9), /until they arrive next quarter/]] as const) {
+    assert.match(machinesView(stuck, true), why);
+    assert.match(machinesView(stuck, true), /data-do="sell" disabled/);
+  }
+  assert.equal(soldNews(g), "You sold a cluster for $380k. The cash is yours now, and so is the space.");
+});
+
+test("the end screen says what machines added to the player's score, and nothing without any", () => {
+  const over = (...bought: number[]): Game => ({ ...owning(32, 400, ...bought), stake: 0.5, outcome: "finished" });
+  assert.equal(machinesInScore(over()), "");
+  assert.equal(machinesInScore(over(31, 30)), " That counts $390k for your machines, at what they'd sell for.");
 });
 
 test("the office shows the machines you own from the quarter they arrive, and those on their way, apart from rented racks", () => {
@@ -356,11 +385,15 @@ test("someone remarks on machines being bought, and again when they arrive", () 
   assert.deepEqual(remarkFor(bought!, again!), { who: "team", text: "Will it fit through the door?" });
   assert.deepEqual(remarkFor(again!, here!), { who: "you", text: "Mind the paint. They're ours." });
   assert.equal(remarkFor(here!, later!), null);
+  const [one, none] = play(later!, [{ type: "sell" }, { type: "sell" }]).slice(1);
+  assert.deepEqual(remarkFor(later!, one!), { who: "team", text: "Mind the cat!" });
+  assert.deepEqual(remarkFor(one!, none!), { who: "you", text: "Who's going to tell the cat?" });
 });
 
 test("until the shortage starts, the office and what people say are the same whenever it will", () => {
   const seen = (shortage: number) => {
     const year = Array<Action[]>(8).fill([{ type: "buy" }, { type: "train", family: "Attention", size: 400 }, { type: "kill" }, { type: "endQuarter" }]).flat();
+    year.push({ type: "sell" }, { type: "sell" });
     const start = { ...smooth(), quarter: 12 };
     const states = play({ ...start, focus: 20, secret: { ...start.secret, shortage } }, year);
     return states.map((g, i) => [g.quarter, officeFor(g), describeOffice(officeFor(g)), i ? remarkFor(states[i - 1]!, g) : null]);
