@@ -72,12 +72,12 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
     ticksX.map((b, i) => `<line class="grid" x1="${x(b)}" x2="${x(b)}" y1="${T}" y2="${H - B}"/>${i % everyX ? "" : `<text class="tick" x="${x(b)}" y="${H - B + 15}" text-anchor="middle">${b >= 1000 ? `${b / 1000}M` : `${b}k`}</text>`}`).join("") +
     ticksY.map((c, i) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(c)}" y2="${y(c)}"/>${i % everyY ? "" : `<text class="tick" x="${L - 7}" y="${y(c) + 4}" text-anchor="end">${c}</text>`}`).join("");
 
-  // Readings that would land on top of each other step sideways, oldest nearest the true position.
+  // Readings that would land on top of each other step sideways, oldest nearest the true position and none off the edge.
   const placed: Box[] = [];
   const spots = evidence.map((e) => {
     const [cx, cy, r] = [x(e.effective), y(Math.max(y0 + 1, e.reading)), e.kind === "test" ? 6 : 10];
     const boxAt = (dx: number) => ({ x0: cx + dx - r, x1: cx + dx + r, y0: cy - r, y1: cy + r });
-    const step = [0, 12, -12, 24, -24].find((dx) => !placed.some((p) => overlaps(p, boxAt(dx)))) ?? 0;
+    const step = [0, 12, -12, 24, -24].find((dx) => cx + dx + 5 <= W && !placed.some((p) => overlaps(p, boxAt(dx)))) ?? 0;
     placed.push(boxAt(step));
     return { e, cx: cx + step, cy };
   });

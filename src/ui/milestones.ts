@@ -7,7 +7,8 @@ import { CODING, FAMILIES, PRODUCT_IDS, TECHNIQUES } from "../sim/config.ts";
 import { arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, rentFor, sizeOf } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
-import { money, quarterName } from "./format.ts";
+import { inWords } from "../sim/words.ts";
+import { lastYear, money, quarterName, yearsLong } from "./format.ts";
 
 export type Cue =
   | { id: "garage" }
@@ -144,6 +145,8 @@ const FIRST_CUSTOMERS: Record<ProductId, string> = {
   studio: "Somewhere across town, a marketing team loves it and asks if the logo could be bigger.",
 };
 
+const capital = (words: string) => words[0]!.toUpperCase() + words.slice(1);
+
 export function captionFor(cue: Cue): { title: string; text: string } {
   switch (cue.id) {
     case "garage": return {
@@ -185,7 +188,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "machines": return {
       title: "Your first machines", text: "All yours, and ready to serve. The first six customers have let themselves in." };
     case "finished": return {
-      title: "The last night of 2024", text: "Eight years ago this was four people in a garage." };
+      title: `The last night of ${lastYear()}`, text: `${capital(inWords(yearsLong()))} years ago this was four people in a garage.` };
     case "bankrupt": return {
       title: `The lights go out, ${quarterName(cue.quarter)}`, text: "The rack went first. They let you keep the plant." };
     case "ousted": return {

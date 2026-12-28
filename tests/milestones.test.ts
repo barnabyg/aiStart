@@ -103,6 +103,35 @@ test("each way the game can end has its scene, and nothing else plays alongside 
   assert.deepEqual(play({ ...joining, quarter: 8, board: { target: 1e6, due: 5, confidence: 1 } }, [end]).earned, [["ousted"]]);
 });
 
+test("the last night looks back over as many years as the game lasted", () => {
+  const night: Cue = { id: "finished", worth: 6000 };
+  const usual = C.quarters;
+  try {
+    for (const [quarters, title, text] of [
+      [32, "The last night of 2024", "Eight years ago this was four people in a garage."],
+      [40, "The last night of 2026", "Ten years ago this was four people in a garage."],
+    ] as const) {
+      C.quarters = quarters;
+      assert.deepEqual(captionFor(night), { title, text });
+    }
+  } finally { C.quarters = usual; }
+});
+
+test("the headquarters grows with the final score, and a longer game leaves room for bigger ones", () => {
+  const floors = (worth: number) => Number(/rises to (\d+) floors/.exec(sceneFor({ id: "finished", worth }).alt)![1]);
+  const usual = C.quarters;
+  const scores = [0, 3520, 135728, 177031, 350000, 2000000];
+  try {
+    C.quarters = 32;
+    assert.deepEqual(scores.map(floors), [2, 6, 15, 16, 16, 16]);
+    C.quarters = 40;
+    assert.deepEqual(scores.map(floors), [2, 6, 15, 16, 18, 20]);
+    // The tallest has the highest notes, and a browser has to be able to play them.
+    const { sounds } = sceneFor({ id: "finished", worth: 2000000 });
+    assert.ok(sounds!.every((s) => s.kind === "voice" || Math.max(s.pitch, s.to ?? 0) <= 8000));
+  } finally { C.quarters = usual; }
+});
+
 /** The same game with every hidden truth changed, but nothing the player has seen. */
 const twist = (g: Game): Game => ({
   ...g,

@@ -8,10 +8,10 @@ import {
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
 import type { Action, Effort, Game, Job, Model, Product, Role } from "../sim/game.ts";
-import { inWords } from "../sim/words.ts";
+import { inWords, yearOf } from "../sim/words.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
-import { compute, listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
+import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
@@ -41,6 +41,8 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "buy", name: "Buy", blurb: "Own machines to train or serve" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
 ];
+
+document.title = `AI Start: ${yearOf(1)}–${lastYear()}`;
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const modal = document.querySelector<HTMLDialogElement>("#modal")!;
@@ -768,7 +770,7 @@ function nextScene() {
 
 function openIntro() {
   show("letter", `<h2>It's January 2017. You've just quit your job.</h2>
-    <p>You have $1M, three employees and a belief that machines are about to get much smarter. You have eight years to prove it.</p>
+    <p>You have $1M, three employees and a belief that machines are about to get much smarter. You have ${inWords(yearsLong())} years to prove it.</p>
     <ul>
       <li><b>Find what works.</b> Three architectures compete. Each improves with size at its own rate, and nobody knows which goes furthest. History won't help: it's different every game.</li>
       <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through. The compute for it gets ${percent(C.computePriceFall)} cheaper every quarter, but ${shortageRule()}. Meanwhile, rivals get better.</li>
@@ -791,7 +793,7 @@ function openRestart() {
 const roughly = (k: number) => `$${Number((k / 1000).toPrecision(2))}M`;
 
 function openEnding() {
-  const title = { finished: "You made it to the end of 2024", bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
+  const title = { finished: `You made it to the end of ${lastYear()}`, bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
     finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>.${machinesInScore(game)} For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,

@@ -136,6 +136,7 @@ export const NEEDS: Partial<Record<ProductId, { technique: TechniqueId; score: n
 };
 
 export const CONFIG = {
+  /** How long the game lasts. Everything that names the last year or the number of years follows this. */
   quarters: 32,
   focus: 3,
   startCash: 1000,

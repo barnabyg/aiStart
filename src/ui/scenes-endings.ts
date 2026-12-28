@@ -1,4 +1,5 @@
 /** The three ways a company can end. */
+import { CONFIG as C } from "../sim/config.ts";
 import { clamp, ease, INK, jolt, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look } from "./iso.ts";
 import { bicycle, BOARD, cat, desk, during, idle, officeWalls, pan, plant, rackFront, rect, TABBY, TEAM, tower, WARM, YOU } from "./props.ts";
@@ -169,8 +170,10 @@ export const ousted: Scene = {
 const SCALE = [0, 2, 4, 7, 9];
 
 export function finished(worth: number): Scene {
-  // One extra floor for roughly every 45% on the final score, so a great result looks like one.
-  const floors = clamp(Math.round(2 + Math.log2(worth / 1000 + 1) * 1.9), 2, 16);
+  // One extra floor for roughly every 45% on the final score, so a great result looks like one. A longer game
+  // has time for bigger scores, so it can build higher. Past 20 floors the notes would be too high to play.
+  const tallest = Math.min(20, Math.round(C.quarters / 2));
+  const floors = clamp(Math.round(2 + Math.log2(worth / 1000 + 1) * 1.9), 2, tallest);
   const FLOOR = 0.75, W = 2.6, x = 5, y = 5;
   const top = floors * FLOOR, sky = Math.max(top, 5.5);
   const BUILT = 3, MIDNIGHT = 3.6;
