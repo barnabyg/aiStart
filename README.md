@@ -12,7 +12,7 @@ npm run balance  # scripted players, 5,000 games each
 
 On Windows, double-click `run.bat` to install what is needed and open the game in your browser.
 
-Add `?seed=123` to the address to replay a particular game's hidden truths, or `?scenes` to watch every cut-scene.
+Add `?seed=123` to the address to replay a particular game's hidden truths, or `?scenes` to watch every cut-scene. Browsers keep a page silent until you click on it, so the first of those has no sound.
 
 - `src/sim`: the rules, with no knowledge of the interface. Every tunable number is in `config.ts`.
-- `src/ui`: the screen. Cut-scenes are drawn in code: `milestones.ts` decides when they play and what they say, the `scenes-*.ts` files draw them, and `props.ts` holds the people and furniture they share. The live office is in `office.ts`.
+- `src/ui`: the screen. Cut-scenes are drawn in code: `milestones.ts` decides when they play and what they say, the `scenes-*.ts` files draw them, and `props.ts` holds the people and furniture they share. Each scene lists its sounds beside its drawing: `sounds.ts` has the noises to choose from and `speaker.ts` plays them. The live office is in `office.ts`.

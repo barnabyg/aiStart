@@ -9,16 +9,24 @@ import {
   bicycle, CARD, cat, catOutside, cheers, during, GINGER, idle, network, OURS, pan, PINE, plant, rackFront, rect, room, STEEL, TABBY, table, TEAM, WARM, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
+import {
+  beep, bell, claps, click, crickets, gloom, hum, joy, LANDS_AFTER, meow, mrow, paper, powerDown, powerUp, purr, rumble, scribble, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
+} from "./sounds.ts";
+
+/** When the cord is pulled. It catches at the second try. */
+const PULL = 1.75, AGAIN = PULL + 0.6;
 
 export const garage: Scene = {
   length: 6.2, night: true, centre: [4, 3.4, 1.1], size: [410, 330],
   alt: "A garage at night, lit by two laptops. Someone pulls a cord and a bare bulb swings into light over a trestle table, a bicycle and a pile of boxes. You sketch a network on the whiteboard and turn to your three employees. A cat looks in at the window.",
+  sounds: [
+    ...crickets(0, 5.5), ...click(PULL), ...click(AGAIN, 0.3), ...hum(PULL, 6.6, 0.025),
+    ...scribble(2.7, 4.1), ...steps(2.8, 4.1, 7), ...joy(4.45, -5), ...meow(5.5, 1.1, 0.13),
+  ],
   camera: (t) => pan(t, 1.7, 1.7, { centre: [4.4, 2.9, 1], closer: 1.45 }, { centre: [4, 3.4, 1.1], closer: 1 }),
   draw(s, t) {
     const { ctx } = s;
-    const PULL = 1.75;
-    // It catches at the second try.
-    const bulb = 0.75 * ease(t, PULL, 0.12) * (1 - 0.8 * during(t, PULL + 0.25, PULL + 0.4, 0.15)) + 0.25 * ease(t, PULL + 0.6, 0.5);
+    const bulb = 0.75 * ease(t, PULL, 0.12) * (1 - 0.8 * during(t, PULL + 0.25, PULL + 0.4, 0.15)) + 0.25 * ease(t, AGAIN, 0.5);
     const swing = t < PULL ? 0 : Math.sin((t - PULL) * 3.6) * Math.exp((PULL - t) * 0.55) * 0.3;
     const drawn = ease(t, 2.7, 1.5), turned = t > 4.35;
     room(s, 8, 6.4, 3.2, "#c5ccb6", "#a9b39c");
@@ -77,6 +85,13 @@ const SHOVE = 4.55, PLUGGED = 5.2;
 export const rack: Scene = {
   length: 7, night: true, centre: [3.6, 3.2, 1.9], size: [400, 380],
   alt: "You wheel in an empty server rack, with the cat riding on top, while a colleague guides you. Trays slide into it, faster and faster, until the last one sticks and you shove it home. It's plugged in, the room goes dark, and so does every house outside the window, until all that's left is the cat's eyes. The rack lights up, and the cat goes to sleep on it.",
+  sounds: [
+    ...rumble(0.05, 1.4), ...steps(0.1, 2.1, 10), ...thud(1.38, 1, 0.25),
+    ...TRAYS.flatMap((at, r) => [...whoosh(at, 0.35, 0.08, 700, 1500), ...tap(at + 0.36, 700 + r * 70, 0.4)]),
+    ...steps(4.05, 4.5, 10), ...thud(SHOVE + 0.1, 1.6), ...click(PLUGGED - 0.03), ...powerDown(PLUGGED, 0.55),
+    // Nothing at all, for as long as the street is dark.
+    ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((r) => beep(5.65 + r * 0.09, r * 2, 0.04)), ...hum(5.7, 8.5, 0.04), ...joy(6.3), ...purr(6.6, 9),
+  ],
   camera: (t) => pan(t, 0, 2.2, { centre: [4.4, 3, 1.6], closer: 1.18 }, { centre: [3.6, 3.2, 1.9], closer: 1 }),
   draw(s, t) {
     const roll = 5.5 * (1 - ease(t, 0.1, 1.3));
@@ -188,6 +203,14 @@ const VISITORS: { coat: string; rack: number; at: number; window?: boolean; size
 export const machines: Scene = {
   length: 6.8, night: true, centre: [3.6, 3.1, 1.55], size: [400, 345],
   alt: "Seven orange machines are lowered into a room on cables, under a banner reading \"All ours\". The cat rides in on the last. You throw a big switch while your team braces for the worst. Nothing goes wrong, everyone cheers, and the cat falls asleep on its warm machine. Then other people's cats come in at the door and the windows, one after another, until there's one asleep on every machine. You go to cheer again and are told: \"Shh!\"",
+  sounds: [
+    ...LANDS.flatMap((at, i) => [...whoosh(at - 0.35, 0.35, 0.07, 1600, 500), ...thud(at, 1.7, 0.4 + i * 0.02)]),
+    ...click(THROW, 0.6), ...powerUp(THROW + 0.05, 0.7), ...hum(THROW + 0.4, 9, 0.035), ...ROW.flatMap((_, i) => beep(THROW + 0.38 + i * 0.07, i * 2, 0.035)),
+    ...joy(THROW + 0.78), ...claps(THROW + 0.8, 4.1),
+    ...VISITORS.flatMap((v, i) => [...(i % 2 ? mrow : meow)(v.at + 0.05, 1.5 - (1.3 - v.size) * 1.4, 0.15), ...tap(v.at + 0.95, 380, 0.16)]), ...purr(4.6, 9, 0.1), ...purr(5, 9, 0.1),
+    // The tune starts again, and is told to stop.
+    ...tune(5.8, [0, 4], 0.12), ...whoosh(SHUSH, 0.5, 0.3, 4200, 3300),
+  ],
   camera: (t) => pan(t, 2.9, 1.2, { centre: [3.1, 2.7, 1.6], closer: 1.22 }, { centre: [3.6, 3.1, 1.55], closer: 1 }),
   draw(s, t) {
     const { ctx } = s;
@@ -348,6 +371,13 @@ export function training(family: Family, size: number): Scene {
   return {
     length: 7, night: true, centre, size: [Math.max(400, w * 24 + 200), 405 + racks * 24],
     alt: `Pages of text stream into ${racks === 1 ? "a rack" : `${racks} racks`} of machines. Above, a diagram shows how a ${family} model reads, while it guesses the missing word in "The cat sat on the…". It gets as far as "hat". Beside you, a cat is sitting on a mat.`,
+    sounds: [
+      ...Array.from({ length: racks }, (_, r) => thud(r * 0.12 - 0.15 + LANDS_AFTER, 1.7, 0.35)).flat(), ...powerUp(0.4, 0.8, 0.09), ...hum(0.6, 8.5, 0.02 + racks * 0.004),
+      ...Array.from({ length: 13 }, (_, i) => paper(0.6 + i * 0.5, 0.045)).flat(),
+      ...GUESSES.slice(0, -1).flatMap(([at], i) => bell(at, [7, 2, 10, 5, 9][i]!, 0.13, 0.4)),
+      // It thinks about the last one, and is very sure of it.
+      ...[4.5, 4.65, 4.8, 4.95].flatMap((at) => tap(at, 900, 0.18)), ...tune(5.1, [7, 12], 0.09), ...tune(5.8, [1, 0], 0.22, 0.1), ...mrow(6.35),
+    ],
     camera: (t) => pan(t, 0.5, 1.7, { centre: [w / 2 + 0.4, 3, 1.1], closer: 1.7 }, { centre, closer: 1 }),
     draw(s, t) {
       const { ctx } = s;
@@ -435,6 +465,12 @@ export function words(score: number): Scene {
   return {
     length: 6.6, night: true, centre: wide.centre, size: [430, 400],
     alt: `The team and a cat watch a big screen. Someone types "say hello" and they all lean in. The model answers: "${reply}" The cat turns round, and one after another they throw their arms in the air.`,
+    sounds: [
+      ...hum(0, 8, 0.03), ...typing(0.5, 1.4),
+      // One blip for each letter it says.
+      ...[...reply].flatMap((letter, i) => (letter === " " ? [] : beep(START + ((DONE - START) * i) / reply.length, 7 + (letter.charCodeAt(0) % 6) * 2, 0.035, 0.05))),
+      ...(reply.includes("cat") ? mrow(named + 0.12) : []), ...joy(4.5), ...claps(4.6, 6.4),
+    ],
     camera: (t) => (t < 4.4 ? pan(t, 1.5, 1.6, wide, near) : pan(t, 4.4, 0.8, near, wide)),
     draw(s, t) {
       room(s, 10, 5.2, 5.2, "#8fa294", "#7d8f80");
@@ -510,6 +546,11 @@ export function picture(score: number): Scene {
   return {
     length: 6.6, night: true, centre: wide.centre, size: [430, 400],
     alt: `A cat poses on a stool under a lamp while the team watches a big screen. Coloured noise on the screen settles, step by step, into a picture of the cat: ${looks}. The cat turns to look at it. Someone says: "${verdict}"`,
+    sounds: [
+      ...hum(0, 8, 0.025), ...whoosh(0.5, 2.4, 0.07, 5200, 2400), ...whoosh(2.4, 2, 0.05, 2600, 900),
+      ...[0.7, 1.4, 2.1].flatMap((after, i) => bell(START + after, [0, 4, 7][i]!, 0.13, 0.6)), ...bell(DONE, 12, 0.16),
+      ...(kind === "smear" ? tune(4.75, [1, -4], 0.25) : [...joy(4.7), ...claps(4.75, 6.3, 3)]), ...speak(5.25, verdict, VOICES.eldest),
+    ],
     camera: (t) => (t < 4.5 ? pan(t, 1, 1.6, wide, near) : pan(t, 4.5, 0.8, near, wide)),
     draw(s, t) {
       const { ctx } = s;
@@ -574,9 +615,16 @@ export function technique(id: TechniqueId): Scene {
   const { name } = TECHNIQUES[id];
   const BINDER = "#c8475a", SHELF = { x: 7.3, z: 2.2 };
   const SHUT = 3.45, FALLS = 5.75;
+  /** When each page is thrown. The two of them take turns. */
+  const thrown = (page: number) => 0.15 + page * 0.32;
   return {
     length: 6.8, night: false, centre: [4.9, 2.6, 1.5], size: [440, 380],
     alt: `Your team ticks off the last of three steps on a whiteboard headed "${name}" and throws its pages into a binder. You carry the binder to a shelf with nothing on it but a sleeping cat, and stand it up. Everyone cheers. The cat wakes, puts out a paw and pulls it over.`,
+    sounds: [
+      ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((page) => [...paper(thrown(page)), ...tap(thrown(page) + 0.5, 1100, 0.12)]), ...scribble(3, 3.3, 0.14), ...thud(SHUT + LANDS_AFTER, 0.8),
+      ...steps(3.95, 4.9), ...tap(5.3, 700, 0.35), ...joy(5.25), ...claps(5.3, 6.05),
+      ...scribble(5.6, 5.85, 0.05), ...thud(FALLS + 0.4, 1.2, 0.6), ...tune(6.4, [1, -4], 0.22), ...mrow(6.95, 1, 0.12),
+    ],
     camera: (t) => pan(t, 3.5, 1.4, { centre: [4.2, 2.5, 1.5], closer: 1.14 }, { centre: [4.9, 2.6, 1.5], closer: 1 }),
     draw(s, t) {
       room(s, 10, 5.4, 4, "#eef3e2", "#c3d2b0");
@@ -652,8 +700,6 @@ export function technique(id: TechniqueId): Scene {
       // Facing the shelf, you're between us and the binder.
       for (const draw of walked < 1 ? [you, held] : [held, you]) draw();
 
-      /** When each page is thrown. The two of them take turns. */
-      const thrown = (page: number) => 0.15 + page * 0.32;
       const throwing = (side: number) => Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].filter((p) => p % 2 === side).map((p) => during(t, thrown(p) - 0.1, thrown(p) + 0.15, 0.14)));
       s.person(2.7, 2.9, TEAM[1], { sit: true, ...idle(t, 2), gaze: t < 3 ? 0.8 : 0.6, arms: [0, 0.55 * throwing(0)], ...joy(2), hop: 0 });
       s.person(6.4, 2.9, TEAM[2], { sit: true, ...idle(t, 3), gaze: t < 3 ? -0.8 : 0.6, arms: [0.55 * throwing(1), 0], ...joy(3), hop: 0 });
@@ -696,6 +742,12 @@ export function ahead(score: number, rival: number): Scene {
   return {
     length: 6.6, night: true, centre: [5, 2.6, 2.1], size: [440, 400],
     alt: `A big screen lists the public benchmark. Your name climbs from the bottom, pauses, then passes the best rival: ${points(score)} to ${points(rival)}. The team cheers. You hang a gold "No. 1" sign on the wall and it slips sideways. The cat isn't looking.`,
+    sounds: [
+      ...hum(0, 8, 0.025), ...passes.slice(0, -1).flatMap((at, i) => bell(at + 0.18, [0, 2, 4][i]!, 0.16, 0.6)),
+      // Held up behind the last of them.
+      ...Array.from({ length: 9 }, (_, i) => tap(2.5 + i * 0.09, 420, 0.1 + i * 0.02)).flat(), ...tune(TOP + 0.15, [7, 11, 14, 19]), ...claps(TOP + 0.3, 5.2),
+      ...steps(TOP + 0.45, TOP + 1.3), ...tap(HUNG, 900, 0.35), ...whoosh(SLIPS, 0.2, 0.1, 1400, 700), ...tap(SLIPS + 0.2, 600, 0.35), ...purr(5.9, 8.4, 0.09),
+    ],
     camera: (t) => pan(t, 3.5, 1.2, { centre: [4.3, 1.4, 2.9], closer: 1.3 }, { centre: [5, 2.6, 2.1], closer: 1 }),
     draw(s, t) {
       room(s, 10, 5.4, 5.2, "#8d9fa0", "#7f8c80");
@@ -768,6 +820,14 @@ export function lost(rent: number): Scene {
   return {
     length: 6.8, night: true, centre: [4.8, 2.8, 1.8], size: [430, 380],
     alt: `The team watches a red line on a screen, and a run that cost ${rent ? money(rent) : "a quarter of its machines' time"}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
+    sounds: [
+      ...hum(0, DEAD + 0.2, 0.045),
+      { kind: "tone", wave: "sine", at: 0.05, lasts: 1.4, loud: 0.07, held: true, pitch: 620, to: 330 }, { kind: "tone", wave: "sine", at: UP, lasts: 1.05, loud: 0.13, held: true, pitch: 330, to: 1700 },
+      ...[1.75, 2, 2.2, 2.35].flatMap((at) => beep(at, 14, 0.08, 0.12)),
+      ...RACKS.flatMap((_, r) => [...powerDown(DEAD + (2 - r) * 0.28, 0.7), ...tap(DEAD + (2 - r) * 0.28, 500, 0.4)]),
+      ...mrow(3.45, 1, 0.13), ...gloom(3.3, 0.36), ...steps(3.7, 4.55, 13, 0.16),
+      ...whoosh(SPRAY, 0.95, 0.4, 2600, 4200), ...tap(SPRAY + 1.15, 700, 0.12), ...speak(6.05, "Sorry.", VOICES.second),
+    ],
     camera: (t) => (t < 3 ? pan(t, 0.3, 1.5, { centre: [4.8, 2.8, 1.8], closer: 1 }, { centre: [5.6, 1.6, 2.3], closer: 1.25 }) : pan(t, 3, 1.3, { centre: [5.6, 1.6, 2.3], closer: 1.25 }, { centre: [4.8, 2.8, 1.8], closer: 1 })),
     draw(s, t) {
       const { ctx } = s;

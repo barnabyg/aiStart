@@ -4,6 +4,8 @@ import type { Iso, Look } from "./iso.ts";
 import { firstFilm, firstVoice } from "./milestones.ts";
 import { bicycle, cat, cheers, during, idle, pan, plant, rect, room, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
 import type { CatPose, Scene } from "./props.ts";
+import { beep, bell, claps, click, joy, meow, mrow, paws, purr, speak, tap, tune, VOICES, whoosh } from "./sounds.ts";
+import type { Sound } from "./sounds.ts";
 
 const oval = (c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, fill: string) => {
   c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = fill; c.fill(); c.stroke();
@@ -21,6 +23,9 @@ function bowl(s: Iso, x: number, y: number) {
 
 const SAYS = { cat: "Mrrrow.", muddle: "Hel lo. I am lunch.", you: "Dinner time, puss!" };
 
+/** The machine's own voice has something of the machine about it, even when it's borrowed. */
+const buzzing = (sounds: Sound[]): Sound[] => sounds.map((s) => ({ ...s, flutter: 45 }));
+
 export function voice(score: number): Scene {
   const kind = firstVoice(score);
   const says = SAYS[kind];
@@ -34,6 +39,14 @@ export function voice(score: number): Scene {
   return {
     length: 6.6, night: true, centre: wide.centre, size: [440, 350],
     alt: `The team stands round a loudspeaker on a table while a cat sleeps on a cushion. You press a button. A trace on the wall starts to jump and the loudspeaker says: "${says}" ${ending}`,
+    sounds: [
+      ...purr(0, SPEAKS), ...click(PRESS), ...beep(PRESS + 0.1, 19, 0.05),
+      ...{
+        cat: [...buzzing(meow(SPEAKS, 1.2, 0.5, SPOKEN - SPEAKS)), ...meow(4.3, 1), ...buzzing(meow(5.4, 1.2, 0.45, 0.55))],
+        muddle: [...buzzing(speak(SPEAKS, says, VOICES.machine, 0.5, 0.2)), ...claps(3.75, 5.1, 3), ...joy(3.75), ...mrow(4.2, 1, 0.12), ...speak(5.25, "You're what?", VOICES.first)],
+        you: [...buzzing(speak(SPEAKS, says, VOICES.you, 0.5, 0.19)), ...joy(3.8), ...claps(3.85, 5.2, 3), ...paws(3.8, 4.7, 22), ...tap(4.85, 1700, 0.18), ...tap(5.05, 1700, 0.18), ...meow(5.55, 0.9, 0.24, 0.7)],
+      }[kind],
+    ],
     camera: (t) => (t < 3.5 ? pan(t, 0.7, 1.5, wide, near) : pan(t, 3.5, 0.8, near, wide)),
     draw(s, t) {
       const { ctx } = s;
@@ -204,6 +217,21 @@ const FILMS: Record<ReturnType<typeof firstFilm>, Film> = {
   },
 };
 
+/** What the pianist plays along with each. */
+const SCORES: Record<ReturnType<typeof firstFilm>, Sound[]> = {
+  // A stroll, which comes apart when the cat does.
+  rug: [
+    ...tune(ROLL + 0.05, [0, 7, 4, 7, 2, 7], 0.2, 0.12), { kind: "tone", wave: "triangle", at: 2.95, lasts: 0.95, loud: 0.13, held: true, flutter: 6, pitch: 500, to: 90 },
+    ...meow(4.05, 0.9, 0.16, 0.35), ...meow(4.17, 1.05, 0.16, 0.35),
+  ],
+  // Something that slides about without ever landing on a note.
+  glide: [
+    { kind: "tone", wave: "sine", at: ROLL + 0.1, lasts: 2.4, loud: 0.13, held: true, flutter: 6, pitch: 392, to: 466 },
+    { kind: "tone", wave: "sine", at: 4.05, lasts: 1.9, loud: 0.13, held: true, flutter: 6, pitch: 466, to: 1500 },
+  ],
+  ride: [...bell(ROLL + 0.1, 28, 0.16), ...bell(ROLL + 0.25, 28, 0.16), ...tune(ROLL + 0.4, [0, 4, 7, 12, 7, 4, 5, 9, 12, 17, 12, 9, 7, 11, 14, 19], 0.17, 0.12)],
+};
+
 const SEAT = "#a9423c";
 
 export function film(score: number): Scene {
@@ -220,6 +248,12 @@ export function film(score: number): Scene {
   return {
     length: 7, night: true, centre: wide.centre, size: [470, 400],
     alt: `The team sits in a row of red cinema seats, with the cat in the middle. The screen counts down from three. In the film, ${plot}. ${leaves ? "A red bicycle leans on the wall. Everyone turns to look at the cat, which gets down and leaves." : "Popcorn goes everywhere."} Someone says: "${verdict}"`,
+    sounds: [
+      { kind: "hiss", at: 0.1, lasts: 8.4, loud: 0.07, held: true, flutter: 14, pitch: 1500, narrow: 1.2 }, ...[0.4, 0.85, 1.3].flatMap((at) => beep(at, 12, 0.07, 0.14)),
+      ...SCORES[kind],
+      ...whoosh(TWIST, 0.3, 0.16, 700, 1700), ...Array.from({ length: 16 }, (_, k) => tap(TWIST + 0.8 + noise(k) * 0.12 + noise(k + 5) * 0.3, 2300 + noise(k + 9) * 1200, 0.12)).flat(),
+      ...speak(TWIST + 0.6, verdict, leaves ? VOICES.you : VOICES.eldest), ...(leaves ? paws(5.6, 6.8) : []),
+    ],
     camera: (t) => (t < 4.4 ? pan(t, 0.9, 1.3, wide, near) : pan(t, 4.4, 0.8, near, wide)),
     draw(s, t) {
       const { ctx } = s;

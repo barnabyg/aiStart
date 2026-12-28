@@ -714,17 +714,26 @@ function runChoice(choice: string) {
 
 // --- Cut-scenes -----------------------------------------------------------------------
 
-const SETTING = "aistart.cutscenes";
-let scenesOn = readSetting();
+const SCENES = "aistart.cutscenes", SOUND = "aistart.sound";
+let scenesOn = readSetting(SCENES), soundOn = readSetting(SOUND);
 
 // Storage can be refused, for example in private windows. The choice then lasts until reload.
-function readSetting() {
-  try { return localStorage.getItem(SETTING) !== "off"; } catch { return true; }
+function readSetting(name: string) {
+  try { return localStorage.getItem(name) !== "off"; } catch { return true; }
+}
+function keepSetting(name: string, on: boolean) {
+  try { localStorage.setItem(name, on ? "on" : "off"); } catch { /* see above */ }
 }
 function setScenes(on: boolean) {
   scenesOn = on;
-  try { localStorage.setItem(SETTING, on ? "on" : "off"); } catch { /* see above */ }
+  keepSetting(SCENES, on);
 }
+function setSound(on: boolean) {
+  soundOn = on;
+  keepSetting(SOUND, on);
+  cinema?.sound(on);
+}
+const soundLabel = () => `Turn sound ${soundOn ? "off" : "on"}`;
 
 let cinema: Cinema | null = null;
 let afterScenes = () => {};
@@ -751,10 +760,10 @@ function nextScene() {
   const { title, text } = captionFor(cue);
   show(`scene ${scene.night ? "night" : ""}`, `<canvas role="img" aria-label="${scene.alt.replaceAll('"', "&quot;")}"></canvas>
     <div class="caption"><div><h2>${title}</h2><p>${text}</p></div>
-      <div class="scene-buttons"><button class="primary" id="next-scene" data-scene="next">Skip</button><button class="link" data-scene="off">Turn cut-scenes off</button></div></div>`);
+      <div class="scene-buttons"><button class="primary" id="next-scene" data-scene="next">Skip</button>${still() ? "" : `<button class="link" data-scene="sound">${soundLabel()}</button>`}<button class="link" data-scene="off">Turn cut-scenes off</button></div></div>`);
   const button = modal.querySelector<HTMLElement>("#next-scene")!;
   button.focus();
-  cinema = new Cinema(modal.querySelector("canvas")!, modal.querySelector(".caption")!, scene, () => (button.textContent = "Continue"));
+  cinema = new Cinema(modal.querySelector("canvas")!, modal.querySelector(".caption")!, scene, soundOn, () => (button.textContent = "Continue"));
 }
 
 function openIntro() {
@@ -848,6 +857,9 @@ document.addEventListener("click", (e) => {
     else ui.table = !ui.table;
     render();
     if (d.toggle === "past") app.querySelector(".past")?.scrollIntoView({ block: "nearest" });
+  } else if (d.scene === "sound") {
+    setSound(!soundOn);
+    el.textContent = soundLabel();
   } else if (d.scene) {
     if (d.scene === "off") setScenes(false);
     nextScene();
