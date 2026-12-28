@@ -241,7 +241,7 @@ function engineerUse() {
   return `Can staff another launch. Until then, adds ${percent(C.engineerBoost)} to the revenue of everything you sell.`;
 }
 
-function controls(id: Pick): string {
+function controls(id: Pick, from: Game): string {
   switch (id) {
     case "test": case "train": {
       const kinds = choices(game);
@@ -251,7 +251,7 @@ function controls(id: Pick): string {
     case "research": return `<p class="quiet">${dealLine()} Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
       + radios("technique", TECHNIQUE_IDS, ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
       + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
-    case "scout": return scoutNotes();
+    case "scout": return scoutFinding(from) + scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
     case "raise": {
       const max = Math.floor(maxRaise(game) / 50) * 50;
@@ -259,6 +259,13 @@ function controls(id: Pick): string {
     }
     default: return "";
   }
+}
+
+/** This quarter's latest answer, shown where it was asked for. */
+function scoutFinding(from: Game) {
+  const latest = game.scouting.at(-1);
+  if (latest?.quarter !== game.quarter) return "";
+  return `<p class="finding ${game.scouting.length > from.scouting.length ? "new" : ""}">Your scouting points to <b>${latest.market}</b>.</p>`;
 }
 
 function scoutNotes() {
@@ -300,7 +307,8 @@ function act(a: Action) {
   ui.notice = describe(a, before);
   ui.retiring = ui.tuning = null;
   place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products" }[a.type as string] ?? `act-${a.type}`;
-  if (a.type === "endQuarter" || !game.focus) ui.open = null;
+  // Scouting has nowhere else to show its answer, so it stays open even when the focus is gone.
+  if (a.type === "endQuarter" || (!game.focus && a.type !== "scout")) ui.open = null;
   if (a.type === "endQuarter") ui.managing = null;
   if (a.type === "research" && isFinished(game, a.technique)) ui.technique = TECHNIQUE_IDS.find((t) => !isFinished(game, t)) ?? a.technique;
   if (a.type in FOCUS_COST && a.type !== "test" && pastItsUse(game, a.type as Pick) && !ui.past) {
@@ -311,6 +319,7 @@ function act(a: Action) {
   playScenes(() => {
     if (a.type === "train") theatre = new Theatre(game, before, paintTheatre);
     render();
+    if (a.type === "scout") app.querySelector(".finding")?.scrollIntoView({ block: "nearest" });
   });
 }
 
@@ -422,7 +431,7 @@ function actions(from: Game) {
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
       <button class="row" id="act-${id}" data-open="${id}" aria-expanded="${open}"><b>${name}</b><span>${blurb}</span>${done ? `<span>Done</span>` : `${pips(cost, cost)}<span class="sr">${cost} focus</span>`}</button>
-      ${open ? `<div class="detail">${id === "test" || id === "train" ? `<div class="board inline" data-board="inline"></div>` : ""}${controls(id)}<p id="consequence">${consequence(id)}</p>
+      ${open ? `<div class="detail">${id === "test" || id === "train" ? `<div class="board inline" data-board="inline"></div>` : ""}${controls(id, from)}<p id="consequence">${consequence(id)}</p>
         ${done || nothingToSell || (id === "research" && isFinished(game, ui.technique)) ? "" : `<button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why && !(id === "launch" && why === missingFor(game, chosenProduct())) ? `<p class="why">${why}</p>` : ""}`}</div>` : ""}</li>`;
   };
   const past = ACTIONS.filter(({ id }) => pastItsUse(game, id));
