@@ -297,13 +297,9 @@ const SLOTS = [[0.25, 2.6], [1.4, 2.6], [2.55, 2.6], [0.25, 1.65], [1.4, 1.65], 
 function serverRoom(s: Iso, t: number, { racks, owned, coming }: OfficeView) {
   room(s, 3.8, 3.6, 2.2, "#8fa7ae", "#6e858d");
   drawRacks(s, t, racks, 0.25, LIME, () => 1);
-  // Its own are lower than the rented ones, so that both can be seen, and in its own colour.
-  const [w, d, h] = [1, 0.75, 0.8];
+  const [w, d, h] = CABINET;
   SLOTS.slice(0, owned + coming).map(([x, y], i) => ({ x, y, i })).sort((a, b) => a.y - b.y).forEach(({ x, y, i }) => {
-    if (i < owned) {
-      s.box(x, y, 0, w, d, h, OURS);
-      return s.on("left", x, y + d, h, (c) => rackFront(c, w * UNIT, h * UNIT, 3, t + i, () => 1));
-    }
+    if (i < owned) return drawCabinet(s, t, i, x, y, LIME, () => 1);
     s.ctx.save();
     // Tape on the floor, where one will go.
     s.ctx.setLineDash([4, 3]);
@@ -312,6 +308,16 @@ function serverRoom(s: Iso, t: number, { racks, owned, coming }: OfficeView) {
   });
   // Rented racks were never this comfortable.
   if (owned) cat(s, SLOTS[0][0] + w / 2, SLOTS[0][1] + d / 2 + 0.05, TABBY, t, { size: 1.05, z: h, asleep: true });
+}
+
+/** The width, depth and height of a cluster of the company's own. It's lower than a rented rack, so that both can be seen. */
+const CABINET = [1, 0.75, 0.8] as const;
+
+/** One of the company's own clusters, in its own colour. */
+function drawCabinet(s: Iso, t: number, i: number, x: number, y: number, led: string, lit: (row: number) => number) {
+  const [w, d, h] = CABINET;
+  s.box(x, y, 0, w, d, h, OURS);
+  s.on("left", x, y + d, h, (c) => rackFront(c, w * UNIT, h * UNIT, 3, t + i, (row) => lit(row + i * 3), undefined, led));
 }
 
 function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit: (row: number) => number) {
@@ -324,9 +330,23 @@ function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit
 
 export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind";
 
+/** What's at work on a run: racks for the compute it rents, and the company's own clusters if they do any of it. */
+export interface RunRoom { racks: number; owned: number }
+
+export function roomFor(g: Game): RunRoom {
+  const run = g.run!;
+  const rented = rentedFor(run);
+  return { racks: rented ? racksFor(rented) : 0, owned: run.byMachines ? arrivedClusters(g).length : 0 };
+}
+
+export const describeRoom = ({ racks, owned }: RunRoom) =>
+  `${!owned ? "Rented racks" : racks ? "Your own machines and rented racks" : "Your own machines"} at work on the run.`;
+
 /** The machines doing the work, beside the training curve. */
-export function machineRoom(size: number, mood: () => RunMood): Scene {
-  const racks = racksFor(size), width = racks * 1.15 + 1.6;
+export function machineRoom({ racks, owned }: RunRoom, mood: () => RunMood): Scene {
+  // The company's own stand in rows of three, in front of any racks. As in the office, there's room for six.
+  const own = Array.from({ length: Math.min(owned, 6) }, (_, i) => ({ x: 0.2 + (i % 3) * 1.15, y: (racks ? 1.65 : 0.6) + Math.floor(i / 3) * 0.95 }));
+  const across = Math.max(racks, Math.min(own.length, 3)), width = across * 1.15 + 1.6;
   return {
     length: 0, night: true, sky: "transparent", centre: [width / 2, 1.6, 0.8], size: [250, 150], alt: "",
     draw(s, t) {
@@ -335,8 +355,10 @@ export function machineRoom(size: number, mood: () => RunMood): Scene {
       s.box(-0.2, -0.1, -0.25, width + 0.2, 3.3, 0.25, alarm ? "#5a3030" : "#31473e");
       const lit = (row: number) =>
         now === "lost" ? 0 : alarm ? (noise(row * 7 + Math.floor(t * 12)) > 0.45 ? 1 : 0) : now === "waiting" ? 0.6 : 1;
-      drawRacks(s, t, racks, 0.2, alarm ? "#ff7a66" : now === "won" ? WARM : LIME, lit);
-      if (now !== "lost") s.glow(0.2 + racks * 0.55, 1.4, 1, 90, alarm ? "#ff5a45" : LIME, alarm ? 0.35 + 0.25 * Math.sin(t * 11) : now === "running" ? 0.35 : 0.2);
+      const led = alarm ? "#ff7a66" : now === "won" ? WARM : LIME;
+      drawRacks(s, t, racks, 0.2, led, lit);
+      own.forEach(({ x, y }, i) => drawCabinet(s, t, i, x, y, led, lit));
+      if (now !== "lost") s.glow(0.2 + across * 0.55, 1.4, 1, 90, alarm ? "#ff5a45" : LIME, alarm ? 0.35 + 0.25 * Math.sin(t * 11) : now === "running" ? 0.35 : 0.2);
       const you: Pose = now === "won" ? { wave: t, hop: Math.abs(Math.sin(t * 6)) * 0.4 } : now === "lost" ? { gaze: 0 } : { back: true, hop: alarm ? Math.abs(Math.sin(t * 14)) * 0.06 : 0 };
       s.person(width - 0.7, 2.2, YOU, you);
     },

@@ -3,7 +3,7 @@ import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, MODALITIES, NEEDS, PRODU
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, arrivedClusters, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, consultFee, consultIncome, effectiveSize, engineerBoost, everSold, finalScore,
-  FOCUS_COST, frontierAt, fullShare, isFinished, machinesUnusable, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
+  FOCUS_COST, frontierAt, fullShare, isFinished, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
   projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
@@ -18,7 +18,8 @@ import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
 import { count, Live, still } from "./motion.ts";
-import { machineRoom, Office, officeFor } from "./office.ts";
+import { describeRoom, machineRoom, Office, officeFor, roomFor } from "./office.ts";
+import { biggestRaise, optionsAfterRun, sizesFor } from "./options.ts";
 import { leaves, rentLine, rentWords, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
 import { sceneFor } from "./scenes.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shortage.ts";
@@ -27,8 +28,6 @@ import { companyNote, dealLine, effectLine, neededLine, readingMeans, rivalIsGue
 import { Theatre } from "./theatre.ts";
 
 type Pick = keyof typeof FOCUS_COST;
-
-const SIZES = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
 
 const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "test", name: "Experiment", blurb: "Try an architecture small first" },
@@ -109,15 +108,13 @@ function start(seed: number) {
 // --- Choosing an action ---------------------------------------------------------------
 
 /** The sizes on the slider. They go as far as cash and machines will, unless the player has kept the machines on customers. */
-const sizesFor = (kind: Job) => {
-  const min = kind === "test" ? C.testMinSize : C.trainMinSize;
-  const machines = !machinesUnusable(game) && ui.machines[kind] !== false;
-  const list = SIZES.filter((s) => s >= min && rentFor(game, s, machines) <= game.cash);
-  return list.length ? list : [min];
+const offered = (kind: Job) => {
+  const list = sizesFor(game, kind, !machinesUnusable(game) && ui.machines[kind] !== false);
+  return list.length ? list : [kind === "test" ? C.testMinSize : C.trainMinSize];
 };
 
 function chosenSize(kind: Job) {
-  const list = sizesFor(kind);
+  const list = offered(kind);
   return list.filter((s) => s <= ui[kind]).at(-1) ?? list[0]!;
 }
 
@@ -126,7 +123,7 @@ const usesMachines = (kind: Job, size = chosenSize(kind)) => onRun(game, size, u
 
 const chosenRent = (kind: Job) => rentFor(game, chosenSize(kind), usesMachines(kind));
 
-const chosenRaise = () => Math.min(ui.raise, Math.floor(maxRaise(game) / 50) * 50);
+const chosenRaise = () => Math.min(ui.raise, biggestRaise(game));
 
 /** The product picked for launch, or the first that isn't on sale if that one already is. */
 const chosenProduct = () => (onSale(game, ui.product) ? unsold(game)[0] ?? ui.product : ui.product);
@@ -172,7 +169,7 @@ const rentLines = (kind: Job) =>
   `<p>${rentLine(game, chosenSize(kind), usesMachines(kind))}</p><p class="quiet price">${priceNote(game, game.quarter > 1 && chosenRent(kind) > 0)}</p>`;
 
 function sizeSlider(kind: Job) {
-  const list = sizesFor(kind);
+  const list = offered(kind);
   return `<label class="slider"><span>Size</span>
     <input type="range" id="size" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenSize(kind))}" aria-valuetext="${spoken(kind, chosenSize(kind))}"/>
     <output id="amount">${compute(chosenSize(kind))}</output></label><div id="job">${machineChoice(kind)}</div><div id="rent">${rentLines(kind)}</div>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenSize(kind), ui.modality)}</div>` : ""}`;
@@ -297,8 +294,7 @@ function controls(id: Pick, from: Game): string {
       return note && `<p class="quiet">${note}</p>`;
     }
     case "raise": {
-      const max = Math.floor(maxRaise(game) / 50) * 50;
-      return roundClosed(game) ? "" : `<label class="slider"><span>Amount</span><input type="range" id="raise" data-slider="raise" min="250" max="${max}" step="50" value="${chosenRaise()}" aria-valuetext="${money(chosenRaise())}"/><output id="amount">${money(chosenRaise())}</output></label>`;
+      return roundClosed(game) ? "" : `<label class="slider"><span>Amount</span><input type="range" id="raise" data-slider="raise" min="250" max="${biggestRaise(game)}" step="50" value="${chosenRaise()}" aria-valuetext="${money(chosenRaise())}"/><output id="amount">${money(chosenRaise())}</output></label>`;
     }
     default: return "";
   }
@@ -376,6 +372,13 @@ function act(a: Action) {
   });
 }
 
+/** How the last run ended and, if it came to nothing, what's open to the player now. */
+function runNews(): string {
+  const { score: s, run } = game.lastRun!;
+  const options = optionsAfterRun(game);
+  return `${s === null ? unfinishedNews(game) : `Your ${run.family} ${modelWord(game, run.modality)} scored ${score(s)} ±${C.finalMargin}.`}${options && ` <span class="options">${options}</span>`}`;
+}
+
 const signed = (k: number) => (k > 0 ? "+" : "") + money(k);
 
 function describe(a: Action, before: Game): string {
@@ -401,7 +404,7 @@ function describe(a: Action, before: Game): string {
     case "buy": return boughtNews(game);
     case "sell": return soldNews(before);
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
-    case "kill": return unfinishedNews(game);
+    case "kill": return runNews();
     case "endQuarter": {
       const h = game.history.at(-1)!;
       const board = game.board && before.board && game.board.confidence < before.board.confidence ? " The board is unhappy: revenue missed its target." : "";
@@ -653,10 +656,11 @@ let machines: Live | null = null;
 function openTheatre() {
   paintedPanel = "";
   machines?.stop();
-  const room = machineRoom(theatre!.run.size, () => theatre?.mood ?? "waiting");
+  const atWork = roomFor(game);
+  const room = machineRoom(atWork, () => theatre?.mood ?? "waiting");
   machines = new Live(() => room);
   show("theatre", `<div class="stage"><h2>Training ${theatre!.run.family}${onWhat(theatre!.run.modality)}</h2><div id="loss"></div></div><aside><div class="machines"></div><p class="meter"><small>Spent</small><b id="spent"></b><small>${theatre!.run.rent ? `of ${money(theatre!.run.rent)}` : "on rent"}</small></p><div id="panel" aria-live="polite"></div></aside>`);
-  machines.canvas.setAttribute("aria-label", "Your racks at work on the run.");
+  machines.canvas.setAttribute("aria-label", describeRoom(atWork));
   modal.querySelector(".machines")!.append(machines.canvas);
   paintTheatre();
 }
@@ -693,8 +697,7 @@ function runChoice(choice: string) {
       const before = advance({ type: "kill" });
       ui.notice = describe({ type: "kill" }, before);
     } else {
-      const s = theatre.result!.score;
-      ui.notice = s === null ? unfinishedNews(game) : `Your ${theatre.run.family} ${modelWord(game, theatre.run.modality)} scored ${score(s)} ±${C.finalMargin}.`;
+      ui.notice = runNews();
     }
     theatre = null;
     machines?.stop();
@@ -786,7 +789,8 @@ function openEnding() {
     bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have. Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];
-  show("letter ending", `<div class="cols"><div><h2>${title}</h2><p>${summary}</p>
+  // The keyboard starts at the title. Starting at the button would scroll past the score to reach it.
+  show("letter ending", `<div class="cols"><div><h2 id="ending" tabindex="-1" autofocus>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
     ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
@@ -879,7 +883,7 @@ app.addEventListener("input", (e) => {
   const el = e.target as HTMLInputElement;
   const kind = el.dataset.slider as Job | "raise" | undefined;
   if (!kind || !ui.open) return;
-  ui[kind] = kind === "raise" ? Number(el.value) : sizesFor(kind)[Number(el.value)]!;
+  ui[kind] = kind === "raise" ? Number(el.value) : offered(kind)[Number(el.value)]!;
   // Redraw around the slider, not the slider itself, or the drag would be lost.
   el.setAttribute("aria-valuetext", kind === "raise" ? money(ui.raise) : spoken(kind, ui[kind]));
   if (kind !== "raise") {
