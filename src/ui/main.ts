@@ -387,7 +387,7 @@ function header(from: Game) {
       <div class="stat"><dt>You own</dt><dd>${percent(game.stake)}</dd><small>Company worth ${money(valuation(game))}</small></div>
       ${board}
       <div class="stat"><dt>Team</dt><dd>${game.researchers + game.engineers}${game.arriving.researcher + game.arriving.engineer ? `<small>+${game.arriving.researcher + game.arriving.engineer} joining</small>` : ""}</dd><small>${people(game.researchers, "researcher")}, ${people(game.engineers, "engineer")}</small></div>
-    </dl></header>`;
+    </dl><button class="link" id="restart" data-restart="ask">Restart</button></header>`;
 }
 
 function plan() {
@@ -705,6 +705,13 @@ function openIntro() {
     <button class="primary" data-close="intro">Start the company</button>`);
 }
 
+/** Asks first, as there's no way back to the company being left. */
+function openRestart() {
+  show("letter restart", `<h2>Start again from January 2017?</h2>
+    <p>You'll lose this company for good. The new game will be different, so what you've learned about architectures, markets and techniques won't carry over.</p>
+    <div class="answers"><button class="primary" data-restart="yes">Start again</button><button class="ghost" data-restart="no" autofocus>Keep playing</button></div>`);
+}
+
 /** Money to two figures, as in "$3.8M" and "$29M". */
 const roughly = (k: number) => `$${Number((k / 1000).toPrecision(2))}M`;
 
@@ -728,7 +735,7 @@ function openEnding() {
 // --- Events ---------------------------------------------------------------------------
 
 document.addEventListener("click", (e) => {
-  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-tune],[data-manage],[data-do],[data-toggle],[data-run],[data-close],[data-scene]");
+  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-tune],[data-manage],[data-do],[data-toggle],[data-run],[data-close],[data-scene],[data-restart]");
   if (!el) return;
   const d = el.dataset;
   if (d.open) {
@@ -774,6 +781,13 @@ document.addEventListener("click", (e) => {
   } else if (d.scene) {
     if (d.scene === "off") setScenes(false);
     nextScene();
+  } else if (d.restart === "ask") openRestart();
+  else if (d.restart) {
+    modal.close();
+    if (d.restart === "yes") {
+      start(randomSeed());
+      openIntro();
+    }
   } else if (d.run) runChoice(d.run);
   else if (d.close) {
     modal.close();
@@ -806,13 +820,14 @@ app.addEventListener("input", (e) => {
   drawBoards();
 });
 
-// Overlays are decisions, not notices, so Escape doesn't dismiss them. It does skip a scene.
+// Overlays are decisions, not notices, so Escape doesn't dismiss them. It does skip a scene, and back out of a restart.
 // Browsers ignore `cancel` being prevented twice running, so the key itself is caught too.
 modal.addEventListener("cancel", (e) => e.preventDefault());
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !modal.open) return;
   e.preventDefault();
   if (cinema && !e.repeat) nextScene();
+  else if (modal.classList.contains("restart")) modal.close();
 });
 
 function showTip(e: Event) {
