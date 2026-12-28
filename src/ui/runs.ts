@@ -2,7 +2,7 @@
 import { CONFIG as C } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
 import { betsCompany, booked, computePrice, freeCompute, killRefund, leap, rentFor, runway, spikeChance } from "../sim/game.ts";
-import type { Game, TrainingRun } from "../sim/game.ts";
+import type { Game, Job, TrainingRun } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters, score } from "./format.ts";
 import { modelWord, onWhat } from "./modalities.ts";
 
@@ -31,14 +31,15 @@ export const rentWords = (rent: number) => (rent ? money(rent) : "no rent");
 export const trainLabel = (g: Game, m: Modality, family: Family, size: number, machines = false) =>
   betsCompany(g, size, machines) ? "Bet the company" : `Train ${family}${onWhat(m)} for ${rentWords(rentFor(g, size, machines))}`;
 
-const leavesIn = (after: Game) =>
+/** The cash and the runway of a company that has just paid for something. */
+export const leavesIn = (after: Game) =>
   `Leaves ${money(after.cash)}: ${quarters(runway(after)).toLowerCase()}${runway(after) === Infinity ? "" : " of runway"}.`;
 
 /** The cash and the runway that spending this much leaves. */
 export const leaves = (g: Game, cost: number) => leavesIn({ ...g, cash: g.cash - cost });
 
 /** The same for an experiment or a run, which can also take machines away from customers. It's put more plainly for a run that bets the company. */
-export function whatItLeaves(g: Game, size: number, machines = false, kind: "test" | "train" = "train"): string {
+export function whatItLeaves(g: Game, size: number, machines = false, kind: Job = "train"): string {
   const after = booked(g, size, machines);
   if (kind === "test" || !betsCompany(g, size, machines)) return leavesIn(after);
   return `<b class="bad">If it fails, the ${money(after.cash)} left lasts ${quarters(runway(after))}.</b>`;

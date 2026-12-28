@@ -163,6 +163,9 @@ export interface Game {
   };
 }
 
+/** What compute is booked for: an experiment or a run. */
+export type Job = "test" | "train";
+
 /** An experiment or a run is chosen by its size. Lists of actions from before size and price were separate call that a budget. */
 type Sized = { size: number } | { budget: number };
 
@@ -171,7 +174,7 @@ export const sizeOf = (a: Sized) => ("size" in a ? a.size : a.budget);
 export type Action =
   // Without a modality these mean text, so lists of actions from before there were others still replay.
   // Without `machines` they rent everything, for the same reason. With it, your own machines do all they can first.
-  | ({ type: "test" | "train"; modality?: Modality; family: Family; machines?: boolean } & Sized)
+  | ({ type: Job; modality?: Modality; family: Family; machines?: boolean } & Sized)
   | { type: "research"; technique: TechniqueId }
   | { type: "update" }
   | { type: "continue" }
@@ -358,16 +361,20 @@ export function anotherWouldSave(g: Game): number {
 const afterServing = (g: Game, sales: Sales) =>
   overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales);
 
+/** The company once its busy machines are free again and those on their way have arrived. The rest are as they are now. */
+const machinesSettled = (g: Game): Game =>
+  ({ ...g, machinesUsed: null, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })) });
+
 /**
  * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
- * It counts the machines that have arrived, as they are now, and none still on their way. While they're busy
- * the rest of this quarter is dearer than those after it, when they'll be back with customers.
+ * The rest of this quarter counts as it is. If machines are busy or on their way, every quarter after it
+ * counts with them all here and back with customers, both for what they cost and for what they save.
  */
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - afterServing(g, lastSales(g));
-  if (net <= 0) return Infinity;
-  if (!machinesBusy(g) || cash < net) return cash / net;
-  return 1 + runway({ ...g, machinesUsed: null }, cash - net);
+  if (net > 0 && cash < net) return cash / net;
+  if (machinesBusy(g) || arrivedClusters(g).length < g.clusters.length) return 1 + runway(machinesSettled(g), cash - net);
+  return net <= 0 ? Infinity : cash / net;
 }
 
 /**
@@ -848,29 +855,22 @@ export function apply(before: Game, a: Action): Game {
 
   switch (a.type) {
     case "test": {
-      const { modality = "text" } = a;
-      const size = sizeOf(a), cost = rentFor(g, size, a.machines), help = helpFor(g, size, a.machines);
-      Object.assign(g, booked(g, size, a.machines));
-      const effective = effectiveSize(g, size, modality);
-      const reading = trueCapability(g.secret.profiles[modality][a.family], effective) + rng.normal(C.testMargin);
-      g.evidence.push({
-        kind: "test", modality, family: a.family, effective, size, ...help, cost, reading, margin: C.testMargin, quarter: g.quarter,
-      });
+      const { rent, ...job } = book(g, a);
+      const reading = trueCapability(g.secret.profiles[job.modality][job.family], job.effective) + rng.normal(C.testMargin);
+      g.evidence.push({ kind: "test", ...job, cost: rent, reading, margin: C.testMargin, quarter: g.quarter });
       break;
     }
     case "train": {
-      const { modality = "text" } = a;
-      const size = sizeOf(a), rent = rentFor(g, size, a.machines), help = helpFor(g, size, a.machines);
-      Object.assign(g, booked(g, size, a.machines));
+      const job = book(g, a);
+      const { modality, family, size, effective } = job;
       const variation = rng.normal(C.runVariation);
-      const effective = effectiveSize(g, size, modality);
       g.secret.run = {
         variation,
-        final: trueCapability(g.secret.profiles[modality][a.family], effective) + variation,
+        final: trueCapability(g.secret.profiles[modality][family], effective) + variation,
         spikeAt: rng.chance(spikeChance(g, size, modality)) ? rng.int(1, FORECAST_STAGES) : null,
       };
       g.run = {
-        modality, family: a.family, size, ...help, rent, effective, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
+        ...job, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
       };
       g.lastRun = null;
       advanceRun(g, rng);
@@ -960,6 +960,14 @@ export function apply(before: Game, a: Action): Game {
   }
   g.rng = rng.state;
   return g;
+}
+
+/** Pays for an experiment or a run and puts any machines to work on it. Returns what both of them note about it. */
+function book(g: Game, a: Extract<Action, { type: Job }>) {
+  const { modality = "text", family, machines } = a;
+  const size = sizeOf(a), rent = rentFor(g, size, machines), help = helpFor(g, size, machines);
+  Object.assign(g, booked(g, size, machines));
+  return { modality, family, size, ...help, rent, effective: effectiveSize(g, size, modality) };
 }
 
 /** Copies everything `apply` may change. Entries in the lists are added or replaced, never edited. */

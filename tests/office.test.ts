@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES } from "../src/sim/config.ts";
 import type { Market, ProductId, Strength } from "../src/sim/config.ts";
-import { apply, effectiveSize, newGame } from "../src/sim/game.ts";
-import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
+import { apply, blocked, effectiveSize, newGame } from "../src/sim/game.ts";
+import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
-import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
-import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
+import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
+import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
+import { biggestRaise, optionsAfterRun, sizesFor } from "../src/ui/options.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
@@ -181,6 +182,56 @@ test("after an unfinished run, the message says what came back and what the evid
   assert.match(unfinishedNews(ended("lost", 0, { modality: "image" })), /: Attention on images, 20\.0/);
 });
 
+/** A company whose last run came to nothing, in Q1 2018 unless told otherwise. */
+const afterBadRun = (more: Partial<Game> = {}, result: Partial<NonNullable<Game["lastRun"]>> = {}): Game => {
+  const run = { modality: "text" as const, family: "Attention" as const, size: 400, rent: 400, effective: 400, techniques: [], stage: 1, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null };
+  return { ...newGame(1), quarter: 5, cash: 475, focus: 1, lastRun: { kind: "killed", run, refund: 0, score: null, adopted: false, ...result }, ...more };
+};
+
+test("after a run that came to nothing, the player is told what's open to them now, and what takes more focus than they have", () => {
+  // Compute rents for 92% of what it did, so $475k would rent 515k. The slider's next size down is 500k.
+  assert.equal(plain(optionsAfterRun(afterBadRun())), "Open now: an experiment or a $90k gig. With 2 focus: a run of up to 500k or raising up to $1.50M.");
+  assert.equal(plain(optionsAfterRun(afterBadRun({ focus: 0 }))), "You have no focus left this quarter. With 2 focus: a run of up to 500k or raising up to $1.50M.");
+  // The managers' extra focus leaves enough for another run.
+  assert.equal(plain(optionsAfterRun(afterBadRun({ focus: 2 }))), "Open now: a run of up to 500k, raising up to $1.50M, an experiment or a $90k gig.");
+  for (const kind of ["lost", "finished"] as const) assert.equal(optionsAfterRun(afterBadRun({}, { kind })), optionsAfterRun(afterBadRun()));
+  assert.equal(optionsAfterRun(afterBadRun({}, { kind: "finished", score: 30, adopted: true })), "", "a better model speaks for itself");
+});
+
+test("what's open after a bad run counts machines only if they're here and free", () => {
+  const owning = (more: Partial<Game>) => plain(optionsAfterRun(afterBadRun(more)));
+  assert.equal(owning({ focus: 2, clusters: [{ bought: 4 }] }),
+    "Open now: a run of up to 600k using your machines, raising up to $1.50M, an experiment, a $90k gig or selling your cluster for $400k.");
+  assert.match(owning({ focus: 0, clusters: [{ bought: 3 }, { bought: 4 }, { bought: 5 }] }), /^Open now: selling your 2 clusters for \$780k\. With 2 focus:/);
+  assert.equal(owning({ clusters: [{ bought: 4 }], machinesUsed: 5 }), owning({}), "they've just done the run");
+  assert.equal(owning({ clusters: [{ bought: 5 }] }), owning({}), "they arrive next quarter");
+});
+
+test("what a bad run leaves out of reach is said too, and nothing is offered that would be refused", () => {
+  const raised = { rounds: [{ amount: 500, quarter: 3 }], board: { target: 180, due: 7, confidence: 3 } };
+  assert.match(plain(optionsAfterRun(afterBadRun({ cash: 100 }))), /With 2 focus: raising up to \$1\.50M\. You can't afford even the smallest run\.$/);
+  assert.match(plain(optionsAfterRun(afterBadRun(raised))), /With 2 focus: a run of up to 500k\. You can't raise at the moment\.$/);
+  assert.equal(plain(optionsAfterRun(afterBadRun({ ...raised, cash: 10 }))), "Open now: a $90k gig. You can't afford even the smallest run, or raise at the moment.");
+  // By next quarter the game will be over.
+  assert.equal(plain(optionsAfterRun(afterBadRun({ quarter: CONFIG.quarters }))), "Open now: an experiment or a $90k gig.");
+  for (const cash of [10, 100, 475, 5000]) for (const focus of [2, 4]) for (const clusters of [[], [{ bought: 4 }]]) {
+    const g = afterBadRun({ cash, focus, clusters });
+    const said = plain(optionsAfterRun(g));
+    const size = sizesFor(g, "train", clusters.length > 0).at(-1);
+    const run = size !== undefined && { type: "train", family: "Attention", size, machines: clusters.length > 0 } as const;
+    assert.equal(/a run/.test(said), !!run && !blocked(g, run), said);
+    if (run) assert.ok(said.includes(`a run of up to ${compute(size)}`), said);
+    assert.equal(blocked(g, { type: "raise", amount: biggestRaise(g) }), null);
+    assert.equal(/an experiment/.test(said), !blocked(g, { type: "test", family: "Attention", size: 30, machines: clusters.length > 0 }), said);
+  }
+});
+
+test("what's open after a bad run is the same whatever the hidden truth is", () => {
+  const g = afterBadRun({ models: [{ modality: "text", family: "Attention", score: 30, margin: 2, quarter: 3, techniques: [] }] });
+  const said = [1, 2, 3].map((seed) => optionsAfterRun({ ...g, secret: { ...newGame(seed).secret, capabilities: [seed * 10] } }));
+  assert.equal(new Set(said).size, 1);
+});
+
 test("a size reads as compute, never as money", () => {
   assert.deepEqual([30, 400, 1200, 32000].map(compute), ["30k", "400k", "1.20M", "32.00M"]);
 });
@@ -248,7 +299,8 @@ test("Buy says what a cluster costs to buy and run, when it arrives, what it cov
 });
 
 test("Buy says what it leaves, plainly if that won't last the quarter, and nothing if you can't buy", () => {
-  assert.equal(whatBuyingLeaves({ ...newGame(1), cash: 1300 }), "Leaves $300k: 2.0 quarters of runway.");
+  assert.equal(whatBuyingLeaves({ ...newGame(1), cash: 1300 }), "Leaves $300k: 1.8 quarters of runway.", "the upkeep starts next quarter");
+  assert.equal(whatBuyingLeaves({ ...newGame(1), cash: 1600 }), "Leaves $600k: 3.3 quarters of runway.");
   assert.equal(whatBuyingLeaves(newGame(1)), `<b class="bad">Leaves $0k, which won't cover this quarter's costs.</b>`);
   assert.deepEqual([{ ...newGame(1), cash: 900 }, at(CONFIG.quarters)].map(whatBuyingLeaves), ["", ""]);
 });
@@ -356,7 +408,7 @@ test("the office shows the machines you own from the quarter they arrive, and th
 });
 
 test("the office shows as rented only the racks that were, not the work your own machines did", () => {
-  const racks = (size: number, machines: boolean, type: "test" | "train" = "test") => {
+  const racks = (size: number, machines: boolean, type: Job = "test") => {
     const g = { ...owning(9, 0, 8, 8), cash: 1e4 };
     return officeFor(apply(g, { type, family: "Attention", size, machines })).racks;
   };
@@ -366,6 +418,18 @@ test("the office shows as rented only the racks that were, not the work your own
   // The biggest rental stays, whatever the machines do later. A finished or killed run counts as it did while it ran.
   const later = play({ ...owning(9, 0, 8), cash: 1e4 }, [{ type: "test", family: "Attention", size: 400 }, { type: "train", family: "Attention", size: 250, machines: true }, { type: "kill" }]);
   assert.deepEqual(later.map((g) => officeFor(g).racks), [0, 2, 2, 2]);
+});
+
+test("the training screen shows whose machines are doing the run: the player's own, rented racks, or both", () => {
+  const room = (size: number, machines: boolean, clusters: Game["clusters"]) => {
+    const g = apply({ ...newGame(1), quarter: 10, cash: 1e5, clusters }, { type: "train", family: "Attention", size, ...(machines && { machines }) });
+    return [roomFor(g), describeRoom(roomFor(g))];
+  };
+  const two = [{ bought: 9 }, { bought: 9 }];
+  assert.deepEqual(room(500, true, two), [{ racks: 0, owned: 2 }, "Your own machines at work on the run."]);
+  assert.deepEqual(room(900, true, two), [{ racks: 2, owned: 2 }, "Your own machines and rented racks at work on the run."]);
+  assert.deepEqual(room(900, false, two), [{ racks: 3, owned: 0 }, "Rented racks at work on the run."], "they were left on customers");
+  assert.deepEqual(room(250, true, [{ bought: 9 }, { bought: 10 }]), [{ racks: 0, owned: 1 }, "Your own machines at work on the run."], "one has yet to arrive");
 });
 
 test("the office's description mentions the machines you own, and says which racks are rented", () => {
@@ -537,7 +601,7 @@ test("the player is told what efficient training could do, what each reading of 
 test("until efficient training is finished, nothing on screen gives away how strong it is but its readings", () => {
   const said = (g: Game) => [
     techniqueBoard(g), techniqueChoice(g, "training"), effectLine(g, "training"), companyNote(g, "training"), describeOffice(officeFor(g)),
-    ...(["text", "video"] as const).flatMap((m) => [likelyFigures(g, "Attention", 3200, m), likelyWords(g, "Attention", 3200, m), spikeLine(g, m, 3200), dearLine(g, m, 3200)]),
+    ...(["text", "video"] as const).flatMap((m) => [likelyFigures(g, "Attention", 3200, m), likelyWords(g, "Attention", 3200, m), spikeLine(g, m, 3200), countsAsLine(g, m, 3200)]),
     evidenceBoard(g, { width: 500, height: 400, plan: { effective: effectiveSize(g, 3200), label: "This run", family: "Attention" } }), evidenceTable(g),
   ];
   /** The same game, with the same readings, had it been dealt another strength. */
@@ -648,14 +712,14 @@ test("the end reveals how each architecture scaled at images too, unless the gam
 
 test("the player is told what a size counts as for video before committing to it, and nothing of the kind about the rest", () => {
   const g = at(MODALITIES.video.opens);
-  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's compute to get as far, so this counts as 400k.");
-  for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 1200), "");
+  assert.equal(countsAsLine(g, "video", 1200), "Video takes three times text's compute to get as far, so this counts as 400k.");
+  for (const m of ["text", "image", "audio"] as const) assert.equal(countsAsLine(g, m, 1200), "");
 });
 
 test("once efficient training is finished, the player is told what a size counts as, for every kind of model", () => {
   const g = { ...trained("breakthrough").at(-1)!, researchers: 2, quarter: MODALITIES.video.opens };
-  for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 400), "With efficient training, this counts as 700k.");
-  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's compute to get as far. With efficient training, this counts as 700k.");
+  for (const m of ["text", "image", "audio"] as const) assert.equal(countsAsLine(g, m, 400), "With efficient training, this counts as 700k.");
+  assert.equal(countsAsLine(g, "video", 1200), "Video takes three times text's compute to get as far. With efficient training, this counts as 700k.");
   // From then on the evidence board's axis isn't just the size chosen.
   assert.match(evidenceTable(g), /<th>What the size counts as<\/th>/);
   assert.match(evidenceTable(trained("breakthrough")[1]!), /<th>Size<\/th>/);

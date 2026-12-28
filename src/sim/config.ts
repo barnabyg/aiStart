@@ -122,6 +122,10 @@ export const TECHNIQUES = {
 export type TechniqueId = keyof typeof TECHNIQUES;
 export const TECHNIQUE_IDS = Object.keys(TECHNIQUES) as TechniqueId[];
 
+/** The techniques that work for the whole company instead of going into models. Each does something of its own, so what differs is kept in maps by these. */
+export type CompanyWide = { [T in TechniqueId]: (typeof TECHNIQUES)[T]["inModels"] extends false ? T : never }[TechniqueId];
+export const isCompanyWide = (t: TechniqueId): t is CompanyWide => !TECHNIQUES[t].inModels;
+
 /** The products that write software. */
 export const CODING: ProductId[] = ["cli", "gui"];
 
@@ -165,7 +169,7 @@ export const CONFIG = {
   wildLeap: 16,
   rollbackKeeps: 0.6,
   pushOnSurvival: 0.5,
-  /** The share of a run's unspent rent that comes back if it's killed. */
+  /** The share of a run's unspent rent that comes back if it's killed. What the player reads says "half". */
   killReturns: 0.5,
   /** A run bets the company when it takes at least this share of the cash and leaves less than this many quarters of runway. */
   betShare: 0.5,
