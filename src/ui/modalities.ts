@@ -39,6 +39,10 @@ export function liftLine(g: Game, m: Modality): string {
   return matchesRival(g, m) ? `While it keeps up with the best rival, it adds ${listed(gains)}.` : `A model that matches the best rival also adds ${listed(gains)}.`;
 }
 
+/** How to read experiments. It mentions modalities only once there's more than one. */
+export const experimentAdvice = (g: Game) =>
+  `How much an architecture improves with a bigger budget matters more than any one score.${several(g) ? " Each modality needs its own experiments." : ""}`;
+
 /** What a budget comes to in a modality that takes more than text to get as far. Empty for one that doesn't. */
 export function dearLine(g: Game, m: Modality, budget: number): string {
   const { name, trainingCost } = MODALITIES[m] as ModalitySettings;
