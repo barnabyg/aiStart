@@ -183,7 +183,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "bankrupt": return {
       title: `The lights go out, ${quarterName(cue.quarter)}`, text: "The rack went first. They let you keep the plant." };
     case "ousted": return {
-      title: `Your last day, ${quarterName(cue.quarter)}`, text: "The board thanks you for your vision and asks for your keycard. The bicycle, it turns out, was yours." };
+      title: `Your last day, ${quarterName(cue.quarter)}`, text: "The board thanks you for your vision and asks for your keycard. The bicycle, it turns out, was yours. So was the cat." };
   }
 }
 

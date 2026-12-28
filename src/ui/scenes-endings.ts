@@ -57,7 +57,7 @@ export const bankrupt: Scene = {
 
 export const ousted: Scene = {
   length: 6.8, night: true, centre: [2.9, 4, 2.2], size: [380, 400],
-  alt: "Rain at night. You walk out of the office building carrying a box, and the door is padlocked behind you. You turn to look up at a lit window, where three figures are watching. One of them waves, then pulls down the blind. Your bicycle is waiting under the street lamp.",
+  alt: "Rain at night. You walk out of the office building carrying a box, the cat slips out after you, and the door is padlocked behind you both. You turn to look up at a lit window, where three figures are watching. One of them waves, then pulls down the blind. The cat sits down beside you. Your bicycle is waiting under the street lamp.",
   camera: (t) => pan(t, 0, 2.6, { centre: [2.7, 4.4, 1.4], closer: 1.3 }, { centre: [2.9, 4, 2.2], closer: 1 }),
   draw(s, t) {
     const { ctx } = s;
@@ -125,7 +125,12 @@ export const ousted: Scene = {
     s.fade(ease(t, 0.55, 0.3), () => s.person(2.4 + p * 0.3, 3.9 + p * 3.4, YOU, {
       ...idle(t, 0), carry: "box", size: 1.15, back: looks, gaze: t > BLIND + 0.75 ? 0.9 : 0, droop: 0.55 * ease(t, BLIND + 0.75, 0.4) + (t < 3 ? 0.3 : 0), mood: "sad", ...(p < 1 ? { walk: t * 8 } : {}),
     }));
-    s.glow(2.7, 7.3, 0.9, 70, "#cfe0ff", p * 0.25);
+    // Nobody asked for its keycard. It's coming anyway.
+    const follows = ease(t, 1.75, 2.1);
+    s.fade(ease(t, 1.7, 0.3), () => cat(s, 2.6 + follows * 1.35, 3.9 + follows * 3.35, TABBY, t, {
+      size: 1.3, ...(follows < 1 ? { walk: t * 11, gaze: 0.6 } : { back: looks, gaze: -0.9, blink: t > 6.2 && t < 6.35 }),
+    }));
+    s.glow(3.1, 7.3, 0.9, 80, "#cfe0ff", p * 0.25);
     const [cx, cy] = s.at(3, 4, 2);
     ctx.save();
     ctx.strokeStyle = "rgb(200 220 230 / 0.35)";

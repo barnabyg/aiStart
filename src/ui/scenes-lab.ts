@@ -6,7 +6,7 @@ import { clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from 
 import type { Look, Pose } from "./iso.ts";
 import { firstPicture, firstWords } from "./milestones.ts";
 import {
-  bicycle, CARD, cat, cheers, during, idle, network, pan, PINE, plant, rackFront, rect, room, STEEL, TABBY, table, TEAM, WOOD, wrap, YOU,
+  bicycle, CARD, cat, catOutside, cheers, during, idle, network, pan, PINE, plant, rackFront, rect, room, STEEL, TABBY, table, TEAM, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
 
@@ -34,11 +34,7 @@ export const garage: Scene = {
       const up = 11 * (1 - ease(t, 4.7, 0.5));
       c.save();
       c.beginPath(); c.rect(0, 0, 40, 26); c.clip();
-      c.translate(11, 20 + up);
-      c.fillStyle = "#0b1620";
-      c.beginPath(); c.moveTo(-6, 8); c.lineTo(-5.5, -7); c.lineTo(-2, -3.5); c.lineTo(2, -3.5); c.lineTo(5.5, -7); c.lineTo(6, 8); c.fill();
-      c.fillStyle = LIME;
-      if (!(t > 5.5 && t < 5.65)) for (const e of [-2.5, 2.5]) { c.beginPath(); c.arc(e, 0.5, 1.2, 0, 7); c.fill(); }
+      catOutside(c, 11, 26 + up, t > 5.5 && t < 5.65);
       c.restore();
       c.beginPath(); c.moveTo(20, 0); c.lineTo(20, 26); c.moveTo(0, 13); c.lineTo(40, 13); c.stroke();
     });
@@ -80,7 +76,7 @@ const SHOVE = 4.55, PLUGGED = 5.2;
 
 export const rack: Scene = {
   length: 7, night: true, centre: [3.6, 3.2, 1.9], size: [400, 380],
-  alt: "You wheel in an empty server rack while a colleague guides you. Trays slide into it, faster and faster, until the last one sticks and you shove it home. It's plugged in, the room goes dark, and so does every house outside the window. The rack lights up.",
+  alt: "You wheel in an empty server rack, with the cat riding on top, while a colleague guides you. Trays slide into it, faster and faster, until the last one sticks and you shove it home. It's plugged in, the room goes dark, and so does every house outside the window, until all that's left is the cat's eyes. The rack lights up, and the cat goes to sleep on it.",
   camera: (t) => pan(t, 0, 2.2, { centre: [4.4, 3, 1.6], closer: 1.18 }, { centre: [3.6, 3.2, 1.9], closer: 1 }),
   draw(s, t) {
     const roll = 5.5 * (1 - ease(t, 0.1, 1.3));
@@ -123,6 +119,7 @@ export const rack: Scene = {
       ...cheers(t, 6.15, Infinity, 2),
     });
     const x = 1 + roll + bump, y = 1.5, w = 2, d = 2.2, h = 4.4, z = 0.12 + hum + Math.abs(jolt(t, 1.35, 18)) * 0.08;
+    const RIDER = 1.75, rider = { x: x + 0.9, y: y + 1.2, z: z + h + Math.abs(jolt(t, SHOVE + 0.08, 14)) * 0.3 };
     s.fade((5.5 - roll) * 6, () => {
       s.box(x, y, z, w, d, h, "#2b3a35");
       s.on("right", x + w, y + d, z + h, (c) => rackFront(c, d * UNIT, h * UNIT, 8, t, on, (r) => tray(r) >= 1));
@@ -134,6 +131,8 @@ export const rack: Scene = {
         const from = Math.max(0, out - 1.7);
         s.fade(p * 5, () => s.box(x + w + from, y + 0.15, z + 0.15 + r * th, out - from, d - 0.3, th * 0.8, "#6d8078"));
       }
+      // It came with the rack, as far as it's concerned. Once that's running, it's also warm.
+      cat(s, rider.x, rider.y, TABBY, t, { size: RIDER, z: rider.z, ...(t > 6.3 ? { asleep: true } : { gaze: t < 1.5 ? -0.8 : t < SHOVE ? 0.8 : 0, blink: t > 3 && t < 3.15 }) });
     });
     const cable: [number, number, number][] = [[3, 1.7, 0.2], [3.5, 1.5, 0], [4.1, 1.7, 0], [4.8, 0.9, 0], [5.25, 0.05, 0.3], [5.25, 0.05, 1.3]];
     const reach = ease(t, 4.7, 0.5) * (cable.length - 1);
@@ -160,6 +159,12 @@ export const rack: Scene = {
     });
     // One long sag, then most of the light comes back.
     s.dim(0.68 * ease(t, PLUGGED, 0.14) - 0.42 * ease(t, 5.75, 0.8));
+    // For a moment, these are the only lights on in the street.
+    s.fade(during(t, PLUGGED + 0.05, 5.9, 0.15), () => {
+      const [ex, ey] = s.at(rider.x, rider.y, rider.z);
+      s.ctx.fillStyle = LIME;
+      for (const e of [-2.1, 2.1]) { s.ctx.beginPath(); s.ctx.arc(ex + e * RIDER, ey - 14.7 * RIDER, 1.3 * RIDER, 0, 7); s.ctx.fill(); }
+    });
     s.glow(3.2, 2.6, 2.3, 170, LIME, on(7) * (0.42 + Math.sin(t * 3) * 0.03));
     s.glow(4, 5, 1.4, 90, LIME, on(7) * 0.22);
   },
@@ -444,7 +449,7 @@ export function technique(id: TechniqueId): Scene {
   const SHUT = 3.45, FALLS = 5.75;
   return {
     length: 6.8, night: false, centre: [4.9, 2.6, 1.5], size: [440, 380],
-    alt: `Your team ticks off the last of three steps on a whiteboard headed "${name}" and throws its pages into a binder. You carry the binder to an empty shelf and stand it up. Everyone cheers, and it falls over.`,
+    alt: `Your team ticks off the last of three steps on a whiteboard headed "${name}" and throws its pages into a binder. You carry the binder to a shelf with nothing on it but a sleeping cat, and stand it up. Everyone cheers. The cat wakes, puts out a paw and pulls it over.`,
     camera: (t) => pan(t, 3.5, 1.4, { centre: [4.2, 2.5, 1.5], closer: 1.14 }, { centre: [4.9, 2.6, 1.5], closer: 1 }),
     draw(s, t) {
       room(s, 10, 5.4, 4, "#eef3e2", "#c3d2b0");
@@ -497,6 +502,8 @@ export function technique(id: TechniqueId): Scene {
       const picked = t > 3.8, walked = ease(t, 3.9, 1.05), put = ease(t, 4.9, 0.4);
       const fallen = t < FALLS ? 0.03 * jolt(t, 5.3, 16) : clamp(((t - FALLS) / 0.4) ** 2) + jolt(t, FALLS + 0.4) * -0.06;
       if (put >= 1) binder(SHELF.x + 0.1, 0.06, SHELF.z, Math.max(0, fallen));
+      // It had the shelf to itself until now.
+      cat(s, SHELF.x + 1.5, 0.3, TABBY, t, { size: 1.15, z: SHELF.z, ...(t < 4.6 ? { asleep: true } : { gaze: t < 6.2 ? -1 : 0, reach: during(t, 5.5, FALLS + 0.15, 0.22), blink: t > 6.45 && t < 6.6 }) });
 
       const oops = t > FALLS + 0.4;
       const joy = (i: number): Pose => (oops ? { mood: i % 2 ? "shock" : "happy", gaze: i === 1 ? 0 : 0.8 } : cheers(t, 5.15 + i * 0.07, FALLS + 0.35, i));
@@ -633,7 +640,7 @@ export function lost(budget: number): Scene {
   const curve: [number, number][] = [[4, 12], [14, 32], [26, 42], [40, 47], [50, 44], [58, 28], [63, 6], [66, -14], [68, -32]];
   return {
     length: 6.8, night: true, centre: [4.8, 2.8, 1.8], size: [430, 380],
-    alt: `The team watches a red line on a screen, and a run that cost ${money(budget)}. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, and a wisp of smoke rises. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
+    alt: `The team watches a red line on a screen, and a run that cost ${money(budget)}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
     camera: (t) => (t < 3 ? pan(t, 0.3, 1.5, { centre: [4.8, 2.8, 1.8], closer: 1 }, { centre: [5.6, 1.6, 2.3], closer: 1.25 }) : pan(t, 3, 1.3, { centre: [5.6, 1.6, 2.3], closer: 1.25 }, { centre: [4.8, 2.8, 1.8], closer: 1 })),
     draw(s, t) {
       const { ctx } = s;

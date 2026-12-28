@@ -5,7 +5,7 @@ import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Look } from "./iso.ts";
 import {
-  BOARD, CARD, cat, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rect, room, TABBY, table, TEAM, tower, WARM,
+  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rect, room, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
@@ -28,7 +28,7 @@ export function launch(product: ProductId): Scene {
   const wide = { centre: [mid, mid, 0.9] as Scene["centre"], closer: 1 };
   return {
     length: 6.4, night: true, centre: wide.centre, size: [500, 370],
-    alt: `A ${offices ? "business district" : "neighbourhood"} at night. On the roof of your small office you press a button. Rings of light spread out from the aerial, windows light up as they pass, and a voice from across town says: "${FIRST_ORDER[product]}"`,
+    alt: `A ${offices ? "business district" : "neighbourhood"} at night. On the roof of your small office, with your team and the cat around you, you press a button. Rings of light spread out from the aerial, windows light up as they pass, and a voice from across town says: "${FIRST_ORDER[product]}"`,
     camera: (t) => pan(t, PRESS + 0.1, 2.2, { centre: [mid, mid, 1.5], closer: 3 }, wide),
     draw(s, t) {
       const { ctx } = s;
@@ -72,6 +72,8 @@ export function launch(product: ProductId): Scene {
             s.person(x + 0.35, y + 1.1, TEAM[2], { size: 0.42, ...idle(t, 3), gaze: 0.6, ...cheers(t, PRESS + 0.55, Infinity, 3) });
             s.box(x + 1.12, y + 1.15, 0, 0.16, 0.16, 0.24, STEEL_BLUE);
             s.box(x + 1.15, y + 1.18, 0.24, 0.1, 0.1, t > PRESS ? 0.02 : 0.07, "#e0604c");
+            // The cat has been keeping an eye on that button.
+            cat(s, x + 1.3, y + 0.82, TABBY, t, { size: 0.5, gaze: t < PRESS + 0.6 ? -1 : 0.6, blink: t > PRESS && t < PRESS + 0.35 });
             // Up on the toes, then down on the button.
             const wind = during(t, 0.55, PRESS - 0.05, 0.3);
             s.person(x + 0.85, y + 1.12, YOU, {
@@ -176,7 +178,7 @@ export function coding(product: ProductId): Scene {
     length: 6.6, night: true, centre: [5, 2.8, 2.2], size: [430, 410],
     alt: `Someone at home types a request, stretches and walks off to an armchair. Behind them, a big screen carries on alone: ${typed
       ? "it finds a bug, turns a row of red tests green and apologises. Their cat curls up on the warm laptop"
-      : "an app for feeding a cat builds itself, and the pointer tries it out. Their cat has three dinners"}. The sky outside gets light. They're asleep before it's done.`,
+      : "an app for feeding a cat builds itself, and the pointer tries it out. Their cat has three dinners"}. The sky outside gets light, and the office cat looks in at the window. They're asleep before it's done.`,
     draw(s, t) {
       // The whole night goes by.
       const dawn = ease(t, 4, 2.2);
@@ -194,6 +196,8 @@ export function coding(product: ProductId): Scene {
         c.beginPath(); c.arc(20, 62 - dawn * 20, 9, 0, 7); c.fill();
         c.fillStyle = blend("#0e1a26", "#7a6a70", dawn);
         for (let i = 0; i < 5; i++) { const h = 8 + noise(i + 4) * 11; c.fillRect(i * 13 - 1, 50 - h, 13, h); }
+        // The office cat, on its rounds. Daylight shows which cat it is.
+        catOutside(c, 46.5, 50 + 26 * (1 - ease(t, 2.3, 0.5)), (t > 3.4 && t < 3.55) || (t > 5.9 && t < 6.05), 1.7, blend("#0b1620", TABBY, dawn));
         c.restore();
         c.beginPath(); c.moveTo(31, 0); c.lineTo(31, 50); c.moveTo(0, 25); c.lineTo(62, 25); c.stroke();
       });
@@ -265,7 +269,7 @@ export function board(amount: number): Scene {
   const FALL = 3.35, COUNTED = FALL + 1.4, ASKS = 6;
   return {
     length: 7.2, night: false, centre: [4.4, 3, 1.1], size: [420, 330],
-    alt: "Three people in suits, with briefcases, file into a meeting room and sit down. You sign a contract and bundles of money thump on to the table. They nod. Then all three turn to look at you, and one asks about revenue. You shrink.",
+    alt: "Three people in suits, with briefcases, file into a meeting room and sit down. The cat follows them in and takes the last chair. You sign a contract and bundles of money thump on to the table. They nod. Then all of them turn to look at you, the cat included, and one asks about revenue. You shrink.",
     camera: (t) => pan(t, 2, 3.5, { centre: [4.4, 3, 1.1], closer: 1 }, { centre: [4.3, 2.8, 1.15], closer: 1.08 }),
     draw(s, t) {
       room(s, 9, 6, 3.3, "#eef3e2", "#c3d2b0");
@@ -288,6 +292,15 @@ export function board(amount: number): Scene {
           : { sit: true, ...idle(t, i + 5), gaze: asking ? -1 : t > FALL && t < COUNTED ? 0 : -0.4, droop: nod * 0.7, ...(asking ? { blink: false } : t > FALL && t < COUNTED + 0.4 && i < 2 ? { mood: "happy" } : {}) }));
         if (p >= 1) s.box(x - 0.72, 1.7, 0, 0.16, 0.5, 0.42, "#6b4a2c");
       });
+      // Nobody has checked whether it has a vote.
+      const SEAT = { x: 8.4, y: 2, z: 0.75 };
+      const came = ease(t, 1.55, 1.15), leapt = ease(t, 2.75, 0.3);
+      s.box(SEAT.x - 0.32, SEAT.y - 0.32, 0, 0.64, 0.64, SEAT.z, "#6b4a2c");
+      const cx = 10.4 + (SEAT.x + 0.75 - 10.4) * came - 0.75 * leapt;
+      s.fade(came * 5, () => cat(s, cx, SEAT.y + 0.1 * (1 - leapt), TABBY, t, {
+        size: 1.2, z: SEAT.z * leapt + Math.sin(leapt * Math.PI) * 0.4, gaze: leapt < 1 || asking ? -1 : t > FALL && t < COUNTED ? -0.5 : -0.2,
+        ...(leapt < 1 ? { walk: t * 11 } : { blink: t > 5.2 && t < 5.4 }),
+      }));
       const sink = ease(t, ASKS + 0.25, 0.7), signing = during(t, 2.45, 3.2);
       s.raised(-0.32 * sink, () => s.person(0.9, 3.6, YOU, {
         ...idle(t, 0), gaze: asking ? 1 - 1.6 * ease(t, ASKS + 0.7, 0.3) : 1, arms: [0, signing * (0.35 + Math.sin(t * 22) * 0.03) + (t > COUNTED && !asking ? 0.12 : 0)], lean: signing * 0.12,
@@ -330,7 +343,7 @@ export function hire(role: Role): Scene {
   const SAYS = 4.7, engineer = role === "engineer";
   return {
     length: 6.2, night: false, centre: [4.7, 3.4, 0.9], size: [440, 345],
-    alt: `Your team is at work in a small office. A new colleague walks in with a box, stops to look round, and unpacks a small plant at the empty desk while everyone waves. They ask "${engineer ? "Who wrote this?" : "Is that axis labelled?"}" and everyone sinks behind their screens.`,
+    alt: `Your team is at work in a small office, and the cat is asleep on the empty desk. A new colleague walks in with a box, stops to look round, and unpacks a small plant at the empty desk while everyone waves. The cat moves into the box. They ask "${engineer ? "Who wrote this?" : "Is that axis labelled?"}" and everyone sinks behind their screens. The cat sinks into the box.`,
     draw(s, t) {
       officeWalls(s);
       [YOU, ...TEAM].forEach((who, i) => {
@@ -356,8 +369,26 @@ export function hire(role: Role): Scene {
           ? { ...(pausing ? {} : { walk: t * 9 }), carry: "box", gaze: pausing ? -Math.cos((t - 1.15) * 9) : -0.8 }
           : { sit: true, ...idle(t, 8), hop: 0.1 * jolt(t, 2.65, 16), gaze: glare ? (engineer ? 0 : -1) : t < 4 ? -0.8 : 0, droop: glare && engineer ? 0.25 : 0, ...waves(t, 3, 3.8), ...(t > 4 && !glare ? { mood: undefined } : {}) }));
       desk(s, x, y, null, {}, spring(t, 3.7, 0.4));
+      const BOX = [x + 0.1, y + 0.2, 0.85, 0.65, 0.55, 0.4] as const, [bx, by, bz, bw, bd, bh] = BOX;
       if (p >= 1) {
-        s.box(x + 0.15, y + 0.3, 0.85, 0.55, 0.45, 0.4, CARD);
+        s.box(...BOX, CARD);
+        if (t > 3.3) s.poly([[bx, by, bz + bh], [bx + bw, by, bz + bh], [bx + bw, by + bd, bz + bh], [bx, by + bd, bz + bh]], "#7d5c36");
+      }
+      // The desk was the cat's until today. The box will do.
+      const moved = ease(t, 3.3, 0.35), hides = 0.62 * ease(t, SAYS + 0.55, 0.4) - 0.3 * during(t, 5.9, 9, 0.25);
+      s.ctx.save();
+      if (moved >= 1) {
+        // Only what's above the near edges of the box can be seen.
+        s.ctx.beginPath();
+        for (const [ex, ey, ez] of [[bx, by + bd, 9], [bx, by + bd, bz + bh], [bx + bw, by + bd, bz + bh], [bx + bw, by, bz + bh], [bx + bw, by, 9]] as const) s.ctx.lineTo(...s.at(ex, ey, ez));
+        s.ctx.clip();
+      }
+      cat(s, x + 1.2 + (bx + bw / 2 - x - 1.2) * moved, y + 0.6 + (by + bd / 2 - y - 0.6) * moved, TABBY, t, {
+        size: 1, z: 0.85 + Math.sin(moved * Math.PI) * 0.6 - hides,
+        ...(t < 2.5 ? { asleep: true } : moved > 0 && moved < 1 ? { walk: t * 10, gaze: -1 } : { gaze: t < 3.3 ? 0.5 : t < SAYS ? -0.6 : 0.8, blink: t > 4.2 && t < 4.35 }),
+      });
+      s.ctx.restore();
+      if (p >= 1) {
         s.drop(t, 3.2, (z) => plant(s, x + 0.35, y + 0.85, 0.36, 0.85 + z * 0.3));
       }
       s.say(x + 1, y - 0.15, engineer ? "Who wrote this?" : "Is that axis labelled?", spring(t, SAYS, 0.35), 1.8, 1, engineer ? -34 : -48);
@@ -373,7 +404,7 @@ const wobble = (t: number, tended: number[]) => {
 
 export const managers: Scene = {
   length: 6.8, night: false, centre: [4.8, 3.2, 1.2], size: [440, 370],
-  alt: "You run between three spinning plates on poles, keeping them all up. Two people with lanyards walk in, one with a clipboard, steady the plates and set a fourth one spinning. You're left with empty hands. One of them says: \"Quick catch-up?\"",
+  alt: "You run between three spinning plates on poles, keeping them all up. Two people with lanyards walk in, one with a clipboard, steady the plates and set a fourth one spinning. The cat walks in behind them, wearing a lanyard of its own. You're left with empty hands. One of them says: \"Quick catch-up?\"",
   camera: (t) => pan(t, 1.9, 1.6, { centre: [4.2, 2.9, 1.25], closer: 1.2 }, { centre: [4.8, 3.2, 1.2], closer: 1 }),
   draw(s, t) {
     const { ctx } = s;
@@ -442,6 +473,11 @@ export const managers: Scene = {
         })) };
       }),
     ];
+    // It has been promoted.
+    const joins = ease(t, 2.8, 1.9);
+    people.push({ depth: 6.1, draw: () => s.fade(joins * 8, () => cat(s, 11 - 5 * joins, 5.2 + 0.9 * joins, TABBY, t, {
+      size: 1.25, lanyard: MANAGERS[0].lanyard, ...(joins < 1 ? { walk: t * 11, gaze: -1 } : { gaze: t < 5.6 ? 0 : -0.9, blink: t > 5.1 && t < 5.25 }),
+    })) });
     for (const { draw } of people.sort((a, b) => a.depth - b.depth)) draw();
     plant(s, 8.9, 5.9);
     s.say(POLES[2]! + 0.4, ROW + 1.9, "Quick catch-up?", spring(t, 5.6, 0.3), 1.85, 1, 28);
@@ -472,7 +508,7 @@ export function takeoff(market: Market): Scene {
   const wide = { centre: [5.2, 4.7, 1] as Scene["centre"], closer: 1 };
   return {
     length: 6.6, night: false, centre: wide.centre, size: [500, 400],
-    alt: `Your small orange office has a hatch on the street, and one customer. You look bored on the roof. Then ${offices ? "people in suits" : "people in bright jumpers"} pour in and the queue doubles back twice and reaches the end of the street, while the ${offices ? "office blocks" : "houses"} behind light up. You hold your head in your hands.`,
+    alt: `Your small orange office has a hatch on the street, and one customer. You look bored on the roof, where the cat is asleep on top of the "Now serving" sign. Then ${offices ? "people in suits" : "people in bright jumpers"} pour in and the queue doubles back twice and reaches the end of the street, while the ${offices ? "office blocks" : "houses"} behind light up. The cat sits up to look. You hold your head in your hands.`,
     camera: (t) => pan(t, FLOOD + 0.1, 2.2, { centre: [6, 3, 1.7], closer: 1.75 }, wide),
     draw(s, t) {
       s.box(-1, -1, -0.3, 13.2, 11, 0.3, "#b9c6b0");
@@ -519,6 +555,8 @@ export function takeoff(market: Market): Scene {
           c.fillStyle = LIME; c.font = "700 13px ui-monospace, monospace";
           c.fillText(String(Math.floor(2 + 998 * ease(t, FLOOD + 0.4, 5.4) ** 1.5)).padStart(4, "0"), 21.5, 19.5);
         });
+        // A good spot, until the noise started.
+        cat(s, bx + 2.42, by + 1.93, TABBY, t, { size: 1, z: 1.2, ...(t < FLOOD + 0.75 ? { asleep: true } : { gaze: t < 3.6 ? 0.9 : Math.sin(t * 1.3 + 1), blink: t > 5.2 && t < 5.35 }) });
       });
       const queue = customers.map((who, i) => {
         // The first is already being served. The rest hurry in and stop behind whoever is ahead.
