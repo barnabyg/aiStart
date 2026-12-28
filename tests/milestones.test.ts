@@ -119,7 +119,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
     [spiky(true), [train, { type: "pushOn" }]],
     [busy(), [next, next]],
     // The shortage is still to come, but sooner than in the game it's compared with.
-    [{ ...busy(), quarter: 14, secret: { ...busy().secret, shortage: 20 } }, Array<Action>(5).fill(next)],
+    [{ ...busy(), quarter: 14, clusters: [{ bought: 14 }], secret: { ...busy().secret, shortage: 20 } }, Array<Action>(5).fill(next)],
     [{ ...seller, products: [{ id: "api", since: 1, effort: "normal" }] }, Array<Action>(8).fill(next)],
   ];
   const covered = new Set<Cue["id"]>();
@@ -136,7 +136,7 @@ test("until the game ends, scenes are the same whatever the hidden truth is", ()
       for (const c of cuesFor(before, a, game, new Set())) covered.add(c.id);
     }
   }
-  for (const id of ["ahead", "lost", "takeoff", "profit", "managers"] as const) assert.ok(covered.has(id), `${id} was compared`);
+  for (const id of ["ahead", "lost", "takeoff", "profit", "managers", "machines"] as const) assert.ok(covered.has(id), `${id} was compared`);
 });
 
 test("the first coding product gets a scene of its own, whichever it is, and it plays once", () => {
@@ -297,6 +297,17 @@ test("the first voice and the first film depend only on the benchmark score, and
   }
 });
 
+test("the first machines bought get a scene in the quarter they arrive, once, however many come", () => {
+  const buy: Action = { type: "buy" };
+  const { earned } = play({ ...newGame(1), cash: 1e5, focus: 9 }, [buy, buy, next, buy, next, next]);
+  assert.deepEqual(earned, [[], [], ["machines"], [], [], []]);
+});
+
+test("the machines' scene never waits for a later quarter, when they might have been sold", () => {
+  const start: Game = { ...busy(), clusters: [{ bought: 6 }] };
+  assert.deepEqual(play(start, [next]).shown, [["takeoff", "machines"]]);
+});
+
 test("no action is followed by more than two scenes, and the rest play when later quarters end", () => {
   const { earned, shown } = play({ ...busy(), focus: 20 }, [next, step("feedback"), next, next]);
   assert.deepEqual(earned, [["takeoff", "profit", "managers", "hire"], [], [], []]);
@@ -317,7 +328,7 @@ test("the gallery has every kind of scene, and each is described and about the r
   // Listed as a record so that adding a scene without showing it here won't compile.
   const every: Record<Cue["id"], true> = {
     garage: true, rack: true, training: true, words: true, picture: true, voice: true, film: true, ahead: true, lost: true, technique: true, launch: true, coding: true,
-    takeoff: true, profit: true, board: true, managers: true, hire: true, finished: true, bankrupt: true, ousted: true,
+    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, finished: true, bankrupt: true, ousted: true,
   };
   assert.deepEqual(new Set(GALLERY.map((c) => c.id)), new Set(Object.keys(every)));
   for (const cue of GALLERY) {

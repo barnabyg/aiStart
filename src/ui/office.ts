@@ -3,13 +3,13 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { bestModel, everSold, frontierAt, isFinished, runway } from "../sim/game.ts";
+import { arrivedClusters, bestModel, everSold, frontierAt, isFinished, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { Live, still } from "./motion.ts";
-import { bicycle, BOARD, CARD, desk, network, NEWCOMER, PINE, plant, rackFront, rect, room, table, TEAM, WARM, YOU } from "./props.ts";
+import { bicycle, BOARD, CARD, cat, desk, network, NEWCOMER, OURS, PINE, plant, rackFront, rect, RENTED, room, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
 import type { Scene } from "./props.ts";
 
 export interface OfficeView {
@@ -17,7 +17,11 @@ export interface OfficeView {
   moved: boolean;
   staff: number;
   joining: number;
+  /** Rented, for runs and experiments. */
   racks: number;
+  /** Clusters the company owns now, and those it has paid for that arrive next quarter. */
+  owned: number;
+  coming: number;
   hasModel: boolean;
   leading: boolean;
   /** Revenue each quarter, as a share of the best one. Null until something has gone on sale. */
@@ -34,12 +38,14 @@ export function officeFor(g: Game): OfficeView {
   const best = Math.max(1, ...g.history.map((h) => h.revenue));
   const left = runway(g);
   const model = bestModel(g);
+  const owned = arrivedClusters(g).length;
   const trading = g.products.length > 0 || everSold(g);
   return {
     moved: trading || g.rounds.length > 0,
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: sizes.length ? racksFor(Math.max(...sizes)) : 0,
+    owned, coming: g.clusters.length - owned,
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,
@@ -51,10 +57,18 @@ export function officeFor(g: Game): OfficeView {
 export function describeOffice(v: OfficeView): string {
   return [
     `Your ${v.moved ? "office" : "garage"}: you and ${people(v.staff, "colleague")} at work.`,
-    v.racks ? `${people(v.racks, "server rack")} running.` : "",
+    v.racks ? `${people(v.racks, "rented server rack")} running.` : "",
+    machinesOf(v),
     v.confidence === null ? "" : v.confidence === 3 ? "The board is content." : `${people(3 - v.confidence, "board member")} out of patience.`,
     v.mood === "fine" ? "" : "The lights are dim: money is short.",
   ].filter(Boolean).join(" ");
+}
+
+/** The company's own machines, in words. */
+function machinesOf({ owned, coming }: OfficeView): string {
+  if (owned) return `${people(owned, "cluster")} of your own, with the office cat asleep on ${owned === 1 ? "it" : "one"}${coming ? `, and ${coming} more on ${coming === 1 ? "its" : "their"} way` : ""}.`;
+  if (coming) return `A space marked out for the ${coming === 1 ? "cluster on its" : `${coming} clusters on their`} way.`;
+  return "";
 }
 
 export interface Remark { who: "you" | "team" | "new" | "board"; text: string; cheer?: boolean }
@@ -67,6 +81,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
     if (!everSold(from) && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
+    if (from.clusters.some((c) => c.bought === from.quarter)) return { who: "you", text: "Mind the paint. They're ours." };
     return null;
   }
   if (to.lastRun && to.lastRun !== from.lastRun) {
@@ -87,6 +102,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   if (to.products.length < from.products.length) return { who: "you", text: "Take the page down." };
   if (to.rounds.length > from.rounds.length) return { who: "board", text: "Love it." };
   if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
+  if (to.clusters.length > from.clusters.length) return { who: "team", text: "Will it fit through the door?" };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
   if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
   return null;
@@ -162,7 +178,7 @@ export class Office {
     const LEFT = [-231, 44] as const, RIGHT = [257, 44] as const;
 
     aside(...LEFT, () => (v.confidence === null ? vacant(s) : boardroom(s, v.confidence)));
-    aside(...RIGHT, () => (v.racks ? serverRoom(s, t, v.racks) : vacant(s)));
+    aside(...RIGHT, () => (v.racks || v.owned || v.coming ? serverRoom(s, t, v) : vacant(s)));
     this.mainRoom(s, t, cheering);
 
     const since = t - this.nightAt;
@@ -172,7 +188,7 @@ export class Office {
     s.dim(dark);
     if (dark > 0.1) {
       for (const [x, y] of SEATS.slice(0, v.staff + 1)) s.glow(x + 1, y + 0.2, 1, 30, "#bfe0ff", dark * 0.7);
-      if (v.racks) aside(...RIGHT, () => s.glow(1.9, 1.2, 1.2, 75, LIME, dark * 0.7));
+      if (v.racks || v.owned) aside(...RIGHT, () => s.glow(1.9, 1.2, 1.2, 75, LIME, dark * 0.7));
     }
 
     if (!this.remark) return;
@@ -273,15 +289,33 @@ function boardroom(s: Iso, confidence: number) {
   });
 }
 
-function serverRoom(s: Iso, t: number, racks: number) {
+/** Where the company's own clusters stand, in the order they fill up. There's room for six, and any more go unseen. */
+const SLOTS = [[0.25, 2.6], [1.4, 2.6], [2.55, 2.6], [0.25, 1.65], [1.4, 1.65], [2.55, 1.65]] as const;
+
+function serverRoom(s: Iso, t: number, { racks, owned, coming }: OfficeView) {
   room(s, 3.8, 3.6, 2.2, "#8fa7ae", "#6e858d");
   drawRacks(s, t, racks, 0.25, LIME, () => 1);
+  // Its own are lower than the rented ones, so that both can be seen, and in its own colour.
+  const [w, d, h] = [1, 0.75, 0.8];
+  SLOTS.slice(0, owned + coming).map(([x, y], i) => ({ x, y, i })).sort((a, b) => a.y - b.y).forEach(({ x, y, i }) => {
+    if (i < owned) {
+      s.box(x, y, 0, w, d, h, OURS);
+      return s.on("left", x, y + d, h, (c) => rackFront(c, w * UNIT, h * UNIT, 3, t + i, () => 1));
+    }
+    s.ctx.save();
+    // Tape on the floor, where one will go.
+    s.ctx.setLineDash([4, 3]);
+    s.poly([[x, y, 0], [x + w, y, 0], [x + w, y + d, 0], [x, y + d, 0]], "rgb(255 226 160 / 0.25)", WARM);
+    s.ctx.restore();
+  });
+  // Rented racks were never this comfortable.
+  if (owned) cat(s, SLOTS[0][0] + w / 2, SLOTS[0][1] + d / 2 + 0.05, TABBY, t, { size: 1.05, z: h, asleep: true });
 }
 
 function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit: (row: number) => number) {
   for (let r = 0; r < racks; r++) {
     const at = x + r * 1.15;
-    s.box(at, 0.3, 0, 1, 1.1, 1.95, "#2b3a35");
+    s.box(at, 0.3, 0, 1, 1.1, 1.95, RENTED);
     s.on("left", at, 1.4, 1.95, (c) => rackFront(c, UNIT, 1.95 * UNIT, 6, t + r, (row) => lit(row + r * 6), undefined, led));
   }
 }

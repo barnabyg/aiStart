@@ -36,6 +36,7 @@ const story: Action[] = [
   { type: "launch", product: "chat" }, { type: "scout" }, { type: "consult" }, { type: "raise", amount: 500 },
   { type: "hire", role: "engineer" }, { type: "endQuarter" },
   { type: "launch", product: "api" }, { type: "endQuarter" }, { type: "retire", product: "chat" }, { type: "endQuarter" },
+  { type: "buy" }, { type: "endQuarter" },
 ];
 
 test("the office starts as a bare garage and fills up as the company grows", () => {
@@ -274,9 +275,38 @@ test("buying says when the machines arrive", () => {
   assert.equal(boughtNews(owning(5, 400, 5)), "Your machines arrive in Q2 2018, and start serving customers then.");
 });
 
+test("the office shows the machines you own from the quarter they arrive, and those on their way, apart from rented racks", () => {
+  const shown = (...bought: number[]) => { const { racks, owned, coming } = officeFor(owning(9, 400, ...bought)); return [racks, owned, coming]; };
+  assert.deepEqual(shown(), [0, 0, 0]);
+  assert.deepEqual(shown(9), [0, 0, 1], "bought this quarter");
+  assert.deepEqual(shown(8), [0, 1, 0], "here now");
+  assert.deepEqual(shown(3, 5, 8, 9, 9), [0, 3, 2]);
+  const sold = { ...owning(9, 400, 3, 5), clusters: [{ bought: 5 }] };
+  assert.equal(officeFor(sold).owned, 1, "what's owned now, not what once was");
+});
+
+test("the office's description mentions the machines you own, and says which racks are rented", () => {
+  const tried: Evidence = { kind: "test", modality: "text", family: "Attention", effective: 400, size: 400, cost: 400, reading: 20, margin: 4, quarter: 1 };
+  const says = (...bought: number[]) => describeOffice(officeFor({ ...owning(9, 400, ...bought), cash: 1e5, evidence: [tried] }));
+  assert.match(says(), /colleagues at work\. 2 rented server racks running\.$/);
+  assert.match(says(8), /2 rented server racks running\. 1 cluster of your own, with the office cat asleep on it\.$/);
+  assert.match(says(7, 8, 9), /2 clusters of your own, with the office cat asleep on one, and 1 more on its way\.$/);
+  assert.match(says(9), /A space marked out for the cluster on its way\.$/);
+  assert.match(says(9, 9), /A space marked out for the 2 clusters on their way\.$/);
+});
+
+test("someone remarks on machines being bought, and again when they arrive", () => {
+  const rich = { ...newGame(1), cash: 1e5, focus: 20 };
+  const [start, bought, again, here, later] = play(rich, [{ type: "buy" }, { type: "buy" }, { type: "endQuarter" }, { type: "endQuarter" }]);
+  assert.deepEqual(remarkFor(start!, bought!), { who: "team", text: "Will it fit through the door?" });
+  assert.deepEqual(remarkFor(bought!, again!), { who: "team", text: "Will it fit through the door?" });
+  assert.deepEqual(remarkFor(again!, here!), { who: "you", text: "Mind the paint. They're ours." });
+  assert.equal(remarkFor(here!, later!), null);
+});
+
 test("until the shortage starts, the office and what people say are the same whenever it will", () => {
   const seen = (shortage: number) => {
-    const year = Array<Action[]>(8).fill([{ type: "train", family: "Attention", size: 400 }, { type: "kill" }, { type: "endQuarter" }]).flat();
+    const year = Array<Action[]>(8).fill([{ type: "buy" }, { type: "train", family: "Attention", size: 400 }, { type: "kill" }, { type: "endQuarter" }]).flat();
     const start = { ...smooth(), quarter: 12 };
     const states = play({ ...start, focus: 20, secret: { ...start.secret, shortage } }, year);
     return states.map((g, i) => [g.quarter, officeFor(g), describeOffice(officeFor(g)), i ? remarkFor(states[i - 1]!, g) : null]);
