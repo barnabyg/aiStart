@@ -417,6 +417,11 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .truths.brief > div { padding-block: 1px; }
   .side { grid-template-rows: auto auto minmax(90px, 1fr); }
   .side h2 { margin-bottom: 4px; }
+  /* A long list of products and a note under the chart need a little more than there is. */
+  .side:has(.crowded) { grid-template-rows: auto auto minmax(80px, 1fr); }
+  .side:has(.crowded) > .sheet { padding-block: 6px; }
+  .side:has(.crowded) > .sheet:first-child { padding-top: 10px; }
+  .side:has(.crowded) h2 { margin-bottom: 2px; }
   .news ol { min-height: 44px; }
   .news time { display: inline; margin-right: 6px; }
   /* What a disappointing run has to say takes most of the height. */
