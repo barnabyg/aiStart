@@ -121,8 +121,10 @@ export interface Game {
   arriving: Record<Role, number>;
   /** Every cluster you have paid for, oldest first, including any still on its way. */
   clusters: Cluster[];
-  /** The last quarter your machines worked on a run or an experiment, or null if they never have. `machinesBusy` says whether that's now. */
+  /** The last quarter your machines worked on a run or an experiment, or null if they never have. `machinesWorked` says whether that's now. */
   machinesUsed: number | null;
+  /** The compute they had left after it, which still served customers. It means nothing once that quarter is over: `freeCompute` says what they have now. */
+  machinesLeft: number;
   evidence: Evidence[];
   /** Every model you have finished, oldest first, including any that scored worse than the last. */
   models: Model[];
@@ -261,6 +263,7 @@ export function newGame(seed: number): Game {
     arriving: { researcher: 0, engineer: 0 },
     clusters: [],
     machinesUsed: null,
+    machinesLeft: 0,
     evidence: [],
     models: [],
     projects: [],
@@ -316,11 +319,31 @@ export const nextToSell = (g: Game): Cluster | undefined => arrivedClusters(g)[0
 /** What everything you own would sell for, counting any still on its way at what it will fetch on arrival. */
 export const machinesWorth = (g: Game) => g.clusters.reduce((sum, c) => sum + resalePrice(g, c), 0);
 
-/** Whether your machines have worked on a run or an experiment this quarter. They can then do nothing else until the next. */
-export const machinesBusy = (g: Game) => g.machinesUsed === g.quarter;
+/** Whether your machines have worked on a run or an experiment this quarter, even if only a little. */
+export const machinesWorked = (g: Game) => g.machinesUsed === g.quarter;
 
-/** The compute your machines still have to give this quarter: all of it, or none. */
-export const freeCompute = (g: Game) => (machinesBusy(g) ? 0 : machineCompute(g));
+/** The compute your machines still have to give this quarter. Whatever no run or experiment takes serves customers. */
+export const freeCompute = (g: Game) => (machinesWorked(g) ? g.machinesLeft : machineCompute(g));
+
+/** Whether runs and experiments have taken all your machines had, so that they can do nothing else until the next quarter. */
+export const machinesBusy = (g: Game) => machinesWorked(g) && !freeCompute(g);
+
+/** The compute that runs and experiments have taken from your machines this quarter. */
+export const machinesGave = (g: Game) => machineCompute(g) - freeCompute(g);
+
+/**
+ * How many of your clusters the latest of that compute came from, or all of it unless told otherwise.
+ * Jobs use up one cluster at a time, oldest first, and any that's only partly used counts.
+ */
+export function clustersAtWork(g: Game, compute = machinesGave(g)): number {
+  const to = machinesGave(g);
+  let end = 0;
+  return arrivedClusters(g).filter((c) => {
+    const start = end;
+    end += C.clusterCompute * ageing(g, c);
+    return start < to && end > to - compute;
+  }).length;
+}
 
 /** What your machines cost to run this quarter. */
 export const upkeep = (g: Game) => arrivedClusters(g).length * C.clusterUpkeep;
@@ -346,7 +369,7 @@ const overSales = (g: Game, sales: Sales, each: (sold: number, id: ProductId) =>
 
 /**
  * What your machines save on serving the customers behind some sales. A unit of their compute covers a dollar
- * of what serving costs, whatever compute rents for, and any left over is lost. It's nothing while they're busy.
+ * of what serving costs, whatever compute rents for, and any left over is lost. What runs and experiments have taken this quarter can't be used here.
  */
 export const savedOnServing = (g: Game, sales = lastSales(g)) =>
   Math.min(freeCompute(g), overSales(g, sales, (sold, id) => sold * servingCost(g, id)));
@@ -361,19 +384,19 @@ export function anotherWouldSave(g: Game): number {
 const afterServing = (g: Game, sales: Sales) =>
   overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales);
 
-/** The company once its busy machines are free again and those on their way have arrived. The rest are as they are now. */
+/** The company once machines that have worked are free again and those on their way have arrived. The rest are as they are now. */
 const machinesSettled = (g: Game): Game =>
   ({ ...g, machinesUsed: null, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })) });
 
 /**
  * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
- * The rest of this quarter counts as it is. If machines are busy or on their way, every quarter after it
+ * The rest of this quarter counts as it is. If machines have worked or are on their way, every quarter after it
  * counts with them all here and back with customers, both for what they cost and for what they save.
  */
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - afterServing(g, lastSales(g));
   if (net > 0 && cash < net) return cash / net;
-  if (machinesBusy(g) || arrivedClusters(g).length < g.clusters.length) return 1 + runway(machinesSettled(g), cash - net);
+  if (machinesWorked(g) || arrivedClusters(g).length < g.clusters.length) return 1 + runway(machinesSettled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
 }
 
@@ -403,22 +426,26 @@ export const sizeFor = (g: Game, cash: number, machines = false) => cash / compu
 /** What to note about an experiment or a run that your machines are about to help with, or nothing if they aren't. */
 const helpFor = (g: Game, size: number, machines = false) => machines && { byMachines: Math.min(size, freeCompute(g)) };
 
+/** The company once its machines have worked on an experiment or a run of this size, as far as they go. */
+const putToWork = (g: Game, size: number): Game =>
+  ({ ...g, machinesUsed: g.quarter, machinesLeft: Math.max(0, freeCompute(g) - size) });
+
 /** How much of an experiment or a run was rented. */
 export const rentedFor = ({ size, byMachines = 0 }: Evidence | TrainingRun) => size - byMachines;
 
 /** The company once it has paid for an experiment or a run of this size, and put its machines to work on it if they're to help. */
 export const booked = (g: Game, size: number, machines = false): Game =>
-  ({ ...g, cash: g.cash - rentFor(g, size, machines), machinesUsed: machines ? g.quarter : g.machinesUsed });
+  ({ ...(machines ? putToWork(g, size) : g), cash: g.cash - rentFor(g, size, machines) });
 
 /** What a cluster of machines costs to buy now. A shortage doubles it, as it does rents, but it doesn't fall over the years as they do. */
 export const clusterPrice = (g: Game) => C.clusterPrice * (inShortage(g) ? C.shortagePrice : 1);
 
 /**
- * What your machines would save this quarter on a run or an experiment of this size, which is the rent avoided,
- * and what they'd save on customers instead, going by last quarter's sales.
+ * What your machines would save this quarter if a run or an experiment of this size used them, which is the rent avoided
+ * and whatever the rest of them save on customers, and what they'd save if they all stayed on customers. It goes by last quarter's sales.
  */
 export const machinesWouldSave = (g: Game, size: number) =>
-  ({ run: Math.min(size, freeCompute(g)) * computePrice(g), customers: savedOnServing(g) });
+  ({ run: Math.min(size, freeCompute(g)) * computePrice(g) + savedOnServing(putToWork(g, size)), customers: savedOnServing(g) });
 
 /** Whether machines would do better on a run or an experiment of this size than on customers, or are the only way to pay for it. */
 export function betterOnRun(g: Game, size: number): boolean {
@@ -764,7 +791,10 @@ export function machinesUnusable(g: Game): string | null {
 function notForSale(g: Game): string | null {
   if (!g.clusters.length) return "You have no machines to sell.";
   if (!nextToSell(g)) return "Your machines can't be sold until they arrive next quarter.";
-  return machinesBusy(g) ? "Your machines have worked on a job this quarter, so they can't be sold until the next." : null;
+  if (!machinesWorked(g)) return null;
+  // Whichever did the work, they all wait. Otherwise it would matter which was which.
+  return machinesBusy(g) ? "Your machines have worked on a job this quarter, so they can't be sold until the next."
+    : "Some of your machines' compute has worked on a job this quarter, so none of them can be sold until the next.";
 }
 
 /** Why an action isn't allowed right now, in words for the player, or null if it is. */
