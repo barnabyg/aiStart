@@ -334,7 +334,7 @@ Selling is a way to fund one last run, and it hurts. You can sell a cluster at a
 - **Machines that have worked on a run or an experiment this quarter can't be sold until the next**, and nor can any still on their way until they arrive. The second step says so. Like everything else, selling has to wait while a run is in progress.
 - **At the end, your score includes your share of what your machines would sell for**, just as it does of the cash, and the end screen says how much that came to. Any still on their way would count at what they'd fetch on arrival. The valuation that investors and the board see never counts them.
 
-The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgeing` and `resaleShare` in `CONFIG`. In the rules, `machineCompute` says how much compute your machines give this quarter, and `savedOnServing` what they save. `machinesBusy` says whether they've been used this quarter, `freeCompute` what they still have to give, `machinesWouldSave` what each choice would save and `betterOnRun` which to start on. `booked` is the company as a run would leave it. `resalePrice` is what a cluster sells for, wherever that's needed, `nextToSell` the one that would go, and `machinesWorth` what they'd all fetch. No scripted player buys any yet, so the balance check says nothing about them.
+The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgeing` and `resaleShare` in `CONFIG`. In the rules, `machineCompute` says how much compute your machines give this quarter, and `savedOnServing` what they save. `machinesBusy` says whether they've been used this quarter, `freeCompute` what they still have to give, `machinesWouldSave` what each choice would save and `betterOnRun` which to start on. `booked` is the company as a run would leave it. `resalePrice` is what a cluster sells for, wherever that's needed, `nextToSell` the one that would go, and `machinesWorth` what they'd all fetch. Scripted players that buy them are in the [balance check](#what-owning-machines-is-worth).
 
 ## Rivals and revenue
 
@@ -356,7 +356,7 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 - You can raise **up to three rounds**, at least six quarters apart. After the first, the quarter that has just ended must also have met the board's target. When a round isn't open, Raise says what would open it.
 - Every round follows the same rules: it dilutes you, sets a new target, and restores the board's confidence and its four quarters of grace.
 - **The second round pays for managers.** You get a fourth focus every quarter from the one after it.
-- Four quarters after a raise, the board expects quarterly revenue of $150k or 1.5 times its level at the raise, whichever is higher.
+- Four quarters after a raise, the board expects quarterly revenue of $180k or 1.5 times its level at the raise, whichever is higher.
 - Board confidence starts at 3. From then on, each quarter below target costs 1 and each quarter on target restores 1. At 0 you're ousted. That takes six quarters at least, so a round raised in the last six carries no such risk.
 
 ## Balance check
@@ -365,6 +365,8 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 
 - **Experiments at two sizes** is the careful player, and plays the whole game: six experiments in two quarters, an early raise, a big first run, research that follows the readings, updates, all four text products, reasoning effort, and one last run in Q4 2024 with whatever cash is left. It waits out a shortage before replacing a model, though not before training its first of a kind. It raises a small second round, for the managers, only while the first takeoff should at least double what it sells by the time the board looks. The rows starting "…" below it change one thing about that player, except that the one that sells in one market also raises more, $850k, as it does better that way.
 - **… and bets everything when money is short** puts all but $100k into a run whenever it has less than eight quarters of runway and is behind the best rival. That nearly always includes its first run.
+- **… and buys machines** puts its spare focus and cash into a cluster once it should bring back at least 1.2 times its price by the end and leave $500k. It works that out from last quarter's sales, how fast markets grow and the chance of a takeoff, all of which a player can see. It puts them on a run when that saves more than serving would, or when it couldn't pay for a run without them. It sells one once it should bring in less than it fetches, or when it has less than two quarters of cash. It buys its first late in 2020 on average, and about five in all.
+- **… and buys machines in 2017** also buys a cluster straight after its first raise, in Q3 2017, and asks for $1.1M instead of $550k to pay for it.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. The last two never raise money, which suits them best, so they never get the fourth focus.
 - **… and adds images** starts on images as soon as they open: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. **Adds audio** and **adds video** do the same with those, aiming 30 points ahead. **Adds images and video** does both, and **tries everything** does all three. Every other player sticks to text.
 - **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run, takes no notice of a shortage and doesn't plan for the end.
@@ -372,31 +374,33 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
 |---|---|---|---|---|---|---|---|---|---|
 | Only consults | 0% | 0% | 3,520 | 3,520 | n/a | n/a | n/a | n/a | n/a |
-| All in, no reserve | 18% | 33% | 0 | 22,342 | 33% | 0.2 | 0.2 | 90% | 90% |
-| Ordinary play | 0% | 16% | 10,754 | 31,477 | 73% | 0.8 | 0.4 | 48% | 78% |
-|   … and sells in both markets | 0% | 14% | 48,061 | 66,695 | 73% | 0.7 | 0.4 | 50% | 76% |
+| All in, no reserve | 0% | 75% | 0 | 13,723 | 33% | 0.2 | 0.2 | 92% | 92% |
+| Ordinary play | 0% | 23% | 10,560 | 31,477 | 73% | 0.7 | 0.4 | 51% | 79% |
+|   … and sells in both markets | 0% | 21% | 47,939 | 66,695 | 73% | 0.7 | 0.4 | 53% | 77% |
 | Trusts cheap experiments | 0% | 1% | 37,234 | 51,068 | 0% | 3.8 | 1.2 | 0% | 32% |
 | Always picks Attention | 0% | 0% | 91,714 | 179,691 | 34% | 3.0 | 1.0 | 0% | 37% |
-| Experiments at two sizes | 0% | 1% | 134,639 | 148,127 | 74% | 3.7 | 1.2 | 0% | 30% |
+| Experiments at two sizes | 0% | 2% | 134,567 | 148,127 | 74% | 3.7 | 1.2 | 0% | 30% |
 |   … and pushes through spikes | 0% | 15% | 129,697 | 149,747 | 74% | 3.7 | 1.2 | 0% | 30% |
-|   … and kills poor runs | 0% | 6% | 133,840 | 147,902 | 74% | 3.7 | 1.3 | 0% | 30% |
-|   … and bets everything when money is short | 0% | 2% | 135,392 | 148,285 | 74% | 3.7 | 1.3 | 0% | 29% |
-|   … and sells in one market | 0% | 12% | 59,785 | 69,691 | 74% | 3.7 | 1.1 | 0% | 35% |
-|   … and only retrains | 0% | 3% | 82,532 | 94,250 | 74% | 3.7 | 0.4 | 0% | 73% |
-|   … and raises only once | 0% | 2% | 136,820 | 150,490 | 74% | 3.0 | 1.2 | 0% | 31% |
-|   … and raises a third round | 0% | 24% | 127,432 | 146,267 | 74% | 3.7 | 1.4 | 0% | 25% |
-|   … and adds images | 0% | 1% | 156,185 | 172,009 | 74% | 3.7 | 1.8 | 0% | 17% |
-|   … and adds audio | 0% | 1% | 150,891 | 165,406 | 74% | 3.7 | 1.7 | 0% | 19% |
-|   … and adds video | 0% | 1% | 189,017 | 203,751 | 74% | 3.7 | 1.7 | 0% | 17% |
-|   … and adds images and video | 0% | 1% | 188,341 | 211,162 | 74% | 3.7 | 2.2 | 0% | 9% |
-|   … and tries everything | 0% | 1% | 170,286 | 195,827 | 74% | 3.7 | 2.6 | 0% | 4% |
-|   … and launches everything at once | 0% | 1% | 134,616 | 147,770 | 74% | 3.7 | 1.3 | 0% | 28% |
-|   … and researches learning from feedback first | 0% | 1% | 135,807 | 148,428 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches longer context first | 0% | 2% | 134,671 | 147,449 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches reasoning effort first | 0% | 2% | 133,570 | 146,412 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches tool use first | 0% | 1% | 134,639 | 148,127 | 74% | 3.7 | 1.2 | 0% | 30% |
-|   … and researches efficient serving first | 0% | 1% | 135,755 | 148,708 | 74% | 3.7 | 1.2 | 0% | 33% |
-|   … and researches in the best set order | 0% | 1% | 135,690 | 148,782 | 74% | 3.7 | 1.2 | 0% | 33% |
+|   … and kills poor runs | 0% | 6% | 133,808 | 147,902 | 74% | 3.7 | 1.3 | 0% | 30% |
+|   … and bets everything when money is short | 0% | 2% | 135,308 | 148,311 | 74% | 3.7 | 1.3 | 0% | 29% |
+|   … and buys machines | 0% | 2% | 136,976 | 150,256 | 74% | 3.7 | 1.4 | 0% | 25% |
+|   … and buys machines in 2017 | 0% | 3% | 118,318 | 129,977 | 74% | 3.7 | 1.5 | 0% | 23% |
+|   … and sells in one market | 0% | 15% | 59,353 | 69,665 | 74% | 3.7 | 1.1 | 0% | 35% |
+|   … and only retrains | 0% | 3% | 82,547 | 94,250 | 74% | 3.7 | 0.4 | 0% | 73% |
+|   … and raises only once | 0% | 4% | 136,655 | 150,474 | 74% | 3.0 | 1.2 | 0% | 31% |
+|   … and raises a third round | 0% | 25% | 127,147 | 146,267 | 74% | 3.7 | 1.4 | 0% | 25% |
+|   … and adds images | 0% | 2% | 156,053 | 171,991 | 74% | 3.7 | 1.8 | 0% | 17% |
+|   … and adds audio | 0% | 2% | 150,786 | 165,421 | 74% | 3.7 | 1.7 | 0% | 19% |
+|   … and adds video | 0% | 2% | 188,972 | 203,751 | 74% | 3.7 | 1.7 | 0% | 17% |
+|   … and adds images and video | 0% | 2% | 188,200 | 211,113 | 74% | 3.7 | 2.2 | 0% | 9% |
+|   … and tries everything | 0% | 2% | 170,105 | 195,822 | 74% | 3.7 | 2.6 | 0% | 4% |
+|   … and launches everything at once | 0% | 2% | 134,543 | 147,753 | 74% | 3.7 | 1.3 | 0% | 28% |
+|   … and researches learning from feedback first | 0% | 2% | 135,725 | 148,426 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches longer context first | 0% | 3% | 134,611 | 147,477 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches reasoning effort first | 0% | 3% | 133,517 | 146,377 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches tool use first | 0% | 2% | 134,567 | 148,127 | 74% | 3.7 | 1.2 | 0% | 30% |
+|   … and researches efficient serving first | 0% | 2% | 135,718 | 148,704 | 74% | 3.7 | 1.2 | 0% | 33% |
+|   … and researches in the best set order | 0% | 2% | 135,642 | 148,767 | 74% | 3.7 | 1.2 | 0% | 33% |
 | Knows the answer | 0% | 0% | 174,679 | 186,027 | 100% | 3.0 | 1.0 | 0% | 38% |
 
 The last four columns count only quarters that begin with a product on sale. "Without gigs" leaves out consulting, which the better players do with any focus they have left. "No action" means no focus was used at all, and "Or nothing but gigs" adds the quarters in which consulting was all the player did. "n/a" means the player never launches.
@@ -407,7 +411,7 @@ The careful player, year by year:
 |---|---|---|---|---|
 | 2017 | 100% | 0.0% | n/a | n/a |
 | 2018 | 52% | 0.0% | 1.7 | 9% |
-| 2019 | 91% | 1.3% | 2.5 | 1% |
+| 2019 | 91% | 2.3% | 2.5 | 0% |
 | 2020 | 94% | 0.2% | 1.6 | 0% |
 | 2021 | 93% | 0.0% | 1.4 | 0% |
 | 2022 | 88% | 0.0% | 0.8 | 34% |
@@ -418,42 +422,46 @@ The careful player, year by year:
 
 ### Targets
 
-Each was checked on three separate sets of 5,000 games, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. Compute that gets cheaper moved nearly all of them and the shortage a few, and nothing has been retuned for either yet. **Seven are missed.** None has been tuned away, and scripted players can't show whether they matter to people.
+Each was checked on four separate sets of 5,000 games, three of them never used for tuning, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. All of them were measured again once machines could be bought and the [board's target](#what-tuning-changed) had gone up. **Six are missed.** None has been tuned away, and scripted players can't show whether they matter to people.
 
 | Check | Target | Measured | |
 |---|---|---|---|
-| Careful player can afford a run that matches the frontier at some point in every year * | In most games | 51–52% of games in 2018, 82–100% in other years | Met, **only just in 2018**. `npm test` guards the other years |
-| Careful player goes bankrupt or is ousted * | 2–10% | 1.5–1.7% | **Missed**: cheaper compute makes it too safe. `npm test` checks only for 1–5% |
-| Ordinary play goes bankrupt or is ousted * | No more than 30% | 16–17% | Met |
+| Careful player can afford a run that matches the frontier at some point in every year * | In most games | 50–52% of games in 2018, 80–100% in other years | Met, **only just in 2018**. `npm test` guards the other years |
+| Careful player goes bankrupt or is ousted * | 2–10% | 2.4–3.1%, over ten sets | Met. `npm test` checks for 2–5% |
+| Ordinary play goes bankrupt or is ousted * | No more than 30% | 23–25% | Met |
 | Killing poor runs compared with never killing, careful player * | Within 1.25 times | Less than 1.01 times | Met |
+| Buying machines when they look worth it compared with always renting, careful player * | Within 1.25 times | 1.01–1.02 times | Met |
+| Buying machines in 2017 compared with always renting * | Lower median | 12–13% lower | Met |
+| Quarters with nothing but gigs or no action in 2022, 2023 and 2024, buying machines compared with always renting * | Lower in each year | 22–23%, 69–70% and 77–78%, against 33–34%, 86% and 78% | Met, but **only just in 2024**: 0.4–0.9 points lower. `npm test` checks the first two years |
 | Focus used per quarter after launch without gigs, careful player | At least 2 of 4 | 1.2 | **Missed** |
 | Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 29–30% | **Missed**. It's 9% in 2018 and 0–1% a year from 2019 to 2021, and `npm test` guards the first three together |
 | The same, knowing the best architecture | 10% or less | 38% | **Missed** |
-| Selling in both markets compared with one, ordinary play | Within 1.25 times | 4.5–4.6 times | **Missed** |
+| Selling in both markets compared with one, ordinary play | Within 1.25 times | 4.5–4.8 times | **Missed** |
 | Selling in both markets compared with one, careful player | Within 1.25 times | 2.3 times | **Missed** |
 | Researching compared with only retraining * | Higher median | 63–64% higher | Met |
-| Best and worst first technique * | Within 1.25 times | 1.02 times | Met |
-| Following the readings compared with the best of all 120 set orders | Higher median | 0.6–0.8% lower | **Missed**: they are level |
-| Launching everything at once compared with the careful player | Lower median | 0–0.2% lower | Met, **only just**: they are level |
+| Best and worst first technique * | Within 1.25 times | 1.01–1.02 times | Met |
+| Following the readings compared with the best of all 120 set orders | Higher median | 0.4–1.1% lower | **Missed**: they are level |
+| Launching everything at once compared with the careful player | Lower median | 0–0.6% lower | Met, **only just**: they are level |
 | Adding images compared with staying with text, careful player * | Within 1.25 times | 1.16 times | Met |
 | Trying every modality compared with the best focused player, who adds video * | Lower median | 10% lower | Met |
 | Adding video compared with staying with text, careful player | No target was set | 1.40 times | Well above the 1.25 set for images |
-| Knowing the answer compared with the careful player * | Clearly higher median | 30% higher | Met. It was 53% higher in the shorter game |
+| Knowing the answer compared with the careful player * | Clearly higher median | 29–30% higher | Met. It was 53% higher in the shorter game |
 
 About the misses:
 
-- **Real work after launch.** By about the start of 2022 every technique is finished and all four text products are on sale. After that there's only the odd training run, so 2023 and 2024 are 86% and 78% gigs. Images help a company that goes into them: over the whole game its quarters with nothing but gigs fall from 30% to 17%, and its real work rises from 1.2 to 1.8. The more modalities a company goes into, the more it has to do. The table shows quarters with nothing but gigs. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
+- **Real work after launch.** By about the start of 2022 every technique is finished and all four text products are on sale. After that there's only the odd training run, so 2023 and 2024 are 86% and 78% gigs. Buying machines gives it a little more to do, mostly in 2022 and 2023. Images help a company that goes into them: over the whole game its quarters with nothing but gigs fall from 30% to 17%, and its real work rises from 1.2 to 1.8. The more modalities a company goes into, the more it has to do. The table shows quarters with nothing but gigs. `npm test` guards 2018 to 2020 only: at least 1.5 focus of work a quarter.
 
   | Careful player | 2022 | 2023 | 2024 | Whole game |
   |---|---|---|---|---|
   | Stays with text | 34% | 86% | 78% | 30% |
+  | Buys machines | 22% | 70% | 77% | 25% |
   | Adds images | 4% | 51% | 55% | 17% |
-  | Adds audio | 3% | 61% | 57% | 19% |
+  | Adds audio | 3% | 62% | 57% | 19% |
   | Adds video | 34% | 15% | 64% | 17% |
   | Adds images and video | 4% | 6% | 43% | 9% |
-  | Tries everything | 0% | 1% | 18% | 4% |
+  | Tries everything | 0% | 1% | 19% | 4% |
 
-- **Money in 2018.** This pulls against the careful player failing sometimes. Raising $550k leaves it with little if its first run goes badly. Raising $650k, as it used to, lets it afford a matching run in 2018 in 68–69% of games, but then it's lost in only 0.3–0.4%, and its median is about 2% lower. Now that compute gets cheaper, $500k would have as good a median and be lost in 3.2–3.4%. These were measured before the shortage.
+- **Money in 2018.** This pulls against the careful player failing sometimes, and both are met only when it raises about $550k. Raising $500k has as good a median, but it's lost in 5.7–5.9% of games and can afford a matching run in 2018 in only 40–41%. Raising $600k makes that 60–62%, but then it's lost in only about 1.5%.
 - **One market against both.** This check was met in ordinary play when only one market took off. Now that both do, selling in one gives up a whole takeoff. `npm test` no longer checks the target. It checks only that one market is about as safe as both in ordinary play and still beats playing safe.
 - **Following the readings.** With 32 quarters there's time to finish every technique, so the order matters less and less.
 
@@ -463,27 +471,26 @@ What it shows:
 - Playing safe survives and achieves little.
 - Research and the products it opens are worth a lot. Which technique comes first hardly matters.
 - The second round is a matter of taste. Its managers find a use, but what they add doesn't quite repay the share of the company it costs: raising only once has a median 1–2% higher.
-- **A third round is a gamble.** It has a median 5–6% lower, and the board ousts 23–24% of those players. Someone already selling in both markets can't count on growing by half in four quarters.
-- Going broad is much better than selling in one market. For the careful player one market also means being ousted in 12–13% of games.
+- **A third round is a gamble.** It has a median about 6% lower, and the board ousts 24–25% of those players. Someone already selling in both markets can't count on growing by half in four quarters.
+- Going broad is much better than selling in one market. For the careful player one market also means being ousted in 15–16% of games.
 - **Images are worth going into, but skipping them is a respectable way to play.** They're worth 16% to the careful player. How far ahead it aims and how much it spends hardly matter.
 - **They have to be learned.** The same player trying each architecture at images only once does no better than one that stays with text.
 - **Audio is a smaller version of images**, worth about 12% more than text.
-- **Video is the best choice after text**, worth about 40% more, because the video studio has the most demand of any product and its rivals start late. A company that skips it can still do well, but not as well. Most of this comes from the studio's demand: at 1 instead of 1.5 it would be worth about 23% more than text, and at 0.75 about the same as images.
+- **Video is the best choice after text**, worth about 40% more, because the video studio has the most demand of any product and its rivals start late. A company that skips it can still do well, but not as well. Most of this comes from the studio's demand: at 1 instead of 1.5 it would be worth about 24% more than text, and at 0.75 about the same as images.
 - **A third modality is a matter of taste.** Images and video together score the same as video alone, with more to do. Trying everything keeps a company busy to the end and still beats staying with text by about 26%, but costs about 10% against video alone.
-- In ordinary play, going into images makes no difference to a company that already sells in both markets. For one that sells in a single market it's worth about 36%, because the image generator is also a way into Consumer. These two were tried apart from the table, before big leaps became riskier and the price of compute moved. So were video's worth at lower demand and the experiment with one size of image.
-- Ordinary play has a median of 10,700–10,800 and is ousted in 16–17% of games, so the game is still winnable for a beginner.
+- Ordinary play has a median of 9,900–10,600 and is ousted in 23–25% of games, so the game is still winnable for a beginner. One that puts everything into its first run, with no reserve, is ousted in three games out of four.
 - Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs makes no real difference to the median, even though it returns only half of what's unspent.
-- **A bad run can sink even a careful company.** One whose first run came through without a spike was lost in 0.1% of 5,000 games. One that had to roll it back was lost in 5%. For ordinary play the figures are 10% and 24%. These were measured before the shortage, which can't start until 2020.
-- **Betting everything is no better than being careful.** The medians are within 1% of each other, and it's lost in 1.7–2.0% of games.
+- **A bad run can sink even a careful company.** One whose first run came through without a spike was lost in 0.2% of games. One that had to roll it back was lost in 8%. For ordinary play the figures are 16% and 37%.
+- **Betting everything is no better than being careful.** The medians are within 1% of each other, and it's lost in 2.3–2.7% of games.
 
 What it doesn't show:
 
 - Whether any of this is fun. Only people playing it can show that.
 - The value of hiring researchers. The careful player did no better when it hired some.
 
-**How many decisions a game takes:** the careful player makes about 113 actions in a full game, 68 of them gigs. With the pauses in training runs and ending each quarter, that's about 160 choices, or 90 without the gigs. Ordinary play makes about 80.
+**How many decisions a game takes:** the careful player makes about 112 actions in a full game, 67 of them gigs. With the pauses in training runs and ending each quarter, that's about 160 choices, or 90 without the gigs. Ordinary play makes about 70, partly because more of its games end early.
 
-**A known shortcut:** the family that does worst in an experiment of size 50k is almost always the scaler. A player who notices this from the end screen needs three cheap experiments, finds the scaler nearly every time, and has a median of about 145,000. This was already true before Stage A. No scripted player in the table uses it.
+**A known shortcut:** the family that does worst in an experiment of size 50k is almost always the scaler. A player who notices this from the end screen needs three cheap experiments, finds the scaler nearly every time, is hardly ever lost, and has a median of about 144,000. This was already true before Stage A. No scripted player in the table uses it.
 
 ### The last $1M
 
@@ -491,18 +498,28 @@ This tries the moment the game aims for: $1.1M in the bank, no model yet, a boar
 
 | When | Never training | $1M, rolling back a spike | $1M, pushing on | $500k instead |
 |---|---|---|---|---|
-| Q2 2018 | 0% | 96–97% | 79–80% | 99% |
-| Q4 2018 | 0% | 93–94% | 77–79% | 71–73% |
-| Q1 2019 | 0% | 61–64% | 60–63% | 67–68% |
-| Q2 2018, having hired two people | 0% | 0% | 0% | 99% |
+| Q2 2018 | 0% | 77% | 69–70% | 98% |
+| Q4 2018 | 0% | 75% | 68–70% | 33–34% |
+| Q1 2019 | 0% | 58–60% | 59% | 32–34% |
+| Q2 2018, having hired two people | 0% | 0% | 0% | 98–99% |
 
-- **For the starting team it's only a real gamble from about 2019.** Before that rivals are so weak that even a rolled-back run beats them, so the bet nearly always pays. After it, the board has too little patience left.
+- **For the starting team it's now a real gamble from 2018.** Even a rolled-back run beats the rivals of the time, but it doesn't always sell enough to meet the board's target. That target went up in the last round of tuning; before that the bet paid in more than nine games out of ten until 2019. In early 2018 half the bet is still safer. From late 2018 it's much worse, as there's no time left to build on it.
 - **Anyone who has hired can't make it.** The $100k left and one gig don't cover a bigger payroll for a single quarter, however good the model. Half the bet nearly always works.
-- **It rarely saves a company that already sells something weak.** Ordinary play, given $1.1M once it misses the board's target, lasts in 27–33% of games after betting $1M in late 2019, and 20–25% if it never trains again. In late 2020 the two are level, at 26–32% and 26–30%, because by then $1M catches the best rival only about half the time. All of this section was measured before the shortage, which would make the bets in late 2020 worse.
+- **It rarely saves a company that already sells something weak.** Ordinary play, given $1.1M once it misses the board's target, lasts in 30–31% of games after betting $1M in 2019, and 20–22% if it never trains again. In late 2020 the two are level, at 26–33% and 33–35%, because by then $1M catches the best rival only about six times in ten.
+
+### What owning machines is worth
+
+Two players buy machines: one when they look worth it, and one that also buys in 2017.
+
+- **Buying at a sensible time is a matter of taste.** It adds 1–2% to the careful player's median, and to that of one that adds video. It's lost exactly as often, because it buys only once it's out of danger. How it judges matters little: asking for anything from 1.05 to 1.5 times the price back, and keeping anything from nothing to $4M, all came within 1%.
+- **Buying too many is a mistake.** One that buys a cluster whenever it has the cash, and sells each once it stops paying, has a median 15% below renting.
+- **Buying in 2017 costs 12–13%, even played as well as we could find.** It has to sell nearly twice as much of the company before it has a model, and the machines have hardly any customers to serve. Its best plan is to sell them the quarter they arrive. Keeping them for its first run and later customers takes a $1.5M raise, and a median about 18% below renting.
+- **Machines nearly always serve customers.** The sensible owner puts them on a run less than once a game. It waits out the shortage before training, as the renter does, so it never uses them when they'd save most.
+- **Selling is a way out, not a plan.** The sensible owner hardly ever does it. Selling everything to fund the last run of the game made its median slightly worse.
 
 ### What cheaper compute changed
 
-Compute that gets 2% cheaper a quarter was added without retuning anything else. The same size costs 22% less by Q1 2020 and 47% less by Q4 2024.
+Compute that gets 2% cheaper a quarter was added without retuning anything else. These figures are as they were then. The same size costs 22% less by Q1 2020 and 47% less by Q4 2024.
 
 | | Price fixed at 1 | Falling 2% a quarter |
 |---|---|---|
@@ -513,12 +530,12 @@ Compute that gets 2% cheaper a quarter was added without retuning anything else.
 | Knows the answer, median | 155,845 | 175,229 |
 
 - **Everyone scores more, and beginners gain most.** Ordinary play's median doubles, because later runs that used to fall short of the best rival now reach it.
-- **The game is a little too safe.** The careful player now fails less often than the 2% aimed for.
+- **It made the game a little too safe.** The careful player failed less often than the 2% aimed for, until the board's target went up.
 - **Going broad costs less.** Trying everything is 9% behind video alone, where it was 15–16%.
 
 ### What the shortage changed
 
-The shortage was added without retuning anything else either.
+The shortage was added without retuning anything else either. These figures are also as they were then.
 
 | | Without a shortage | With one |
 |---|---|---|
@@ -529,10 +546,41 @@ The shortage was added without retuning anything else either.
 | Knows the answer, median | 175,229 | 174,679 |
 
 - **It hardly touches a player who waits it out.** If the careful player trains whatever the price, its median is about 133,300 instead, 1% lower. A player that waits only while it still leads the best rival does less well than one that always waits.
-- **It hurts beginners most.** Ordinary play takes no notice of the price and loses a quarter of its median. If it waited too, its median would be about 15,200.
+- **It hurts beginners most.** Ordinary play takes no notice of the price and loses a quarter of its median. If it waited too, its median would be about 40% higher. With today's numbers that's 13,900–14,400 against 9,900–10,100.
 - **So waiting it out was the better answer for every scripted player tried**, once it had a model. That's by 1% for careful ones and about 40% for ordinary play.
 
 ### What tuning changed
+
+Once compute was finished:
+
+| Setting | Was | Now | Why |
+|---|---|---|---|
+| The least revenue the board expects after a raise (`boardMinTarget`) | $150k | $180k | Cheaper compute had made the careful player too safe. This catches a company whose first run went badly, and hardly touches one whose run went well |
+
+| | $150k | $180k |
+|---|---|---|
+| Careful player, lost | 1.5–1.7% | 2.4–3.1% |
+| Careful player, median | 134,639 | 134,567 |
+| Ordinary play, lost | 16–17% | 23–25% |
+| Ordinary play, median | 10,754 | 10,560 |
+| Knows the answer, median | 174,679 | 174,679 |
+
+Nothing about owning machines needed to change: it met its targets at the first guesses. What else was tried, two or three sets of 5,000 games each:
+
+- **The board's target at other levels.** At $170k the careful player is lost in 1.9–2.4%, either side of the 2% aimed for. At $190k ordinary play is lost in 28–29%, and at $200k in 33%, over the limit of 30%.
+- **More spikes.** At 40% instead of 30% the careful player is lost in 2.2–2.3%, but its median falls by 1% and it can afford a matching run in 2018 in only 47–48% of games.
+- **Compute that gets cheaper more slowly.** At 1% a quarter the careful player is lost in 2.0–2.2%, but its median falls by 6%.
+- **Having the careful player raise $500k.** At the old target it was lost in 3.2–4.2% with a slightly better median. But that changes the player and not the game, and it could then afford a matching run in 2018 in only 40–41% of games.
+- **Rolling back**, which still keeps 60% of the run's effect. This was only measured. It's the maintainer's to decide.
+
+  | Lost, then median | Keeps 60% | Keeps 50% |
+  |---|---|---|
+  | Careful player | 2.5–2.9%, 133,800–134,800 | 7.0–7.2%, 130,400–131,400 |
+  | … and buys machines | 2.5–2.9%, 136,300–136,700 | 7.0–7.2%, 132,700–133,400 |
+  | Ordinary play | 25%, 9,900–10,300 | 29%, 8,400–8,500 |
+  | Knows the answer | 0%, 174,400–174,700 | 0%, 172,300–172,800 |
+
+  At 50% every target about losing would still be met, though ordinary play would be right at its limit, at 29.0–29.4%. The careful player could afford a matching run in 2018 in only 48–50% of games.
 
 For training runs that matter:
 
@@ -545,7 +593,6 @@ These figures are from before the price of compute moved. What was tried and lef
 
 - **The rest of the rise in spikes.** The most a big leap can reach, and how soon, hardly affect the careful player. Raising them made ordinary play worse for nothing.
 - **What killing returns.** From none to all of what's unspent, the player that kills poor runs was lost in about 2% of games and its median moved by less than 1%. That was measured before the two changes above.
-- **Rolling back.** It still keeps 60% of the run's effect. This is the change most likely to make a bad run hurt more: at 50% the careful player is lost in 7% of games and ordinary play in 22%, with medians 3% and 10% lower. The targets were met without it.
 
 For the modalities:
 

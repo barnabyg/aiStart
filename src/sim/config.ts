@@ -240,7 +240,7 @@ export const CONFIG = {
   managersFocus: 1,
 
   boardGrace: 4,
-  boardMinTarget: 150,
+  boardMinTarget: 180,
   /** How many times its revenue at the raise the board expects once the grace is over. */
   boardGrowth: 1.5,
   boardConfidence: 3,
@@ -254,7 +254,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 134639,
+  careful: 134567,
   /** "Knows the answer" */
   knowing: 174679,
 };

@@ -5,11 +5,11 @@
 import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
-  apply, baseServingCost, bestModel, blocked, burn, consultFee, effectiveSize, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  inShortage, isFinished, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, onSale, openModalities, projectLimit, projectOf, quality, rentFor, rivalQuality, runway, servingCost, servingCostAt,
+  apply, baseServingCost, bestModel, betterOnRun, blocked, burn, clusterPrice, consultFee, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
+  inShortage, isFinished, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, nextToSell, onSale, openModalities, projectLimit, projectOf, quality, rentFor, resalePrice, rivalQuality, runway, servingCost, servingCostAt,
   shareAt, sizeFor, spareNextQuarter, stepCost, trueCapability,
 } from "./game.ts";
-import type { Action, Game, TrainingRun } from "./game.ts";
+import type { Action, Cluster, Game, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
 
 type RunPolicy = (g: Game, run: TrainingRun) => Action;
@@ -208,6 +208,11 @@ interface Plan {
   rush?: boolean;
   /** Bets nearly everything on a run whenever money is short and it's behind the best rival, instead of keeping enough to pay the bills. */
   bets?: boolean;
+  /**
+   * Buys machines once they look worth it, uses them wherever they save more and sells them once they don't pay.
+   * "from 2017" also buys its first that year, whatever they look worth. Without this it always rents.
+   */
+  owns?: "when it pays" | "from 2017";
 }
 
 const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, rounds: 2, raiseUpTo: 550, study: byReadings };
@@ -227,6 +232,36 @@ const LAST_BET = { runway: 8, leaves: 100 };
 
 /** What it asks for in a later round. It wants the managers, and its shares are worth more to it than the cash. */
 const LATER_ROUND = 250;
+
+/** When it buys machines: how many times their price they should bring back, and the cash it keeps after paying. */
+const BUYING = { returns: 1.2, reserve: 500 };
+
+/** What serving should cost in some later quarter, if what's on sale keeps its share of markets that grow as expected. */
+function servingIn(g: Game, quarter: number): number {
+  const last = g.history.at(-1);
+  if (!last) return 0;
+  return g.products.reduce((sum, { id }) => {
+    const { market } = PRODUCTS[id];
+    const grows = g.tookOff.includes(market) ? 1 : timesSize(g, market, quarter);
+    return sum + (last.sales[id] ?? 0) * servingCost(g, id) * grows * C.marketGrowth ** (quarter - last.quarter);
+  }, 0);
+}
+
+/**
+ * The most that one cluster should bring in, on top of what the others do, before it's sold in the best quarter
+ * for that. Everything else it owns is taken to stay. It counts serving only, as runs are too few to buy for.
+ */
+function clusterBrings(g: Game, cluster: Cluster, others: Cluster[]): number {
+  const covers = (clusters: Cluster[], quarter: number) => Math.min(machineCompute({ ...g, clusters, quarter }), servingIn(g, quarter));
+  let earned = 0;
+  let most = -Infinity;
+  for (let quarter = Math.max(g.quarter, cluster.bought + 1); quarter <= C.quarters; quarter++) {
+    most = Math.max(most, earned + resalePrice({ ...g, quarter }, cluster));
+    earned += covers([...others, cluster], quarter) - covers(others, quarter) - C.clusterUpkeep;
+  }
+  // What it still owns at the end counts at the same price.
+  return Math.max(most, earned + resalePrice({ ...g, quarter: C.quarters }, cluster));
+}
 
 type AddedModality = Exclude<Modality, "text">;
 
@@ -264,7 +299,9 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   }
   t.family.text ??= plan.pick(t);
 
+  if (plan.owns) sellMachines();
   if (!last) raise();
+  if (plan.owns === "from 2017" && t.g.quarter <= 4 && !t.g.clusters.length) t.try({ type: "buy" });
   if (last) research();
   // A run in the last quarter is worth more than an early launch, and takes the techniques with it.
   if (plan.rush && !last) launch();
@@ -278,7 +315,25 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   const kept = waiting().length ? 1 : 0;
   if (t.g.products.length && engineerBoost(spareNextQuarter(t.g) - kept) < C.engineerBoostCap) hireEngineer(4);
   setEfforts();
+  if (plan.owns) buyMachines();
   while (t.try({ type: "consult" }));
+
+  /**
+   * Sells whatever should bring in less than it fetches now, and anything at all if the cash is about to run out.
+   * Before its first sales it has nothing to judge by, and a run to use them on.
+   */
+  function sellMachines() {
+    for (let oldest = nextToSell(t.g); oldest; oldest = nextToSell(t.g)) {
+      const pays = !everSold(t.g) || clusterBrings(t.g, oldest, t.g.clusters.filter((c) => c !== oldest)) > resalePrice(t.g, oldest);
+      if ((pays && runway(t.g) >= 2) || !t.try({ type: "sell" })) return;
+    }
+  }
+
+  function buyMachines() {
+    const price = clusterPrice(t.g);
+    const pays = () => clusterBrings(t.g, { bought: t.g.quarter }, t.g.clusters) >= BUYING.returns * price;
+    while (t.g.cash >= price + BUYING.reserve && pays() && afford({ type: "buy" }, price, 4));
+  }
 
   /**
    * Raises a second round only while the first takeoff should double what it sells by the time the
@@ -297,10 +352,10 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const { g } = t;
     const model = bestModel(g);
     const family = t.family.text!;
-    const most = !model ? BIGGEST.first : last ? BIGGEST.any : Math.min(BIGGEST.any, sizeToReach(g, family, frontierAt(g.quarter, model.modality) + AIM));
     const bets = plan.bets && !last && runway(g) < LAST_BET.runway && !matchesRival(g, "text");
+    const most = bets ? Infinity : !model ? BIGGEST.first : last ? BIGGEST.any : Math.min(BIGGEST.any, sizeToReach(g, family, frontierAt(g.quarter, model.modality) + AIM));
     // Until something sells, it keeps enough back to launch.
-    const size = Math.floor(bets ? sizeFor(g, g.cash - LAST_BET.leaves) : Math.min(most, sizeFor(g, spendable(g) - (g.products.length ? 0 : C.launchCost))));
+    const { size, machines } = book(most, bets ? g.cash - LAST_BET.leaves : spendable(g) - (g.products.length ? 0 : C.launchCost));
     if (size < C.trainMinSize) return;
     if (bets) {
       if (model && expected(g, family, effectiveSize(g, size)) <= model.score) return;
@@ -310,7 +365,16 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       if (expected(g, family, effectiveSize(g, size)) < model.score + 3) return;
       if (!last && (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained.text! < 3)) return;
     }
-    if (t.try({ type: "train", family, size })) t.lastTrained.text = t.g.quarter;
+    if (t.try({ type: "train", family, size, machines })) t.lastTrained.text = t.g.quarter;
+  }
+
+  /** The size of a run it would book, up to some size and with this much to spend on rent, and whether its own machines should help. */
+  function book(most: number, cash: number): { size: number; machines: boolean } {
+    const { g } = t;
+    const sized = (machines: boolean) => Math.floor(Math.min(most, sizeFor(g, Math.max(0, cash), machines)));
+    const rented = sized(false);
+    const machines = !machinesUnusable(g) && (rented < C.trainMinSize || betterOnRun(g, rented));
+    return { size: machines ? sized(true) : rented, machines };
   }
 
   /** Starts again from scratch: two sizes of experiment, then a run that should stay ahead for a while, and another once rivals catch up. */
@@ -327,10 +391,10 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const model = bestModel(g, modality);
     const rival = frontierAt(g.quarter, modality);
     if (model && !last && (model.score >= rival + 3 || inShortage(g))) return;
-    const size = Math.floor(Math.min(BIGGEST.any, sizeToReach(g, family, rival + aim, modality), sizeFor(g, spendable(g) * share)));
+    const { size, machines } = book(Math.min(BIGGEST.any, sizeToReach(g, family, rival + aim, modality)), spendable(g) * share);
     if (size < C.trainMinSize) return;
     if (model && expected(g, family, effectiveSize(g, size, modality), modality) < model.score + 3) return;
-    if (t.try({ type: "train", modality, family, size })) t.lastTrained[modality] = g.quarter;
+    if (t.try({ type: "train", modality, family, size, machines })) t.lastTrained[modality] = g.quarter;
   }
 
   /** The products it would sell if it had the engineers, most promising first. */
@@ -466,6 +530,9 @@ export const PLAYERS: Player[] = [
   { name: "  … and pushes through spikes", quarter: CAREFULLY, onRun: pushOn },
   { name: "  … and kills poor runs", quarter: CAREFULLY, onRun: killBad },
   { name: "  … and bets everything when money is short", quarter: wholeGame({ ...CAREFUL, bets: true }) },
+  { name: "  … and buys machines", quarter: wholeGame({ ...CAREFUL, owns: "when it pays" }) },
+  // The machines take most of what it raises, so it does best asking for twice as much, and then selling them again within the year.
+  { name: "  … and buys machines in 2017", quarter: wholeGame({ ...CAREFUL, owns: "from 2017", raiseUpTo: 1100 }) },
   // With only one market to live off, it does best with more behind it.
   { name: "  … and sells in one market", quarter: wholeGame({ ...CAREFUL, oneMarket: true, raiseUpTo: 850 }) },
   { name: "  … and only retrains", quarter: wholeGame({ ...CAREFUL, study: null }) },
