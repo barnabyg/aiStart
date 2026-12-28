@@ -1005,7 +1005,7 @@ test("raising dilutes, brings in a board, and is capped at half the valuation", 
   const after = apply(g, { type: "raise", amount: 1500 });
   near(after.stake, 2 / 3);
   assert.equal(after.cash, 2500);
-  assert.deepEqual(after.board, { target: 150, due: 5, confidence: 3 });
+  assert.deepEqual(after.board, { target: 180, due: 5, confidence: 3 });
 });
 
 const raise = (amount = 500): Action => ({ type: "raise", amount });
@@ -1036,7 +1036,7 @@ test("a later round needs the quarter just ended to have met the board's target"
   const g = secondRound();
   const { target } = g.board!;
   assert.equal(blocked({ ...g, revenue: target }, raise()), null);
-  const why = "Investors will only put in more after a quarter that meets the board's target: $150k of revenue.";
+  const why = "Investors will only put in more after a quarter that meets the board's target: $180k of revenue.";
   assert.equal(blocked({ ...g, revenue: target - 1 }, raise()), why);
   assert.equal(blocked({ ...g, revenue: target - 1, focus: 0 }, raise()), why);
   const missed = play(g, { type: "retire", product: "api" }, end, { type: "launch", product: "api" });

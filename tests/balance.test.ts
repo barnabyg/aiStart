@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
-import { betsCompany, finishedTechniques, inShortage, rentFor, sizeOf } from "../src/sim/game.ts";
+import { betsCompany, finishedTechniques, freeCompute, inShortage, machinesWouldSave, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player, Summary, Year } from "../src/sim/players.ts";
@@ -57,8 +57,8 @@ test("the careful player can afford a run that matches the frontier in every yea
   const { years, ousted, bankrupt } = run("Experiments at two sizes");
   assert.deepEqual(years.map((y) => y.year), [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]);
   for (const { year, affords } of years) assert.ok(affords > (year === 2018 ? 0.2 : 0.5), `${year}: ${affords} of games`);
-  // The target is 2-10%, which is too near what it is to check in this few games.
-  assert.ok(ousted + bankrupt > 0.01, `it should never be sure to survive: lost ${ousted + bankrupt}`);
+  // The target is 2-10%, and exact figures over more games are in the design's targets.
+  assert.ok(ousted + bankrupt > 0.02, `it should never be sure to survive: lost ${ousted + bankrupt}`);
   assert.ok(ousted + bankrupt < 0.05, `careful play should usually survive: lost ${ousted + bankrupt}`);
 });
 
@@ -73,6 +73,53 @@ test("a second round is for its managers, and a third is a gamble on the market"
 test("killing poor runs and never killing one are both reasonable, even though a killed run returns so little", () => {
   const [never, kills] = [median("Experiments at two sizes"), median("kills poor runs")];
   assert.ok(Math.max(never, kills) <= 1.25 * Math.min(never, kills), `medians within 25%: ${never} and ${kills}`);
+});
+
+test("buying machines when they look worth it is a matter of taste, and buying them in 2017 is a mistake", () => {
+  const [rents, owns, early] = [run("Experiments at two sizes"), run("buys machines"), run("buys machines in 2017")];
+  assert.ok(Math.max(rents.median, owns.median) <= 1.25 * Math.min(rents.median, owns.median), `medians within 25%: ${rents.median} and ${owns.median}`);
+  assert.ok(early.median < rents.median * 0.95, `median ${early.median} against ${rents.median}`);
+  // The target is for 2024 as well, but the two are too close that year to check in this few games.
+  for (const year of [2022, 2023]) {
+    const onlyGigs = (s: Summary) => s.years.find((y) => y.year === year)!.noWorkAfterLaunch!;
+    assert.ok(onlyGigs(owns) < onlyGigs(rents) - 0.05, `${year}: only gigs in ${onlyGigs(owns)} of quarters against ${onlyGigs(rents)}`);
+  }
+});
+
+test("players that own machines buy them with what they can see, use them wherever they save more, and sell them", () => {
+  const games = 100;
+  const watch = (name: string) => {
+    const seen = { firstBought: [] as number[], sold: 0, onRuns: 0, onCustomers: 0 };
+    for (let seed = 0; seed < games; seed++) {
+      class Watched extends Table {
+        override try(a: Action): boolean {
+          const { g } = this;
+          const allowed = super.try(a);
+          if (!allowed) return false;
+          if (a.type === "buy" && !g.clusters.length && !seen.firstBought[seed]) seen.firstBought[seed] = g.quarter;
+          if (a.type === "sell") seen.sold++;
+          if (a.type === "train" && freeCompute(g)) {
+            const { run, customers } = machinesWouldSave(g, sizeOf(a));
+            assert.equal(!!a.machines, run > customers, `seed ${seed}, quarter ${g.quarter}: ${run} on the run against ${customers}`);
+            seen[a.machines ? "onRuns" : "onCustomers"]++;
+          }
+          return true;
+        }
+      }
+      const t = new Watched(seed, rollBack);
+      while (!t.g.outcome) {
+        player(name).quarter(t);
+        t.try({ type: "endQuarter" });
+      }
+    }
+    return { ...seen, firstBought: seen.firstBought.filter(Boolean) };
+  };
+  assert.equal(watch("Experiments at two sizes").firstBought.length, 0, "the careful player always rents");
+  const [sensible, early] = [watch("buys machines"), watch("buys machines in 2017")];
+  assert.ok(sensible.firstBought.length > games * 0.9 && sensible.firstBought.every((q) => q > 8), `first bought in ${sensible.firstBought}`);
+  assert.ok(early.firstBought.length === games && early.firstBought.every((q) => q <= 4), `first bought in ${early.firstBought}`);
+  assert.ok(sensible.onRuns > 0 && sensible.onCustomers > 0, `${sensible.onRuns} runs with them and ${sensible.onCustomers} without`);
+  assert.ok(early.sold > 0, "it should cut its losses");
 });
 
 test("a player short of money can bet nearly everything on a run, which wins no more than being careful", () => {
@@ -270,7 +317,7 @@ test("a player that goes for coding products usually gets to sell them, alongsid
 });
 
 test("the players that play the whole game can't tell when a shortage will come, and wait one out before replacing a model", () => {
-  for (const name of ["Experiments at two sizes", "tries everything"]) {
+  for (const name of ["Experiments at two sizes", "tries everything", "buys machines"]) {
     for (let seed = 0; seed < 10; seed++) {
       const game = (shortage: number) => {
         const t = new Table(seed, rollBack);

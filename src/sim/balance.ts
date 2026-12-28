@@ -42,11 +42,13 @@ function print(rows: Summary[]) {
     console.log(`| ${s.name} | ${pct(s.bankrupt)} | ${pct(s.ousted)} | ${num(s.median)} | ${num(s.top10)} | ${pct(s.foundScaler)} | ${focus(s.focusAfterLaunch)} | ${focus(s.workAfterLaunch)} | ${pct(s.idleAfterLaunch)} | ${pct(s.noWorkAfterLaunch)} |`);
   }
 
-  // How the careful player gets on as the game goes by, to show where it runs short of money or of things to do.
-  const careful = rows.find((s) => s.name === "Experiments at two sizes")!;
-  console.log(`\n| ${careful.name}: year | Can afford to match the best rival | Lost | Without gigs | Nothing but gigs |`);
-  console.log("|---|---|---|---|---|");
-  for (const y of careful.years) {
-    console.log(`| ${y.year} | ${pct(y.affords)} | ${(y.lost * 100).toFixed(1)}% | ${focus(y.workAfterLaunch)} | ${pct(y.noWorkAfterLaunch)} |`);
+  // How the careful player gets on as the game goes by, renting and owning, to show where it runs short of money or of things to do.
+  for (const name of ["Experiments at two sizes", "  … and buys machines"]) {
+    const { years } = rows.find((s) => s.name === name)!;
+    console.log(`\n| ${name.trim()}: year | Can afford to match the best rival | Lost | Without gigs | Nothing but gigs |`);
+    console.log("|---|---|---|---|---|");
+    for (const y of years) {
+      console.log(`| ${y.year} | ${pct(y.affords)} | ${(y.lost * 100).toFixed(1)}% | ${focus(y.workAfterLaunch)} | ${pct(y.noWorkAfterLaunch)} |`);
+    }
   }
 }
