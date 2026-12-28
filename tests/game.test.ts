@@ -767,7 +767,7 @@ test("a failed run gives the next one nothing: no discount, no bonus and no bett
   }
 });
 
-test("a spike must be answered, and rolling back costs 40% of the run's effect", () => {
+test("a spike must be answered, and rolling back costs half of the run's effect", () => {
   const g = runWith(true);
   assert.ok(blocked(g, { type: "continue" }));
   const back = apply(g, { type: "rollBack" });
