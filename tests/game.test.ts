@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  apply, bestModel, betsCompany, blocked, burn, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, inShortage, likelyScore, maxRaise, modelFor,
+  anotherWouldSave, apply, bestModel, betsCompany, blocked, burn, clusterPrice, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, inShortage, likelyScore, machineCompute, maxRaise, modelFor,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, rivalQuality, runway, servingCost, servingCostAt, shortageSoFar, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
@@ -12,6 +12,7 @@ import type { Action, Evidence, Game } from "../src/sim/game.ts";
 
 const play = (g: Game, ...actions: Action[]) => actions.reduce(apply, g);
 const end: Action = { type: "endQuarter" };
+const buy: Action = { type: "buy" };
 const train: Action = { type: "train", family: "Attention", size: 400 };
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 
@@ -58,7 +59,7 @@ const atSize = (size: number, modality: Modality = "text"): Action => ({ type: "
 const hotAndCold = (g: Game): [ProductId, ProductId] => (g.secret.hotMarket === "Enterprise" ? ["api", "chat"] : ["chat", "api"]);
 
 test("the same seed and actions replay to the same game", () => {
-  const script: Action[] = [{ type: "test", family: "Recurrent", size: 60 }, { type: "consult" }, { type: "scout" }, end];
+  const script: Action[] = [{ type: "test", family: "Recurrent", size: 60 }, { type: "consult" }, { type: "scout" }, end, { type: "raise", amount: 1000 }, buy, end, end];
   assert.deepEqual(play(newGame(7), ...script), play(newGame(7), ...script));
   assert.notDeepEqual(play(newGame(7), ...script), play(newGame(8), ...script));
 });
@@ -91,6 +92,7 @@ test("apply never changes the state it is given, whatever the action", () => {
     let g = newGame(seed);
     const quarters: Action[][] = [
       [{ type: "raise", amount: 1000 }, { type: "consult" }],
+      [buy],
       [train, { type: "scout" }],
       [{ type: "launch", product: "chat" }, { type: "hire", role: "engineer" }, { type: "test", family: "Recurrent", size: 30 }],
       [{ type: "launch", product: "api" }, { type: "retire", product: "chat" }, train],
@@ -263,9 +265,9 @@ test("until it starts, nothing a player can see gives away when compute will run
     let g: Game = withShortage({ ...withModel(40), quarter: 11, cash: 1e5 }, shortage);
     const shown = [];
     for (; g.quarter < 23; g = apply(g, end)) {
-      g = play({ ...g, focus: 9 }, { type: "test", family: "Attention", size: 100 }, atSize(1000), { type: "kill" });
+      g = play({ ...g, focus: 9 }, { type: "test", family: "Attention", size: 100 }, buy, atSize(1000), { type: "kill" });
       const { secret: _, ...rest } = g;
-      shown.push({ ...rest, price: computePrice(g), short: inShortage(g), dates: shortageSoFar(g) });
+      shown.push({ ...rest, price: computePrice(g), machines: clusterPrice(g), short: inShortage(g), dates: shortageSoFar(g) });
     }
     return shown;
   };
@@ -328,6 +330,121 @@ test("serving customers stays a share of revenue, whatever compute costs", () =>
   near(closing(20), 0.75);
 });
 
+test("machines cost cash and focus now, and arrive, work and need upkeep from next quarter", () => {
+  const start = { ...newGame(1), cash: 3000 };
+  const bought = apply(start, buy);
+  assert.deepEqual([bought.cash, bought.focus, burn(bought), machineCompute(bought)], [2000, 2, 150, 0]);
+  const arrived = apply(bought, end);
+  assert.deepEqual([arrived.cash, burn(arrived), machineCompute(arrived)], [1850, 200, 250]);
+  assert.equal(apply(arrived, end).cash, 1650);
+});
+
+test("each cluster gives 250k of compute in its first quarter, and 5% less each quarter after, from its own arrival", () => {
+  let g = play({ ...newGame(1), cash: 1e4 }, buy, end);
+  const gives: number[] = [];
+  for (const actions of [[], [buy], [buy, buy], []]) {
+    gives.push(machineCompute(g));
+    g = play(g, ...actions, end);
+  }
+  // 250, 250 x 0.95 and so on: the second cluster arrives in the third of these quarters, and two more in the fourth.
+  [250, 237.5, 225.625 + 250, 214.34375 + 237.5 + 500].forEach((expected, i) => near(gives[i]!, expected));
+  assert.equal(burn(g), 150 + 4 * 50);
+});
+
+/** The same game with clusters bought in these quarters. */
+const withMachines = (g: Game, ...bought: number[]): Game => ({ ...g, clusters: bought.map((quarter) => ({ bought: quarter })) });
+
+/** What a quarter's sales left once served, whatever its running costs were. */
+const kept = (before: Game, after: Game) => after.cash - before.cash + burn(before);
+
+test("machines cover what serving costs, dollar for dollar in compute, and the rest is paid as before", () => {
+  const selling = (capability: number, ...bought: number[]) =>
+    play(withMachines({ ...withModel(capability), quarter: 20, cash: 1e4, engineers: 2 }, ...bought), launch("api"), launch("chat"));
+  // Serving costs less than one cluster gives, and then more than one but less than two.
+  for (const [capability, low, high] of [[40, 100, 237], [80, 250, 487]] as const) {
+    const before = selling(capability);
+    const cost: number = apply(before, end).revenue * 0.25;
+    assert.ok(cost > low && cost < high, `${cost}`);
+    for (const [bought, gives] of [[[], 0], [[19], 250], [[18], 237.5], [[19, 18], 487.5]] as const) {
+      const g = selling(capability, ...bought);
+      const after = apply(g, end);
+      const saved = Math.min(cost, gives);
+      near(kept(g, after), after.revenue - cost + saved);
+      near(after.history.at(-1)!.saved, saved);
+      assert.deepEqual([after.revenue, valuation(after)], [apply(before, end).revenue, valuation(apply(before, end))], "sales and the valuation are the same");
+    }
+  }
+});
+
+test("machines serve the customers of every kind of product, and stop for one that's retired", () => {
+  for (const [modality, product] of [["text", "api"], ["image", "image"], ["audio", "voice"], ["video", "studio"]] as const) {
+    const g = play(withMachines(withKinds(25, { [modality]: 60 }), 24, 24, 24, 24), launch(product));
+    const after = apply(g, end);
+    assert.ok(after.revenue > 0);
+    near(kept(g, after), after.revenue);
+    near(runway(apply(after, { type: "retire", product })), after.cash / burn(after));
+  }
+});
+
+test("efficient serving and high effort change what serving costs first, and machines cover what's left", () => {
+  const known = withStrengths(reasoningCompany(), { serving: "breakthrough" });
+  known.models = [{ ...known.models[0]!, score: 70 }];
+  known.secret.capabilities = [70];
+  // High effort on both and no efficient serving, then both together: 35% of revenue, then 20%.
+  for (const [projects, share] of [[[], 0.35], [[{ technique: "serving", steps: 3, readings: [], worked: 1 }], 0.2]] as [Game["projects"], number][]) {
+    const g = play({ ...known, projects, quarter: 28, cash: 1e4 }, effort("api", "high"), effort("chat", "high"));
+    // This old, a cluster gives 250k x 0.95^26, far less than serving costs.
+    const helped = withMachines(g, 1);
+    const [plain, after] = [apply(g, end), apply(helped, end)];
+    near(kept(g, plain), plain.revenue * (1 - share));
+    near(after.history.at(-1)!.saved, 65.88002361643551);
+    near(kept(helped, after), plain.revenue * (1 - share) + 65.88002361643551);
+  }
+});
+
+test("runway counts what machines that have arrived cost and save now, and nothing of any on their way", () => {
+  const start = play({ ...withModel(25), quarter: 10, cash: 1e4 }, launch("api"), end);
+  const cost = start.revenue * 0.25;
+  assert.ok(cost > 10 && start.revenue < 150);
+  near(runway(start), start.cash / (150 - start.revenue * 0.75));
+  const bought = apply(start, buy);
+  near(runway(bought), bought.cash / (150 - start.revenue * 0.75));
+  // Serving costs nothing from the quarter they arrive, and they need $50k.
+  const arrived = { ...bought, quarter: 12 };
+  near(runway(arrived), arrived.cash / (200 - start.revenue));
+});
+
+test("what another cluster would save goes by last quarter's sales and by the machines already bought", () => {
+  // One product sold $1.2M, so serving it costs $300k.
+  const g: Game = {
+    ...newGame(1), quarter: 5, products: [{ id: "api", since: 1, effort: "normal" }],
+    history: [{ quarter: 4, revenue: 1200, sales: { api: 1200 }, saved: 0, cash: 0 }],
+  };
+  near(anotherWouldSave(g), 250);
+  // The first gives 237.5 in the quarter the second arrives, or 250 if they arrive together.
+  near(anotherWouldSave(withMachines(g, 4)), 300 - 237.5);
+  near(anotherWouldSave(withMachines(g, 5)), 50);
+  assert.equal(anotherWouldSave(withMachines(g, 4, 5)), 0);
+  assert.equal(anotherWouldSave(newGame(1)), 0);
+});
+
+test("a shortage doubles the price of a cluster while it lasts, and prices don't fall otherwise", () => {
+  const g = withShortage({ ...newGame(1), cash: 2000 }, 15);
+  const paid = (quarter: number) => 2000 - apply({ ...g, quarter }, buy).cash;
+  assert.deepEqual([1, 14, 15, 18, 19, 31].map(paid), [1000, 1000, 2000, 2000, 1000, 1000]);
+  assert.equal(blocked({ ...g, quarter: 15, cash: 1999 }, buy), "Not enough cash.");
+});
+
+test("buying machines is refused, with the reason, without the focus or the cash, during a run, or too late for them to arrive", () => {
+  const g = newGame(1);
+  assert.equal(blocked(g, buy), null);
+  assert.equal(blocked({ ...g, focus: 0 }, buy), "Needs 1 focus.");
+  assert.equal(blocked({ ...g, cash: 999 }, buy), "Not enough cash.");
+  assert.equal(blocked({ ...runWith(true), cash: 5000 }, buy), "A training run is in progress.");
+  assert.equal(blocked({ ...g, quarter: 31 }, buy), null);
+  assert.equal(blocked({ ...g, quarter: 32, focus: 0 }, buy), "They'd arrive after the game ends.");
+});
+
 test("a killed run leaves its last forecast as evidence, sharper the later it ended, and no model", () => {
   const bet = runWith(false);
   const kill: Action = { type: "kill" }, go: Action = { type: "continue" };
@@ -364,7 +481,7 @@ test("a run bets the company when it takes half the cash or more and leaves less
   // A run nobody can pay for isn't a bet.
   assert.equal(bets(150, 200), false);
   // A company whose sales cover its costs can lose any run and carry on.
-  const selling = { ...newGame(1), products: [{ id: "api" as const, since: 1, effort: "normal" as const }], history: [{ quarter: 1, revenue: 200, sales: { api: 200 }, cash: 0 }] };
+  const selling = { ...newGame(1), products: [{ id: "api" as const, since: 1, effort: "normal" as const }], history: [{ quarter: 1, revenue: 200, sales: { api: 200 }, saved: 0, cash: 0 }] };
   assert.equal(bets(1100, 1000, selling), false);
 });
 

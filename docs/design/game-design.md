@@ -23,7 +23,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | **Products** | The API, Chat, command line coding, GUI coding, an image generator, a voice assistant and a video studio, side by side | Pricing |
 | **Modalities** | Text, images, audio and video | Robotics |
 | **Rivals** | A steadily rising frontier in each modality; rivals that adopt techniques | Named rivals that act on their own |
-| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage | Buying hardware |
+| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers | Training on your own machines, selling them |
 | **Team** | Researchers and engineers, who both limit how much you can run at once | Named staff, founder backgrounds |
 | **World** | Headlines, including about techniques, new modalities and a compute shortage | Events, safety and trust, regulation |
 | **App** | Cut-scenes, live office | Saving, sound |
@@ -94,9 +94,9 @@ Each technique has its own random quarter, from Q2 2018 to Q4 2020, when rivals 
 
 ### 5. When compute runs short
 
-Once a game, the price of compute doubles for four quarters. The shortage starts at a random quarter from Q1 2020 to Q4 2022, each as likely as any other.
+Once a game, the price of compute doubles for four quarters, and so does the price of [machines](#owning-machines). The shortage starts at a random quarter from Q1 2020 to Q4 2022, each as likely as any other.
 
-The player is told this rule, including the size of the rise, how long it lasts and the range of dates, in the opening letter and under the rent in Train and Experiment. Only the date is secret, so they can prepare for a shortage without being sure when it will come.
+The player is told this rule, including the size of the rise, how long it lasts and the range of dates, in the opening letter, under the rent in Train and Experiment, and in Buy. Only the date is secret, so they can prepare for a shortage without being sure when it will come.
 
 - A headline announces the start and another the end, each in the quarter it happens. From the start, the game also says when it will end, and once it's over that it has.
 - Until it starts, nothing else gives the date away: the price, headlines, scenes, the office and what people say are the same whatever it is. Once the first possible quarter has come, the warning names only the last, whether or not the shortage is close.
@@ -119,6 +119,7 @@ What it does to prices is under [Size and price](#size-and-price).
 | **Scout** | 1 | $20k | Names the market that takes off first; right 75% of the time |
 | **Consult** | 1 | Earns $90k | Each further gig in the same quarter pays half as much |
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
+| **Buy** | 1 | $1,000k, or $2,000k in a shortage | A cluster of machines, which arrives next quarter and serves your customers; see [below](#owning-machines) |
 | **Raise** | 2 | Up to 50% of valuation | Up to three rounds; each dilutes you and sets a board target; see [below](#funding-and-the-board) |
 
 A **product** is something you sell in a market. You can sell several at once.
@@ -140,7 +141,7 @@ GUI coding is aimed at people who would rather describe an app than open a termi
 - You can hire engineers until you have one for each product on sale, two to spare, and one for the next launch if there is anything left to launch, even if it's still locked. Those still to join count. Any more would only cost salary.
 - **Quality** decides what a product sells, compared with the best rival's. It's the capability of the model it runs on, plus its share of the points from each technique in that model. Each product runs on whichever of your models that can run it has the best visible quality for it, judged by benchmark score and the latest readings of its techniques.
 - The board and investors look at total revenue.
-- Fixed overhead is $20k a quarter, so the starting team burns $150k.
+- Fixed overhead is $20k a quarter, so the starting team burns $150k. Each cluster of machines adds $50k.
 
 ## Research
 
@@ -225,7 +226,7 @@ You choose how big an experiment or a run is, and see separately what that costs
 - **In [the shortage](#5-when-compute-runs-short) the price is double** what it would otherwise be, for four quarters. It goes on falling 2% a quarter underneath, so afterwards it's where it would have been anyway.
 - **What you learn goes by size alone**: the reading, the score, the likely score, the chance of a spike, the evidence board and the comparison with your last run. The smallest experiment and the smallest run are sizes too.
 - **What you pay goes by the rent**: what you can afford, what killing returns, and whether a run bets the company.
-- Serving customers is a share of revenue, and doesn't follow the price.
+- Serving customers is a share of revenue, and doesn't follow the price. [Your own machines](#owning-machines) can cover it.
 
 | Rent for a run of size | 200k | 400k | 1.6M | 6.4M | 32M |
 |---|---|---|---|---|---|
@@ -278,12 +279,36 @@ A run **bets the company** when it takes at least half your cash and would leave
 
 Runway counts what's still selling, so a company whose sales cover its costs never sees this. The settings are `betShare` and `betRunway` in `CONFIG`.
 
+## Owning machines
+
+You can buy machines, a **cluster** at a time, to take over the work of serving customers. They're expensive, cost money every quarter and age, so buying before you sell much can sink the company.
+
+| | |
+|---|---|
+| Price of a cluster | $1,000k, or double during [the shortage](#5-when-compute-runs-short). Otherwise it never changes |
+| Focus to buy | 1 |
+| Arrives | Next quarter |
+| Compute it gives | 250k in its first quarter, then 5% less each quarter |
+| Upkeep | $50k a quarter from when it arrives, part of the burn |
+
+- **When a quarter ends, machines cover what serving costs**, a dollar for each unit of compute, up to the full cost. What they can't cover is paid in cash as usual, and any compute left over is lost. The price of renting makes no difference to this.
+- They work for products of every modality. Efficient serving and high effort change what serving costs first, and machines cover what's left.
+- You can own as many as you like. Each ages from the quarter it arrived.
+- Cash, the quarter's summary and runway count the upkeep and what the machines save. Runway goes by the machines that have arrived, at what they give now. Any still on their way cost and save nothing until they come.
+- Revenue, the board and your valuation don't change, and nor does the final score.
+- Buy is refused in the last quarter, as the machines would arrive after the end.
+- Buy says what a cluster costs to buy and run, when it arrives, what it covers, what it would save at last quarter's sales next to the machines you've already bought, and what cash it leaves. If that won't last the quarter, it says so in red.
+
+One new cluster is fully used by serving that costs $250k, which at 25% takes $1M of revenue a quarter. It then saves $200k a quarter after upkeep to begin with, and less as it ages. In 2017 nobody sells anything like that.
+
+The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute` and `clusterAgeing` in `CONFIG`. In the rules, `machineCompute` says how much compute your machines give this quarter, and `savedOnServing` what they save. No scripted player buys any yet, so the balance check says nothing about them.
+
 ## Rivals and revenue
 
 - The **frontier** is the best rival model. It starts at 16 and rises 1.5 each quarter, reaching 62.5 by the end. Matching that takes a run of about $4.2M with the best architecture.
 - Revenue depends on how your model compares with the frontier, so a product fades unless you retrain.
 - The base market is $350k a quarter, growing 5% a quarter. A share is capped at 50%, and level with the frontier earns 25%.
-- Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 10 points for a product at high effort. Cash, runway and the quarter's summary all count what's left. Runway assumes that what's still on sale will sell as it did last quarter, and leaves out anything you've retired.
+- Serving customers costs 25% of revenue, or less once efficient serving is finished, plus 10 points for a product at high effort. Your own [machines](#owning-machines) can cover some or all of that. Cash, runway and the quarter's summary all count what's left. Runway assumes that what's still on sale will sell as it did last quarter, and leaves out anything you've retired.
 - **Rivals research too.** From the quarter they adopt a technique, the best rival's quality for each product includes half of what that product could get from it. Researching early gives you a big lead that later shrinks. Never researching leaves you behind.
 - What rivals gain never depends on what you have finished or how you run your products.
 - The headline names the technique but never says how strong it is. On screen, a rival's quality counts the technique at your own latest reading of it, or as solid (marked "?") if you have none.
@@ -532,6 +557,7 @@ One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
+- **Left, between them:** your machines, once you've bought some: how many clusters, the compute they give, what they cost, what they saved on serving last quarter and any on their way. Until then it takes no room. At 1280×720 it makes the techniques view of the evidence board scroll a little inside its own sheet.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The axis is size, and for video what each size counts as. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
 - **Centre:** available actions and remaining focus. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. Train also shows the [likely score](#the-likely-score) and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open.

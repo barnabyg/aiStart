@@ -11,6 +11,13 @@ import { adoptionHeadline, headlineFor, openingHeadline, SHORTAGE_ENDS, SHORTAGE
 import { inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
+
+/** Machines of the player's own, bought together. They arrive the quarter after. */
+export interface Cluster {
+  /** The quarter it was bought. */
+  bought: number;
+}
+
 export type Outcome = "finished" | "bankrupt" | "ousted";
 
 export interface Evidence {
@@ -91,6 +98,8 @@ export interface QuarterRecord {
   revenue: number;
   /** What each product on sale brought in. Adds up to `revenue`. */
   sales: Partial<Record<ProductId, number>>;
+  /** What your machines saved on serving customers. */
+  saved: number;
   cash: number;
 }
 
@@ -105,6 +114,8 @@ export interface Game {
   researchers: number;
   engineers: number;
   arriving: Record<Role, number>;
+  /** Every cluster you have paid for, oldest first, including any still on its way. */
+  clusters: Cluster[];
   evidence: Evidence[];
   /** Every model you have finished, oldest first, including any that scored worse than the last. */
   models: Model[];
@@ -165,11 +176,12 @@ export type Action =
   | { type: "scout" }
   | { type: "consult" }
   | { type: "hire"; role: Role }
+  | { type: "buy" }
   | { type: "raise"; amount: number }
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, raise: 2,
 } as const;
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
@@ -234,6 +246,7 @@ export function newGame(seed: number): Game {
     researchers: C.startResearchers,
     engineers: C.startEngineers,
     arriving: { researcher: 0, engineer: 0 },
+    clusters: [],
     evidence: [],
     models: [],
     projects: [],
@@ -270,8 +283,19 @@ export function frontierAt(quarter: number, modality: Modality = "text"): number
   return frontierStart + frontierGrowth * (quarter - opens);
 }
 
+/** The clusters that have arrived. Any others neither cost nor do anything yet. */
+export const arrivedClusters = (g: Game) => g.clusters.filter((c) => c.bought < g.quarter);
+
+/** The compute all your machines give this quarter. */
+export const machineCompute = (g: Game) =>
+  arrivedClusters(g).reduce((sum, c) => sum + C.clusterCompute * (1 - C.clusterAgeing) ** (g.quarter - c.bought - 1), 0);
+
+/** What your machines cost to run this quarter. */
+export const upkeep = (g: Game) => arrivedClusters(g).length * C.clusterUpkeep;
+
+/** What a quarter costs before anything is sold: the team, the overhead and any machines. */
 export const burn = (g: Game) =>
-  g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead;
+  g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead + upkeep(g);
 
 /** The share of revenue that serving customers takes for every product, before anything one adds of its own. */
 export const baseServingCost = (g: Game): number =>
@@ -280,13 +304,37 @@ export const baseServingCost = (g: Game): number =>
 /** The share of a product's revenue that goes on serving its customers. */
 export const servingCost = (g: Game, id: ProductId): number => baseServingCost(g) + (effortOf(g, id) === "high" ? C.highEffortCost : 0);
 
-/** What's left of some sales once the customers have been served, counting only products still on sale. */
-const afterServing = (g: Game, sales: Partial<Record<ProductId, number>>) =>
-  PRODUCT_IDS.filter((id) => onSale(g, id)).reduce((sum, id) => sum + (sales[id] ?? 0) * (1 - servingCost(g, id)), 0);
+type Sales = Partial<Record<ProductId, number>>;
 
-/** Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter. */
+const lastSales = (g: Game): Sales => g.history.at(-1)?.sales ?? {};
+
+/** Adds something up over the sales of the products still on sale. */
+const overSales = (g: Game, sales: Sales, each: (sold: number, id: ProductId) => number) =>
+  PRODUCT_IDS.filter((id) => onSale(g, id)).reduce((sum, id) => sum + each(sales[id] ?? 0, id), 0);
+
+/**
+ * What your machines save on serving the customers behind some sales. A unit of their compute covers a dollar
+ * of what serving costs, whatever compute rents for, and any left over is lost.
+ */
+export const savedOnServing = (g: Game, sales = lastSales(g)) =>
+  Math.min(machineCompute(g), overSales(g, sales, (sold, id) => sold * servingCost(g, id)));
+
+/** What a cluster bought now would add to that in the quarter it arrives, if what's on sale sold as it did last quarter. */
+export function anotherWouldSave(g: Game): number {
+  const next = { ...g, quarter: g.quarter + 1 };
+  return savedOnServing({ ...next, clusters: [...g.clusters, { bought: g.quarter }] }) - savedOnServing(next);
+}
+
+/** What's left of some sales once the customers have been served, by your machines as far as they go. */
+const afterServing = (g: Game, sales: Sales) =>
+  overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales);
+
+/**
+ * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
+ * It counts the machines that have arrived, as they are now, and none still on their way.
+ */
 export function runway(g: Game, cash = g.cash): number {
-  const net = burn(g) - afterServing(g, g.history.at(-1)?.sales ?? {});
+  const net = burn(g) - afterServing(g, lastSales(g));
   return net <= 0 ? Infinity : cash / net;
 }
 
@@ -311,6 +359,9 @@ export const rentFor = (g: Game, size: number) => size * computePrice(g);
 
 /** The biggest size that this much cash would rent now. */
 export const sizeFor = (g: Game, cash: number) => cash / computePrice(g);
+
+/** What a cluster of machines costs to buy now. A shortage doubles it, as it does rents, but it doesn't fall over the years as they do. */
+export const clusterPrice = (g: Game) => C.clusterPrice * (inShortage(g) ? C.shortagePrice : 1);
 
 /** Whether a run the company can pay for could finish it by going wrong. */
 export function betsCompany(g: Game, size: number): boolean {
@@ -659,6 +710,7 @@ export function blocked(g: Game, a: Action): string | null {
   }
   // Ahead of focus, as more focus wouldn't change any of these.
   const closed = a.type === "raise" ? roundClosed(g) : a.type === "scout" ? nothingToScout(g)
+    : a.type === "buy" ? (g.quarter === C.quarters ? "They'd arrive after the game ends." : null)
     : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
@@ -697,6 +749,8 @@ export function blocked(g: Game, a: Action): string | null {
     case "hire":
       // Past the limit an engineer is only a salary, and nobody can be let go.
       return a.role === "engineer" && g.engineers + g.arriving.engineer >= engineerLimit(g) ? "More engineers won't add revenue." : null;
+    case "buy":
+      return afford(clusterPrice(g));
     case "consult":
       return null;
   }
@@ -800,6 +854,10 @@ export function apply(before: Game, a: Action): Game {
     case "hire":
       g.arriving[a.role] += 1;
       break;
+    case "buy":
+      g.cash -= clusterPrice(g);
+      g.clusters.push({ bought: g.quarter });
+      break;
     case "raise": {
       const target = boardTargetIfRaised(g);
       g.stake = stakeAfterRaise(g, a.amount);
@@ -821,6 +879,7 @@ function copy(g: Game): Game {
   return {
     ...g,
     arriving: { ...g.arriving },
+    clusters: [...g.clusters],
     evidence: [...g.evidence],
     models: [...g.models],
     projects: [...g.projects],
@@ -908,7 +967,7 @@ function endQuarter(g: Game, rng: Rng) {
   const selling = MARKETS.filter((m) => g.products.some((p) => PRODUCTS[p.id].market === m));
   g.tookOff.push(...selling.filter((m) => hasTakenOff(g, m) && !g.tookOff.includes(m)));
   g.cash += afterServing(g, sales) - burn(g);
-  g.history.push({ quarter: g.quarter, revenue: g.revenue, sales, cash: g.cash });
+  g.history.push({ quarter: g.quarter, revenue: g.revenue, sales, saved: savedOnServing(g, sales), cash: g.cash });
 
   if (g.board && g.quarter >= g.board.due) {
     const met = g.revenue >= g.board.target;

@@ -7,10 +7,11 @@ import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
+import { boughtNews, buyLine, machinesView, whatBuyingLeaves } from "../src/ui/machines.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
-import { priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
+import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
@@ -125,7 +126,7 @@ test("the office, the board of techniques and what people say are the same whate
 });
 
 test("the board's target is drawn even when revenue is nowhere near it", () => {
-  const g: Game = { ...newGame(1), board: { target: 900, due: 5, confidence: 3 }, history: [{ quarter: 1, revenue: 100, sales: { api: 100 }, cash: 0 }] };
+  const g: Game = { ...newGame(1), board: { target: 900, due: 5, confidence: 3 }, history: [{ quarter: 1, revenue: 100, sales: { api: 100 }, saved: 0, cash: 0 }] };
   const y = Number(/class="frontier"[^>]* y1="([\d.]+)"/.exec(revenueChart(g))![1]);
   assert.ok(y >= 0 && y < 70, `target line at ${y}`);
 });
@@ -222,10 +223,55 @@ test("until the shortage starts, everything said about compute is the same whene
   for (let quarter = 1; quarter < CONFIG.shortageLatest; quarter++) {
     const said = (shortage: number) => {
       const g = shortFrom(shortage, quarter);
-      return [rentLine(g, 1000), priceNote(g), trainLabel(g, "text", "Attention", 400), whatItLeaves(g, 400), whatItLeaves(g, 900)];
+      return [rentLine(g, 1000), priceNote(g), trainLabel(g, "text", "Attention", 400), whatItLeaves(g, 400), whatItLeaves(g, 900), buyLine(g), clusterPriceNote(g)];
     };
     assert.deepEqual(said(quarter + 1), said(CONFIG.shortageLatest), `quarter ${quarter}`);
   }
+});
+
+/** A company selling the API in some quarter, which sold this much last quarter, with clusters bought in these ones. */
+const owning = (quarter: number, sold: number, ...bought: number[]): Game => ({
+  ...newGame(1), quarter, clusters: bought.map((b) => ({ bought: b })), products: [{ id: "api", since: 1, effort: "normal" }],
+  history: [{ quarter: quarter - 1, revenue: sold, sales: { api: sold }, saved: 200, cash: 0 }],
+});
+const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+test("Buy says what a cluster costs to buy and run, when it arrives, what it covers and what it would save at today's sales", () => {
+  const rule = "It covers up to $250k a quarter of what serving customers costs, and 5% less each quarter after the first.";
+  assert.equal(buyLine(owning(5, 1200)), `A cluster costs $1.00M, arrives in Q2 2018 and then takes $50k a quarter to run. ${rule} At last quarter's sales it would save $250k a quarter.`);
+  assert.match(buyLine(owning(5, 1200, 4)), /it would save another \$63k a quarter\.$/);
+  assert.match(buyLine(owning(5, 400, 4)), /it would save nothing more, as the machines you've bought cover it all\.$/);
+  assert.match(buyLine(newGame(1)), /Nothing you sell earned anything last quarter, so it would save nothing yet\.$/);
+  assert.match(buyLine(shortFrom(15, 15)), /^A cluster costs \$2\.00M,/);
+  assert.equal(buyLine(at(CONFIG.quarters)), "Machines arrive the quarter after you buy them.");
+});
+
+test("Buy says what it leaves, plainly if that won't last the quarter, and nothing if you can't buy", () => {
+  assert.equal(whatBuyingLeaves({ ...newGame(1), cash: 1300 }), "Leaves $300k: 2.0 quarters of runway.");
+  assert.equal(whatBuyingLeaves(newGame(1)), `<b class="bad">Leaves $0k, which won't cover this quarter's costs.</b>`);
+  assert.deepEqual([{ ...newGame(1), cash: 900 }, at(CONFIG.quarters)].map(whatBuyingLeaves), ["", ""]);
+});
+
+test("the price of machines comes with what's known of the shortage, and never when it will start", () => {
+  for (const [quarter, says] of [
+    [1, "A shortage will double the price for four quarters, starting between Q1 2020 and Q4 2022."],
+    [18, "A shortage will double the price for four quarters, starting by Q4 2022."],
+    [19, "A shortage has doubled the price. It halves in Q3 2022."],
+    [23, ""],
+  ] as const) assert.equal(clusterPriceNote(shortFrom(19, quarter)), says, `quarter ${quarter}`);
+});
+
+test("the view of your machines is empty until you buy some, then shows what they give, cost and saved, and any on their way", () => {
+  assert.equal(machinesView(owning(9, 400)), "");
+  const view = (g: Game) => plain(machinesView(g));
+  assert.equal(view(owning(9, 400, 8)), "Your machines 1 cluster gives 250k of compute. Costs $50k a quarter. New this quarter.");
+  assert.equal(view(owning(9, 400, 9)), "Your machines 1 cluster arrives in Q2 2019.");
+  assert.equal(view(owning(9, 400, 7)), "Your machines 1 cluster gives 238k of compute. Costs $50k a quarter. Saved $200k on serving last quarter.");
+  assert.equal(view(owning(9, 400, 6, 7, 9, 9)), "Your machines 2 clusters give 463k of compute. Cost $100k a quarter. Saved $200k on serving last quarter. 2 more arrive in Q2 2019.");
+});
+
+test("buying says when the machines arrive", () => {
+  assert.equal(boughtNews(owning(5, 400, 5)), "Your machines arrive in Q2 2018, and start serving customers then.");
 });
 
 test("until the shortage starts, the office and what people say are the same whenever it will", () => {
@@ -369,7 +415,7 @@ test("the takeoff notes give the rule and its dates, and name a market only once
 });
 
 test("the second takeoff is news in its own right", () => {
-  const seen = (...tookOff: Market[]): Game => ({ ...newGame(1), tookOff, history: Array.from({ length: tookOff.length }, (_, i) => ({ quarter: i + 1, revenue: 1, sales: {}, cash: 0 })) });
+  const seen = (...tookOff: Market[]): Game => ({ ...newGame(1), tookOff, history: Array.from({ length: tookOff.length }, (_, i) => ({ quarter: i + 1, revenue: 1, sales: {}, saved: 0, cash: 0 })) });
   const [none, one, both] = [seen(), seen("Consumer"), seen("Consumer", "Enterprise")];
   assert.equal(takeoffNews(none, none), "");
   assert.match(takeoffNews(none, one), /^Consumer has taken off!/);
@@ -379,7 +425,7 @@ test("the second takeoff is news in its own right", () => {
 });
 
 test("the revenue chart has room for every quarter of the game", () => {
-  const history = Array.from({ length: CONFIG.quarters }, (_, i) => ({ quarter: i + 1, revenue: 100 + i, sales: {}, cash: 0 }));
+  const history = Array.from({ length: CONFIG.quarters }, (_, i) => ({ quarter: i + 1, revenue: 100 + i, sales: {}, saved: 0, cash: 0 }));
   const svg = revenueChart({ ...newGame(1), history });
   const width = Number(/viewBox="0 0 (\d+)/.exec(svg)![1]);
   const bars = [...svg.matchAll(/class="rev [^"]*" x="([\d.]+)"[^>]* width="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
