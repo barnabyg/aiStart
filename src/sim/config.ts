@@ -161,6 +161,9 @@ export const CONFIG = {
   /** A run bets the company when it takes at least this share of the cash and leaves less than this many quarters of runway. */
   betShare: 0.5,
   betRunway: 2,
+  /** What the likely score takes a doubling of size to gain until evidence says otherwise, and the margin on that. */
+  likelyGain: 6,
+  likelyGainMargin: 3,
 
   /** One step of a project. */
   researchCost: 50,
@@ -231,7 +234,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 117961,
+  careful: 115910,
   /** "Knows the answer" */
-  knowing: 159087,
+  knowing: 156467,
 };

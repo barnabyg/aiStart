@@ -1,18 +1,19 @@
-/** What the player is told about the risks of a run before it starts, and about ending one early. */
+/** What the player is told about the risks of a run before it starts, ending one early, and what a finished one shows. */
 import { CONFIG as C } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
 import { betsCompany, killRefund, leap, runway, spikeChance } from "../sim/game.ts";
 import type { Game, TrainingRun } from "../sim/game.ts";
 import { money, percent, quarters, score } from "./format.ts";
-import { onWhat } from "./modalities.ts";
+import { modelWord, onWhat } from "./modalities.ts";
 
 /** How likely a run is to spike, and why if that's more than usual. */
 export function spikeLine(g: Game, m: Modality, budget: number): string {
   const chance = percent(spikeChance(g, budget, m));
   if (chance === percent(C.spikeChance)) return `Spike chance ${chance}.`;
   const { times, untried } = leap(g, budget, m);
-  const than = untried ? `the smallest run and you've tried nothing bigger${onWhat(m)}` : `your biggest experiment or finished run${onWhat(m)} so far`;
-  return `Spike chance ${chance}, as it's ${Number(times.toFixed(times < 10 ? 1 : 0))} times ${than}.`;
+  // Short enough for one line of the Train panel, which has none to spare.
+  const than = untried ? `the smallest run${onWhat(m)}` : "the biggest you've finished";
+  return `Spike chance ${chance}: ${Number(times.toFixed(times < 10 ? 1 : 0))} times ${than}.`;
 }
 
 /** What the button that starts a run says. */
@@ -27,8 +28,7 @@ export const leaves = (g: Game, cost: number) =>
 export function whatItLeaves(g: Game, budget: number): string {
   if (!betsCompany(g, budget)) return leaves(g, budget);
   const left = g.cash - budget;
-  const lasts = runway(g, left);
-  return `<b class="bad">If it fails, the company lasts ${quarters(lasts)} on the ${money(left)} left.${lasts < 1 ? " That won't cover this quarter's costs." : ""}</b>`;
+  return `<b class="bad">If it fails, the ${money(left)} left lasts ${quarters(runway(g, left))}.</b>`;
 }
 
 /** What the button that kills a run says. */
@@ -47,4 +47,22 @@ export function unfinishedNews(g: Game): string {
   const { kind, refund, run } = g.lastRun!;
   const back = kind === "killed" ? `You killed the run and recovered ${money(refund)}, half of what was unspent.` : `The run was lost, and none of its ${money(run.budget)} came back.`;
   return `${back} ${forecastKept(g)}`;
+}
+
+const timesTheSize = (ratio: number) =>
+  Math.abs(ratio - 1) < 0.05 ? "The same size as"
+  : Math.abs(ratio - 2) < 0.05 ? "Twice the size of"
+  : Math.abs(ratio - 0.5) < 0.02 ? "Half the size of"
+  : ratio < 1 ? `${percent(ratio)} of the size of` : `${Number(ratio.toFixed(1))} times the size of`;
+
+/** What a different size did for the run that has just finished, next to the last one to finish in its modality. Empty if it was the first. */
+export function comparedWithLast(g: Game): string {
+  const finished = g.evidence.filter((e) => e.kind === "run");
+  const now = finished.at(-1);
+  const before = finished.filter((e) => e.modality === now?.modality).at(-2);
+  if (!now || !before) return "";
+  const points = Math.round(Math.abs(now.reading - before.reading));
+  const change = points ? `${points} ${points === 1 ? "point" : "points"} ${now.reading > before.reading ? "better" : "worse"}` : "about the same score";
+  const wasted = g.lastRun?.run.rolledBackAt ? " after the rollback" : "";
+  return `${timesTheSize(now.effective / before.effective)} your last ${modelWord(g, now.modality).replace("model", "run")}${wasted}, ${change}.${before.family === now.family ? "" : ` That one was ${before.family}, so size isn't the only difference.`}`;
 }
