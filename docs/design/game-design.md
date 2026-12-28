@@ -23,7 +23,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | **Products** | The API, Chat, command line coding, GUI coding, an image generator, a voice assistant and a video studio, side by side | Pricing |
 | **Modalities** | Text, images, audio and video | Robotics |
 | **Rivals** | A steadily rising frontier in each modality; rivals that adopt techniques | Named rivals that act on their own |
-| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers | Training on your own machines, selling them |
+| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers or train on | Selling machines |
 | **Team** | Researchers and engineers, who both limit how much you can run at once | Named staff, founder backgrounds |
 | **World** | Headlines, including about techniques, new modalities and a compute shortage | Events, safety and trust, regulation |
 | **App** | Cut-scenes, live office | Saving, sound |
@@ -109,8 +109,8 @@ What it does to prices is under [Size and price](#size-and-price).
 
 | Action | Focus | Cash | Effect |
 |---|---|---|---|
-| **Experiment** | 1 | Rent for the size you choose, from 30k | Noisy capability reading (±2) for one family at that size |
-| **Train** | 2 | Rent for the size you choose, from 200k | Produces a model; see below |
+| **Experiment** | 1 | Rent for the size you choose, from 30k, less what [your machines](#using-them-on-a-run) do | Noisy capability reading (±2) for one family at that size |
+| **Train** | 2 | Rent for the size you choose, from 200k, less what your machines do | Produces a model; see below |
 | **Research** | 1 | $50k, or $25k once rivals have the technique | Moves one technique a step forward; see below |
 | **Update** | 1 | $100k | Adds every finished technique to your best-scoring model; see below |
 | **Launch** | 1 | $60k | Adds a product to what you sell, if an engineer is free; see below |
@@ -119,7 +119,7 @@ What it does to prices is under [Size and price](#size-and-price).
 | **Scout** | 1 | $20k | Names the market that takes off first; right 75% of the time |
 | **Consult** | 1 | Earns $90k | Each further gig in the same quarter pays half as much |
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
-| **Buy** | 1 | $1,000k, or $2,000k in a shortage | A cluster of machines, which arrives next quarter and serves your customers; see [below](#owning-machines) |
+| **Buy** | 1 | $1,000k, or $2,000k in a shortage | A cluster of machines, which arrives next quarter and serves your customers or works on your runs; see [below](#owning-machines) |
 | **Raise** | 2 | Up to 50% of valuation | Up to three rounds; each dilutes you and sets a board target; see [below](#funding-and-the-board) |
 
 A **product** is something you sell in a market. You can sell several at once.
@@ -226,6 +226,7 @@ You choose how big an experiment or a run is, and see separately what that costs
 - **In [the shortage](#5-when-compute-runs-short) the price is double** what it would otherwise be, for four quarters. It goes on falling 2% a quarter underneath, so afterwards it's where it would have been anyway.
 - **What you learn goes by size alone**: the reading, the score, the likely score, the chance of a spike, the evidence board and the comparison with your last run. The smallest experiment and the smallest run are sizes too.
 - **What you pay goes by the rent**: what you can afford, what killing returns, and whether a run bets the company.
+- **Only what you rent has a price.** Machines of your own can do [some or all of the work](#using-them-on-a-run) instead.
 - Serving customers is a share of revenue, and doesn't follow the price. [Your own machines](#owning-machines) can cover it.
 
 | Rent for a run of size | 200k | 400k | 1.6M | 6.4M | 32M |
@@ -277,11 +278,13 @@ The settings are `spikeChance`, `safeLeap`, `spikeChanceMost` and `wildLeap` in 
 
 A run **bets the company** when it takes at least half your cash and would leave less than two quarters of runway. The button then reads "Bet the company", and Train says how long what's left would last if the run failed. Nothing else changes: there's no extra step, and you may spend everything you have. $1M from the last $1.1M leaves the starting team 0.7 quarters.
 
+With [your own machines](#using-them-on-a-run) on the run, only the rent you pay counts, and a run that costs none never bets the company. Runway then counts this quarter without what they'd have saved on serving.
+
 Runway counts what's still selling, so a company whose sales cover its costs never sees this. The settings are `betShare` and `betRunway` in `CONFIG`.
 
 ## Owning machines
 
-You can buy machines, a **cluster** at a time, to take over the work of serving customers. They're expensive, cost money every quarter and age, so buying before you sell much can sink the company.
+You can buy machines, a **cluster** at a time, to take over the work of serving customers or to work on your runs. They're expensive, cost money every quarter and age, so buying before you sell much can sink the company.
 
 | | |
 |---|---|
@@ -294,14 +297,30 @@ You can buy machines, a **cluster** at a time, to take over the work of serving 
 - **When a quarter ends, machines cover what serving costs**, a dollar for each unit of compute, up to the full cost. What they can't cover is paid in cash as usual, and any compute left over is lost. The price of renting makes no difference to this.
 - They work for products of every modality. Efficient serving and high effort change what serving costs first, and machines cover what's left.
 - You can own as many as you like. Each ages from the quarter it arrived.
-- Cash, the quarter's summary and runway count the upkeep and what the machines save. Runway goes by the machines that have arrived, at what they give now. Any still on their way cost and save nothing until they come.
+- Cash, the quarter's summary and runway count the upkeep and what the machines save. Runway goes by the machines that have arrived, at what they give now, and allows for a quarter spent on a run. Any still on their way cost and save nothing until they come.
 - Revenue, the board and your valuation don't change, and nor does the final score.
 - Buy is refused in the last quarter, as the machines would arrive after the end.
 - Buy says what a cluster costs to buy and run, when it arrives, what it covers, what it would save at last quarter's sales next to the machines you've already bought, and what cash it leaves. If that won't last the quarter, it says so in red.
 
 One new cluster is fully used by serving that costs $250k, which at 25% takes $1M of revenue a quarter. It then saves $200k a quarter after upkeep to begin with, and less as it ages. In 2017 nobody sells anything like that.
 
-The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute` and `clusterAgeing` in `CONFIG`. In the rules, `machineCompute` says how much compute your machines give this quarter, and `savedOnServing` what they save. No scripted player buys any yet, so the balance check says nothing about them.
+### Using them on a run
+
+Once your machines have arrived, Train and Experiment offer one choice: **use them, or leave them on customers**.
+
+- **If used, all their compute goes in first**, and you rent only the rest, at today's price. A run or an experiment no bigger than that costs no rent.
+- **They're then busy for the quarter.** They serve nobody, however small the job was, and can't be used again until next quarter. Then they go back to customers.
+- **What each choice would save is shown.** On the run it's the rent avoided. On customers it's what they'd save on serving, at last quarter's sales.
+- **The choice starts on whichever saves more**, and follows the size as it changes until you choose for yourself. Each of the two actions remembers your choice until the quarter ends. A size you couldn't pay to rent in full starts on the machines, since nothing else makes it possible.
+- The slider goes as far as your cash and your machines will. Keep the machines on customers and it goes as far as your cash.
+- **Where the compute came from makes no difference to what comes out**: the reading, the score, the likely score and the chance of a spike go by size alone.
+- **Killing returns half of the unspent rent**, and nothing for the machines' time.
+- While they're busy, **runway counts the rest of this quarter with serving at full cost**, and every quarter after it with what the machines save. So a company that's profitable with its machines still shows a short runway if it can't pay for this one quarter.
+- With no machines here, there's no choice to see. If they've already been used, it says they're busy until next quarter.
+
+They save the full market price on a run, but only a dollar for each unit of compute on serving. So with enough customers to fill them, serving wins once rents are below their 2017 price, and a run big enough to use them all wins in a shortage, when rents are always above it. A new cluster on a big run in Q1 2020 saves $196k, or $392k in a shortage. Fully used by serving it saves $250k in either.
+
+The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute` and `clusterAgeing` in `CONFIG`. In the rules, `machineCompute` says how much compute your machines give this quarter, and `savedOnServing` what they save. `machinesBusy` says whether they've been used this quarter, `freeCompute` what they still have to give, `machinesWouldSave` what each choice would save and `betterOnRun` which to start on. `booked` is the company as a run would leave it. No scripted player buys any yet, so the balance check says nothing about them.
 
 ## Rivals and revenue
 
@@ -556,10 +575,10 @@ Two older changes still stand:
 One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
-- **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Machines of your own are low cabinets in the company's orange, in front of the tall dark racks you rent, with the cat asleep on the first of them. It shows what you own now: one cabinet for each cluster up to six, and tape on the floor for any on their way. Like the cut-scenes, it shows only what the player already knows.
+- **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Machines of your own are low cabinets in the company's orange, in front of the tall dark racks you rent, with the cat asleep on the first of them. Only compute you really rented counts towards the racks. It shows what you own now: one cabinet for each cluster up to six, and tape on the floor for any on their way. Like the cut-scenes, it shows only what the player already knows.
 - **Left, between them:** your machines, once you've bought some: how many clusters, the compute they give, what they cost, what they saved on serving last quarter and any on their way. Until then it takes no room. At 1280×720 it makes the techniques view of the evidence board scroll a little inside its own sheet.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The axis is size, and for video what each size counts as. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
-- **Centre:** available actions and remaining focus. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. Train also shows the [likely score](#the-likely-score) and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
+- **Centre:** available actions and remaining focus. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Experiment leaves that out once you have machines, to make room for the choice of [what they do](#using-them-on-a-run), which sits under the slider in both. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. Train also shows the [likely score](#the-likely-score) and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open.
 - **Overlay:** the training run.
 
@@ -578,7 +597,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | Scene | Plays when |
 |---|---|
 | Day one in the garage | The player starts from the opening letter |
-| First GPU rack | First experiment or training run |
+| First GPU rack | First experiment or training run that rents any compute |
 | First model in training | First text run starts; shows the chosen architecture reading, with more racks for a bigger run |
 | First model says hello | First text run to finish; what it says depends on its benchmark score |
 | First picture | First image model to finish; the team's cat sits for it, and how good the likeness is depends on its benchmark score |

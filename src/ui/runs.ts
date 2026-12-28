@@ -1,7 +1,7 @@
 /** What the player is told about the risks of a run before it starts, ending one early, and what a finished one shows. */
 import { CONFIG as C } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { betsCompany, computePrice, killRefund, leap, rentFor, runway, spikeChance } from "../sim/game.ts";
+import { betsCompany, booked, computePrice, freeCompute, killRefund, leap, rentFor, runway, spikeChance } from "../sim/game.ts";
 import type { Game, TrainingRun } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters, score } from "./format.ts";
 import { modelWord, onWhat } from "./modalities.ts";
@@ -17,27 +17,37 @@ export function spikeLine(g: Game, m: Modality, size: number): string {
 }
 
 /** What an experiment or a run of this size would cost today, on one line. `priceNote` says which way that's going. */
-export const rentLine = (g: Game, size: number) =>
-  `Rent today: <b>${money(rentFor(g, size))}</b>${g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`}.`;
+export function rentLine(g: Game, size: number, machines = false): string {
+  const rent = rentFor(g, size, machines);
+  if (!rent) return "Rent today: <b>nothing</b>, as your machines can do it all.";
+  // With machines on it, how much is left for the market to do. There's only room for one line.
+  return `Rent ${machines ? `for ${compute(size - freeCompute(g))}` : "today"}: <b>${money(rent)}</b>${g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`}.`;
+}
+
+/** A rent in the middle of a sentence, as your own machines may leave none to pay. */
+export const rentWords = (rent: number) => (rent ? money(rent) : "no rent");
 
 /** What the button that starts a run says. */
-export const trainLabel = (g: Game, m: Modality, family: Family, size: number) =>
-  betsCompany(g, size) ? "Bet the company" : `Train ${family}${onWhat(m)} for ${money(rentFor(g, size))}`;
+export const trainLabel = (g: Game, m: Modality, family: Family, size: number, machines = false) =>
+  betsCompany(g, size, machines) ? "Bet the company" : `Train ${family}${onWhat(m)} for ${rentWords(rentFor(g, size, machines))}`;
+
+const leavesIn = (after: Game) =>
+  `Leaves ${money(after.cash)}: ${quarters(runway(after)).toLowerCase()}${runway(after) === Infinity ? "" : " of runway"}.`;
 
 /** The cash and the runway that spending this much leaves. */
-export const leaves = (g: Game, cost: number) =>
-  `Leaves ${money(g.cash - cost)}: ${quarters(runway(g, g.cash - cost)).toLowerCase()}${runway(g) === Infinity ? "" : " of runway"}.`;
+export const leaves = (g: Game, cost: number) => leavesIn({ ...g, cash: g.cash - cost });
 
-/** The same for a run, put more plainly when it bets the company. */
-export function whatItLeaves(g: Game, size: number): string {
-  if (!betsCompany(g, size)) return leaves(g, rentFor(g, size));
-  const left = g.cash - rentFor(g, size);
-  return `<b class="bad">If it fails, the ${money(left)} left lasts ${quarters(runway(g, left))}.</b>`;
+/** The same for an experiment or a run, which can also take machines away from customers. It's put more plainly for a run that bets the company. */
+export function whatItLeaves(g: Game, size: number, machines = false, kind: "test" | "train" = "train"): string {
+  const after = booked(g, size, machines);
+  if (kind === "test" || !betsCompany(g, size, machines)) return leavesIn(after);
+  return `<b class="bad">If it fails, the ${money(after.cash)} left lasts ${quarters(runway(after))}.</b>`;
 }
 
 /** What the button that kills a run says. */
-export const killChoice = (run: TrainingRun) =>
-  `Kill the run, recover ${money(killRefund(run))}<small>Half of what's unspent. You keep the forecast.</small>`;
+export const killChoice = (run: TrainingRun) => !run.rent
+  ? "Kill the run<small>Your machines did it all, so there's no rent to recover. You keep the forecast.</small>"
+  : `Kill the run, recover ${money(killRefund(run))}<small>Half of what's unspent. You keep the forecast.</small>`;
 
 /** What a run that has just been killed or lost added to the evidence. */
 export function forecastKept(g: Game): string {
@@ -49,7 +59,8 @@ export function forecastKept(g: Game): string {
 /** What to say once a run has been killed or lost. */
 export function unfinishedNews(g: Game): string {
   const { kind, refund, run } = g.lastRun!;
-  const back = kind === "killed" ? `You killed the run and recovered ${money(refund)}, half of what was unspent.` : `The run was lost, and none of its ${money(run.rent)} came back.`;
+  const back = !run.rent ? (kind === "killed" ? "You killed the run. There was no rent to recover." : "The run was lost, and your machines' quarter with it.")
+    : kind === "killed" ? `You killed the run and recovered ${money(refund)}, half of what was unspent.` : `The run was lost, and none of its ${money(run.rent)} came back.`;
   return `${back} ${forecastKept(g)}`;
 }
 

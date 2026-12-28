@@ -7,7 +7,7 @@ import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
-import { boughtNews, buyLine, machinesView, whatBuyingLeaves } from "../src/ui/machines.ts";
+import { boughtNews, buyLine, machinesView, onRun, savingOn, whatBuyingLeaves, whyBusy } from "../src/ui/machines.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
@@ -224,7 +224,7 @@ test("until the shortage starts, everything said about compute is the same whene
   for (let quarter = 1; quarter < CONFIG.shortageLatest; quarter++) {
     const said = (shortage: number) => {
       const g = shortFrom(shortage, quarter);
-      return [rentLine(g, 1000), priceNote(g), trainLabel(g, "text", "Attention", 400), whatItLeaves(g, 400), whatItLeaves(g, 900), buyLine(g), clusterPriceNote(g)];
+      return [rentLine(g, 1000), priceNote(g), trainLabel(g, "text", "Attention", 400), savingOn(owning(quarter, 400, quarter - 1), 400, true), whatItLeaves(g, 400), whatItLeaves(g, 900), buyLine(g), clusterPriceNote(g)];
     };
     assert.deepEqual(said(quarter + 1), said(CONFIG.shortageLatest), `quarter ${quarter}`);
   }
@@ -238,7 +238,7 @@ const owning = (quarter: number, sold: number, ...bought: number[]): Game => ({
 const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 test("Buy says what a cluster costs to buy and run, when it arrives, what it covers and what it would save at today's sales", () => {
-  const rule = "It covers up to $250k a quarter of what serving customers costs, and 5% less each quarter after the first.";
+  const rule = "It gives 250k of compute a quarter, and 5% less each quarter after the first. That can go into a run or an experiment, or save up to $250k of what serving customers costs.";
   assert.equal(buyLine(owning(5, 1200)), `A cluster costs $1.00M, arrives in Q2 2018 and then takes $50k a quarter to run. ${rule} At last quarter's sales it would save $250k a quarter.`);
   assert.match(buyLine(owning(5, 1200, 4)), /it would save another \$63k a quarter\.$/);
   assert.match(buyLine(owning(5, 400, 4)), /it would save nothing more, as the machines you've bought cover it all\.$/);
@@ -271,6 +271,47 @@ test("the view of your machines is empty until you buy some, then shows what the
   assert.equal(view(owning(9, 400, 6, 7, 9, 9)), "Your machines 2 clusters give 463k of compute. Cost $100k a quarter. Saved $200k on serving last quarter. 2 more arrive in Q2 2019.");
 });
 
+test("Train and Experiment say what your machines would save on the job and on customers, or why they can't be used", () => {
+  // Serving cost $100k last quarter, and compute is at 85% of its first price.
+  const g = owning(9, 400, 8);
+  const says = (size: number) => [true, false].map((use) => plain(savingOn(g, size, use)));
+  assert.deepEqual(says(1000), ["Use your machines Do 250k, save $213k", "Leave on customers Save $100k on serving"]);
+  assert.deepEqual(says(50), ["Use your machines Do it all, save $43k", "Leave on customers Save $100k on serving"]);
+  assert.equal(plain(savingOn(owning(9, 0, 8), 50, false)), "Leave on customers Save nothing on serving");
+  assert.equal(whyBusy(g), "");
+  const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  assert.equal(whyBusy(busy), "Your machines are busy until next quarter.");
+  // Without any here, there's no choice to explain.
+  assert.deepEqual([newGame(1), owning(9, 400, 9)].map(whyBusy), ["", ""]);
+  assert.equal(plain(machinesView(busy)), "Your machines 1 cluster gives 250k , all in use. Costs $50k a quarter. New this quarter.");
+});
+
+test("machines go where they save more as the size changes, until the player chooses, and only when they can be used", () => {
+  const g = owning(9, 400, 8);
+  assert.deepEqual([100, 120, 1000].map((size) => onRun(g, size)), [false, true, true]);
+  assert.deepEqual([onRun(g, 100, true), onRun(g, 1000, false)], [true, false]);
+  const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  assert.deepEqual([busy, newGame(1), owning(9, 400, 9)].flatMap((none) => [onRun(none, 1000), onRun(none, 1000, true)]), Array(6).fill(false));
+});
+
+test("what the player reads about a run on their own machines counts only the rent they pay", () => {
+  const g = { ...owning(5, 0, 4), cash: 1100 };
+  assert.equal(rentLine(g, 750, true), "Rent for 500k: <b>$461k</b>, at 92% of the Q1 2017 price.");
+  assert.equal(rentLine(g, 250, true), "Rent today: <b>nothing</b>, as your machines can do it all.");
+  assert.equal(trainLabel(g, "text", "Attention", 750, true), "Train Attention for $461k");
+  assert.equal(trainLabel(g, "image", "Attention", 250, true), "Train Attention on images for no rent");
+  assert.equal(whatItLeaves(g, 750, true), "Leaves $639k: 3.2 quarters of runway.");
+  assert.equal(trainLabel(g, "text", "Attention", 1250, true), "Bet the company");
+  assert.equal(whatItLeaves(g, 1250, true), "<b class=\"bad\">If it fails, the $178k left lasts 0.9 quarters.</b>");
+  const free = apply({ ...smooth(), clusters: [{ bought: 0 }] }, { type: "train", family: "Attention", size: 250, machines: true });
+  assert.match(plain(killChoice(free.run!)), /^Kill the run .*no rent to recover/);
+  assert.match(unfinishedNews(apply(free, { type: "kill" })), /^You killed the run\. There was no rent to recover\. The evidence board/);
+});
+
+test("with no rent to pay, the price of compute is named where it's explained", () => {
+  assert.match(priceNote(shortFrom(19, 12), false), /^The price falls 2% a quarter/);
+});
+
 test("buying says when the machines arrive", () => {
   assert.equal(boughtNews(owning(5, 400, 5)), "Your machines arrive in Q2 2018, and start serving customers then.");
 });
@@ -283,6 +324,19 @@ test("the office shows the machines you own from the quarter they arrive, and th
   assert.deepEqual(shown(3, 5, 8, 9, 9), [0, 3, 2]);
   const sold = { ...owning(9, 400, 3, 5), clusters: [{ bought: 5 }] };
   assert.equal(officeFor(sold).owned, 1, "what's owned now, not what once was");
+});
+
+test("the office shows as rented only the racks that were, not the work your own machines did", () => {
+  const racks = (size: number, machines: boolean, type: "test" | "train" = "test") => {
+    const g = { ...owning(9, 0, 8, 8), cash: 1e4 };
+    return officeFor(apply(g, { type, family: "Attention", size, machines })).racks;
+  };
+  assert.deepEqual([racks(400, false), racks(400, true)], [2, 0], "two clusters do all 400k");
+  assert.deepEqual([racks(900, false), racks(900, true)], [3, 2], "or 500k of 900k");
+  assert.deepEqual([racks(900, false, "train"), racks(900, true, "train"), racks(500, true, "train")], [3, 2, 0]);
+  // The biggest rental stays, whatever the machines do later. A finished or killed run counts as it did while it ran.
+  const later = play({ ...owning(9, 0, 8), cash: 1e4 }, [{ type: "test", family: "Attention", size: 400 }, { type: "train", family: "Attention", size: 250, machines: true }, { type: "kill" }]);
+  assert.deepEqual(later.map((g) => officeFor(g).racks), [0, 2, 2, 2]);
 });
 
 test("the office's description mentions the machines you own, and says which racks are rented", () => {
