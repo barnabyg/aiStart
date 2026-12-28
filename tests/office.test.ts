@@ -208,7 +208,7 @@ test("what's open after a bad run counts machines only if they're here and free"
 });
 
 test("what a bad run leaves out of reach is said too, and nothing is offered that would be refused", () => {
-  const raised = { rounds: [{ amount: 500, quarter: 3 }], board: { target: 180, due: 7, confidence: 3 } };
+  const raised = { rounds: [{ amount: 500, quarter: 3 }], board: { target: 150, due: 7, confidence: 3 } };
   assert.match(plain(optionsAfterRun(afterBadRun({ cash: 100 }))), /With 2 focus: raising up to \$1\.50M\. You can't afford even the smallest run\.$/);
   assert.match(plain(optionsAfterRun(afterBadRun(raised))), /With 2 focus: a run of up to 500k\. You can't raise at the moment\.$/);
   assert.equal(plain(optionsAfterRun(afterBadRun({ ...raised, cash: 10 }))), "Open now: a $90k gig. You can't afford even the smallest run, or raise at the moment.");
@@ -846,5 +846,5 @@ test("a run that was rolled back is compared at the size it came to, and played 
   const spiked = { ...g, run: { ...g.run!, spike: true } };
   g = apply(spiked, { type: "rollBack" });
   while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
-  assert.match(comparedWithLast(g), /^1\.2 times the size of your last run after the rollback, /);
+  assert.match(comparedWithLast(g), /^The same size as your last run after the rollback, /);
 });
