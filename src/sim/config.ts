@@ -149,7 +149,7 @@ export const CONFIG = {
   forecastMargins: [8, 5, 3],
   finalMargin: 2,
   /** How likely a run is to spike when it's up to `safeLeap` times the biggest size so far. */
-  spikeChance: 0.25,
+  spikeChance: 0.3,
   safeLeap: 2,
   /** The same at `wildLeap` times or more. In between it rises evenly with each doubling. */
   spikeChanceMost: 0.5,
@@ -234,7 +234,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 115910,
+  careful: 116552,
   /** "Knows the answer" */
-  knowing: 156467,
+  knowing: 155845,
 };

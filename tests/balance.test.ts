@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
-import { finishedTechniques } from "../src/sim/game.ts";
-import type { Game } from "../src/sim/game.ts";
+import { betsCompany, finishedTechniques } from "../src/sim/game.ts";
+import type { Action, Game } from "../src/sim/game.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player, Summary, Year } from "../src/sim/players.ts";
 
@@ -51,11 +51,14 @@ test("in ordinary play, selling in one market is safe enough and still beats pla
   assert.ok(Math.abs(one.ousted - both.ousted) < 0.05, `ousted ${one.ousted} and ${both.ousted}`);
 });
 
-test("the careful player can afford a run that matches the frontier in every year, in most games, and still fails in some", () => {
+// It raises no more than it needs, which scores best but leaves it poor in 2018 if its first run goes badly. That
+// year used to be in most games too, and the design's targets say why it no longer is.
+test("the careful player can afford a run that matches the frontier in every year but 2018, in most games, and still fails in some", () => {
   const { years, ousted, bankrupt } = run("Experiments at two sizes");
   assert.deepEqual(years.map((y) => y.year), [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]);
-  for (const { year, affords } of years) assert.ok(affords > 0.5, `${year}: ${affords} of games`);
-  assert.ok(ousted + bankrupt > 0, "it should never be sure to survive");
+  for (const { year, affords } of years) assert.ok(affords > (year === 2018 ? 0.2 : 0.5), `${year}: ${affords} of games`);
+  // The target is 2-10%, which is too near what it is to check in this few games.
+  assert.ok(ousted + bankrupt > 0.01, `it should never be sure to survive: lost ${ousted + bankrupt}`);
   assert.ok(ousted + bankrupt < 0.05, `careful play should usually survive: lost ${ousted + bankrupt}`);
 });
 
@@ -70,6 +73,64 @@ test("a second round is for its managers, and a third is a gamble on the market"
 test("killing poor runs and never killing one are both reasonable, even though a killed run returns so little", () => {
   const [never, kills] = [median("Experiments at two sizes"), median("kills poor runs")];
   assert.ok(Math.max(never, kills) <= 1.25 * Math.min(never, kills), `medians within 25%: ${never} and ${kills}`);
+});
+
+test("a player short of money can bet nearly everything on a run, which wins no more than being careful", () => {
+  const bets: number[] = [];
+  /** Notes what each run that bets the company would leave. */
+  class Watched extends Table {
+    override try(a: Action): boolean {
+      const { g } = this;
+      const allowed = super.try(a);
+      if (allowed && a.type === "train" && betsCompany(g, a.budget)) bets.push(g.cash - a.budget);
+      return allowed;
+    }
+  }
+  const games = 100;
+  for (let seed = 0; seed < games; seed++) {
+    const t = new Watched(seed, rollBack);
+    while (!t.g.outcome) {
+      player("bets everything when money is short").quarter(t);
+      t.try({ type: "endQuarter" });
+    }
+  }
+  assert.ok(bets.length > games * 0.9, `bet the company ${bets.length} times`);
+  assert.ok(bets.every((left) => left < 101), `left ${Math.max(...bets)}`);
+  const [bold, careful] = [run("bets everything when money is short"), run("Experiments at two sizes")];
+  assert.ok(Math.abs(bold.median / careful.median - 1) < 0.1, `medians ${bold.median} and ${careful.median}`);
+  assert.ok(bold.ousted + bold.bankrupt < 0.1, `lost ${bold.ousted + bold.bankrupt}`);
+});
+
+test("with $1.1M left, no model and the board waiting, a last $1M run saves some companies and waiting saves none", () => {
+  const { quarter } = player("bets everything when money is short");
+  class Waits extends Table {
+    override try(a: Action): boolean {
+      return a.type !== "train" && super.try(a);
+    }
+  }
+  const finish = (t: Table) => {
+    while (!t.g.outcome) {
+      quarter(t);
+      t.try({ type: "endQuarter" });
+    }
+    return t.g.outcome === "finished";
+  };
+  const games = 300;
+  let [saved, waited] = [0, 0];
+  for (let seed = 0; seed < games; seed++) {
+    const waits = new Waits(seed, rollBack);
+    while (waits.g.quarter < 9) {
+      quarter(waits);
+      waits.try({ type: "endQuarter" });
+    }
+    waits.g = { ...waits.g, cash: 1100 };
+    const bets = new Table(seed, rollBack);
+    Object.assign(bets, { g: waits.g, family: { ...waits.family } });
+    if (finish(bets)) saved++;
+    if (finish(waits)) waited++;
+  }
+  assert.ok(saved > games * 0.3 && saved < games * 0.8, `the bet saved ${saved} of ${games}`);
+  assert.equal(waited, 0);
 });
 
 test("ordinary play beats playing safe, and usually survives", () => {

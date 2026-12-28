@@ -288,7 +288,7 @@ test("a spike must be answered, and rolling back costs 40% of the budget's effec
 
 test("a run beyond twice the biggest size so far is likelier to spike, up to half the time at 16 times", () => {
   // Nothing tried yet counts as $200k, the smallest run.
-  const expected: [budget: number, chance: number][] = [[200, 0.25], [400, 0.25], [800, 1 / 3], [1600, 5 / 12], [3200, 0.5], [32000, 0.5]];
+  const expected: [budget: number, chance: number][] = [[200, 0.3], [400, 0.3], [800, 11 / 30], [1600, 13 / 30], [3200, 0.5], [32000, 0.5]];
   for (const [budget, chance] of expected) {
     near(spikeChance(newGame(1), budget), chance);
     let spikes = 0;
@@ -306,13 +306,13 @@ test("the leap is from the biggest experiment or finished run of that modality, 
   const chances = (g: Game) => [spikeChance(g, 6400), spikeChance(g, 6400, "image")];
   const go: Action = { type: "continue" };
   // A tiny experiment is no worse than having done nothing.
-  near(spikeChance(apply(start, { type: "test", family: "Recurrent", budget: 30 }), 400), 0.25);
+  near(spikeChance(apply(start, { type: "test", family: "Recurrent", budget: 30 }), 400), 0.3);
   const tested = play(start, { type: "test", family: "Recurrent", budget: 1600 }, { type: "test", family: "Recurrent", budget: 50 });
-  near(chances(tested)[0]!, 1 / 3);
+  near(chances(tested)[0]!, 11 / 30);
   near(chances(tested)[1]!, 0.5);
   const finished = play(start, atSize(400), go, go, go);
-  near(spikeChance(finished, 800), 0.25);
-  near(spikeChance(finished, 1600), 1 / 3);
+  near(spikeChance(finished, 800), 0.3);
+  near(spikeChance(finished, 1600), 11 / 30);
 });
 
 test("a killed or lost run doesn't count towards the biggest size so far", () => {
@@ -328,13 +328,13 @@ test("a killed or lost run doesn't count towards the biggest size so far", () =>
 test("the smallest runs keep the usual chance of a spike, however big the team and however dear the modality", () => {
   const g = { ...newGame(1), quarter: MODALITIES.video.opens, researchers: 12 };
   for (const modality of ["text", "video"] as const) {
-    near(spikeChance(g, 200, modality), 0.25);
-    near(spikeChance(g, 400, modality), 0.25);
-    near(spikeChance(g, 800, modality), 1 / 3);
+    near(spikeChance(g, 200, modality), 0.3);
+    near(spikeChance(g, 400, modality), 0.3);
+    near(spikeChance(g, 800, modality), 11 / 30);
   }
   // Size is what a budget comes to, so a bigger team makes the same money a bigger leap.
   const tested = play({ ...newGame(1), cash: 1e5 }, { type: "test", family: "Attention", budget: 400 });
-  near(spikeChance({ ...tested, researchers: 12 }, 800), 1 / 3);
+  near(spikeChance({ ...tested, researchers: 12 }, 800), 11 / 30);
 });
 
 test("pushing on either costs nothing or loses the run", () => {

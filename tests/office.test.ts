@@ -185,18 +185,18 @@ test("the kill button says what would come back", () => {
 
 test("the player is told the chance of a spike before committing, and why it's raised", () => {
   const start = { ...newGame(1), cash: 1e5, quarter: MODALITIES.video.opens };
-  assert.equal(spikeLine(start, "text", 400), "Spike chance 25%.");
-  assert.equal(spikeLine(start, "text", 1600), "Spike chance 42%: 8 times the smallest run.");
+  assert.equal(spikeLine(start, "text", 400), "Spike chance 30%.");
+  assert.equal(spikeLine(start, "text", 1600), "Spike chance 43%: 8 times the smallest run.");
   const tried = apply(start, { type: "test", family: "Recurrent", budget: 500 });
-  assert.equal(spikeLine(tried, "text", 1000), "Spike chance 25%.");
-  assert.equal(spikeLine(tried, "text", 1200), "Spike chance 27%: 2.4 times the biggest you've finished.");
+  assert.equal(spikeLine(tried, "text", 1000), "Spike chance 30%.");
+  assert.equal(spikeLine(tried, "text", 1200), "Spike chance 32%: 2.4 times the biggest you've finished.");
   assert.equal(spikeLine(tried, "text", 32000), "Spike chance 50%: 64 times the biggest you've finished.");
   // What was tried on text says nothing about images.
-  assert.equal(spikeLine(tried, "image", 1600), "Spike chance 42%: 8 times the smallest run on images.");
+  assert.equal(spikeLine(tried, "image", 1600), "Spike chance 43%: 8 times the smallest run on images.");
   assert.equal(spikeLine(apply(start, { type: "test", modality: "image", family: "Recurrent", budget: 500 }), "image", 2000),
-    "Spike chance 33%: 4 times the biggest you've finished.");
+    "Spike chance 37%: 4 times the biggest you've finished.");
   // A dear modality is judged by what the budget comes to there, for the smallest run too.
-  assert.equal(spikeLine(start, "video", 400), "Spike chance 25%.");
+  assert.equal(spikeLine(start, "video", 400), "Spike chance 30%.");
 });
 
 test("what's said about the chance of a spike is the same whatever the hidden truth is", () => {
@@ -406,7 +406,7 @@ test("before a run, the likely score is shown beside your best model and the bes
   assert.match(text(likelyFigures(g, "Attention", 400, "text")), /^Likely score 30\.0 ±4\.1 Your best 41\.2 Best rival 40\.0 .*two runs in three.*spike/);
   assert.match(text(likelyFigures(g, "Attention", 800, "text")), /^Likely score 36\.0 ±5\.1 /, "it changes with the budget");
   assert.match(text(likelyFigures(g, "Attention", 400, "image")), /^Likely score 12\.0 ±4\.1 Your best None Best rival 10\.0 /);
-  assert.equal(likelyWords(g, "Attention", 800, "text"), "likely score 36.0, give or take 5.1, spike chance 25%");
+  assert.equal(likelyWords(g, "Attention", 800, "text"), "likely score 36.0, give or take 5.1, spike chance 30%");
 });
 
 test("without evidence there's no likely score, and the player is told why", () => {
@@ -414,7 +414,7 @@ test("without evidence there's no likely score, and the player is told why", () 
   assert.match(likelyFigures(g, "Recurrent", 400, "text"), /You haven't tried Recurrent yet\./);
   assert.match(likelyFigures(g, "Attention", 400, "image"), /You haven't tried Attention on images yet/);
   for (const html of [likelyFigures(g, "Recurrent", 400, "text"), likelyFigures(g, "Attention", 400, "image")]) assert.doesNotMatch(html, /±|two runs in three/);
-  assert.equal(likelyWords(g, "Recurrent", 400, "text"), "no likely score, spike chance 25%");
+  assert.equal(likelyWords(g, "Recurrent", 400, "text"), "no likely score, spike chance 30%");
   assert.match(likelyFigures(g, "Recurrent", 32000, "text"), /tried Recurrent yet\. Spike chance 50%: /);
 });
 

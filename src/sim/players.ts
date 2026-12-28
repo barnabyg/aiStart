@@ -5,8 +5,8 @@
 import { CONFIG as C, FAMILIES, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
-  apply, baseServingCost, bestModel, blocked, burn, effectiveBudget, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  isFinished, marketSize, maxRaise, missingFor, modalityOf, newGame, onSale, openModalities, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
+  apply, baseServingCost, bestModel, blocked, burn, consultFee, effectiveBudget, engineerBoost, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
+  isFinished, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, onSale, openModalities, projectLimit, projectOf, quality, rivalQuality, runway, servingCost, servingCostAt,
   shareAt, spareNextQuarter, stepCost, trueCapability,
 } from "./game.ts";
 import type { Action, Game, TrainingRun } from "./game.ts";
@@ -206,9 +206,11 @@ interface Plan {
   adds?: AddedModality[];
   /** Puts launching ahead of everything else, and never waits for a product to pay its way. */
   rush?: boolean;
+  /** Bets nearly everything on a run whenever money is short and it's behind the best rival, instead of keeping enough to pay the bills. */
+  bets?: boolean;
 }
 
-const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, rounds: 2, raiseUpTo: 650, study: byReadings };
+const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, rounds: 2, raiseUpTo: 550, study: byReadings };
 
 /** Raises a first round and never another. */
 const raiseOnce = (t: Table, upTo: number) =>
@@ -219,6 +221,9 @@ const BUDGETS = { first: 1600, any: 32000 };
 
 /** How far ahead of the best rival it aims with any other run, cash allowing. Big runs a few years apart beat small ones often. */
 const AIM = 32;
+
+/** Money is short with fewer quarters of runway than this. What a bet then leaves is just enough for the starting team to launch what comes out. */
+const LAST_BET = { runway: 8, leaves: 100 };
 
 /** What it asks for in a later round. It wants the managers, and its shares are worth more to it than the cash. */
 const LATER_ROUND = 250;
@@ -293,10 +298,13 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const model = bestModel(g);
     const family = t.family.text!;
     const most = !model ? BUDGETS.first : last ? BUDGETS.any : Math.min(BUDGETS.any, budgetFor(g, family, frontierAt(g.quarter, model.modality) + AIM));
+    const bets = plan.bets && !last && runway(g) < LAST_BET.runway && !matchesRival(g, "text");
     // Until something sells, it keeps enough back to launch.
-    const budget = Math.floor(Math.min(most, spendable(g) - (g.products.length ? 0 : C.launchCost)));
+    const budget = Math.floor(bets ? g.cash - LAST_BET.leaves : Math.min(most, spendable(g) - (g.products.length ? 0 : C.launchCost)));
     if (budget < C.trainMinBudget) return;
-    if (model) {
+    if (bets) {
+      if (model && expected(g, family, effectiveBudget(g, budget)) <= model.score) return;
+    } else if (model) {
       if (expected(g, family, effectiveBudget(g, budget)) < model.score + 3) return;
       if (!last && (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained.text! < 3)) return;
     }
@@ -339,13 +347,22 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     if (t.g.models.length && !t.g.products.length) {
       if (plan.oneMarket && !t.g.scouting.length && t.g.cash >= burn(t.g) + C.scoutCost + C.launchCost) t.try({ type: "scout" });
       const product = anyModelRuns(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS));
-      if (t.g.cash - C.launchCost + income(t.g, product) * 0.7 >= burn(t.g)) t.try({ type: "launch", product });
+      if (coversLaunch(product)) while (t.g.cash < C.launchCost && t.g.focus > FOCUS_COST.launch && t.try({ type: "consult" }));
+      if (coversLaunch(product)) t.try({ type: "launch", product });
     }
     for (const product of waiting()) afford({ type: "launch", product }, C.launchCost, 1);
     if (!plan.rush) return;
     afford({ type: "update" }, C.updateCost, 1);
     for (const product of waiting()) afford({ type: "launch", product }, C.launchCost, 1);
     if (waiting().length > spareNextQuarter(t.g)) hireEngineer(1);
+  }
+
+  /** Whether it could pay this quarter's bills after its first launch, with gigs for the rest of its focus. */
+  function coversLaunch(product: ProductId): boolean {
+    const { g } = t;
+    const gigs = Array.from({ length: Math.max(0, g.focus - FOCUS_COST.launch) }, (_, i) => consultFee({ ...g, gigs: g.gigs + i })).reduce((a, b) => a + b, 0);
+    // The engineer is already on the payroll, and a new product may sell less than it seems.
+    return g.cash + gigs - C.launchCost + (income(g, product) + C.engineerSalary) * 0.7 >= burn(g);
   }
 
   function hireEngineer(quarters: number) {
@@ -446,7 +463,9 @@ export const PLAYERS: Player[] = [
   { name: "Experiments at two sizes", quarter: CAREFULLY },
   { name: "  … and pushes through spikes", quarter: CAREFULLY, onRun: pushOn },
   { name: "  … and kills poor runs", quarter: CAREFULLY, onRun: killBad },
-  { name: "  … and sells in one market", quarter: wholeGame({ ...CAREFUL, oneMarket: true }) },
+  { name: "  … and bets everything when money is short", quarter: wholeGame({ ...CAREFUL, bets: true }) },
+  // With only one market to live off, it does best with more behind it.
+  { name: "  … and sells in one market", quarter: wholeGame({ ...CAREFUL, oneMarket: true, raiseUpTo: 850 }) },
   { name: "  … and only retrains", quarter: wholeGame({ ...CAREFUL, study: null }) },
   { name: "  … and raises only once", quarter: wholeGame({ ...CAREFUL, rounds: 1 }) },
   { name: "  … and raises a third round", quarter: wholeGame({ ...CAREFUL, rounds: 3 }) },
