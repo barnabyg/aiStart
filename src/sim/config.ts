@@ -151,6 +151,8 @@ export const CONFIG = {
   spikeChance: 0.25,
   rollbackKeeps: 0.6,
   pushOnSurvival: 0.5,
+  /** The share of a run's unspent budget that comes back if it's killed. */
+  killReturns: 0.5,
 
   /** One step of a project. */
   researchCost: 50,

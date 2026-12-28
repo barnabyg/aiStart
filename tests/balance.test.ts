@@ -67,6 +67,11 @@ test("a second round is for its managers, and a third is a gamble on the market"
   assert.ok(third.ousted > careful.ousted * 5, `ousted ${third.ousted} against ${careful.ousted}`);
 });
 
+test("killing poor runs and never killing one are both reasonable, even though a killed run returns so little", () => {
+  const [never, kills] = [median("Experiments at two sizes"), median("kills poor runs")];
+  assert.ok(Math.max(never, kills) <= 1.25 * Math.min(never, kills), `medians within 25%: ${never} and ${kills}`);
+});
+
 test("ordinary play beats playing safe, and usually survives", () => {
   const ordinary = run("Ordinary play");
   assert.ok(ordinary.median > run("Only consults").median * 1.3, `median ${ordinary.median}`);

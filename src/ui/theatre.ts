@@ -8,6 +8,7 @@ import type { Game, RunResult, TrainingRun } from "../sim/game.ts";
 import { money, score } from "./format.ts";
 import { still } from "./motion.ts";
 import type { RunMood } from "./office.ts";
+import { forecastKept, killChoice } from "./runs.ts";
 
 type Pt = [progress: number, loss: number];
 /** One continuous stretch of the curve. `hot` is the range of points where the loss is out of control. */
@@ -32,6 +33,8 @@ export class Theatre {
   segments: Segment[] = [];
   drawn = 0;
   private pushing = false;
+  /** What a lost run left on the evidence board. */
+  private kept = "";
   private frame = 0;
   private repaint: () => void;
   private readonly rival: number;
@@ -94,6 +97,7 @@ export class Theatre {
     }
     if (g.run) this.run = g.run;
     else this.result = g.lastRun;
+    if (this.result?.kind === "lost") this.kept = forecastKept(g);
   }
 
   skip() {
@@ -204,7 +208,7 @@ export class Theatre {
       return `<p class="run-status">${this.pushing ? "Pushing on. Will it come back down?" : "Training…"}</p><button class="ghost" data-run="skip">Skip ahead</button>`;
     }
     if (result?.kind === "lost") {
-      return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.budget)} is gone and there is no model.</p>
+      return `<h3>The run is lost</h3><p>The loss never came back down. All ${money(run.budget)} is gone and there is no model.</p><p>${this.kept}</p>
         <button class="primary" data-run="close">Back to the company</button>`;
     }
     if (result?.kind === "finished") {
@@ -216,8 +220,7 @@ export class Theatre {
         ${result.adopted ? "" : "It doesn't beat the model you already have, so you'll keep using that one."}</p>
         <button class="primary" data-run="close">Back to the company</button>`;
     }
-    const refund = money(run.budget * (1 - run.stage / PARTS));
-    const kill = `<button class="ghost" data-run="kill">Kill the run, recover ${refund}</button>`;
+    const kill = `<button class="ghost" data-run="kill">${killChoice(run)}</button>`;
     if (run.spike) {
       return `<h3 class="alarm">The loss has spiked</h3>
         <p>Before this, the forecast was ${score(f.value)} ±${f.margin}.</p>

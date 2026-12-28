@@ -59,10 +59,14 @@ const bestBy = (score: (f: Family) => number) =>
 /** Everything measured of a family in one modality. */
 const evidenceOf = (g: Game, family: Family, modality: Modality) => g.evidence.filter((e) => e.modality === modality && e.family === family);
 
-/** What a family should score at a size, from a straight line through everything seen of it. */
+/** How many experiments have been done in one modality. */
+const testsOf = (g: Game, modality: Modality) => g.evidence.filter((e) => e.kind === "test" && e.modality === modality).length;
+
+/** What a family should score at a size, from a straight line through everything seen of it, trusting what has the smaller margin more. */
 function expected(g: Game, family: Family, effective: number, modality: Modality = "text"): number {
-  const seen = evidenceOf(g, family, modality).map((e) => ({ x: Math.log2(e.effective), y: e.reading }));
-  const mean = (of: (p: { x: number; y: number }) => number) => seen.reduce((sum, p) => sum + of(p), 0) / seen.length;
+  const seen = evidenceOf(g, family, modality).map((e) => ({ x: Math.log2(e.effective), y: e.reading, weight: 1 / e.margin ** 2 }));
+  const total = seen.reduce((sum, p) => sum + p.weight, 0);
+  const mean = (of: (p: { x: number; y: number }) => number) => seen.reduce((sum, p) => sum + of(p) * p.weight, 0) / total;
   const [x, y] = [mean((p) => p.x), mean((p) => p.y)];
   const spread = mean((p) => (p.x - x) ** 2);
   // Results at only one size say nothing about the slope, so assume a middling one.
@@ -248,7 +252,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   const afford = (a: Action, cost: number, quarters: number) =>
     runway(t.g, t.g.cash - cost) >= Math.min(quarters, C.quarters + 1 - t.g.quarter) && t.try(a);
 
-  const tests = FAMILIES.flatMap((family) => plan.sizes.map((budget): Action => ({ type: "test", family, budget }))).slice(t.g.evidence.length);
+  const tests = FAMILIES.flatMap((family) => plan.sizes.map((budget): Action => ({ type: "test", family, budget }))).slice(testsOf(t.g, "text"));
   if (!t.g.models.length && !t.family.text && tests.length) {
     for (const test of tests.slice(0, C.focus)) t.try(test);
     return;
@@ -305,8 +309,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     if (!openModalities(t.g).includes(modality)) return;
     if (!t.family[modality]) {
       const tests = FAMILIES.flatMap((family) => sizes.map((budget): Action => ({ type: "test", modality, family, budget })));
-      const done = t.g.evidence.filter((e) => e.modality === modality).length;
-      for (const test of tests.slice(done)) if (!afford(test, sizes.at(-1)!, 2)) return;
+      for (const test of tests.slice(testsOf(t.g, modality))) if (!afford(test, sizes.at(-1)!, 2)) return;
       t.family[modality] = plan.pick(t, modality);
     }
     const { g } = t;

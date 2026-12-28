@@ -23,6 +23,9 @@ function runWith(spike: boolean): Game {
   }
 }
 
+/** The seed of a game whose opening training run never spikes. */
+const calmSeed = () => runWith(false).seed;
+
 /** A company holding a model of known capability. */
 function withModel(capability: number, seed = 1): Game {
   const g = newGame(seed);
@@ -196,11 +199,58 @@ test("a clean run pauses three times, then yields a model close to its true capa
   assert.equal(g.focus, 1);
 });
 
-test("killing a run refunds the unspent budget but not the focus", () => {
-  const first = apply(runWith(false), { type: "kill" });
-  assert.deepEqual([first.cash, first.focus, bestModel(first)], [600 + 300, 1, null]);
-  const third = play(runWith(false), { type: "continue" }, { type: "continue" }, { type: "kill" });
-  assert.equal(third.cash, 600 + 100);
+test("killing a run returns half of the unspent budget and none of the focus", () => {
+  // The bet the design is built round: $1M of the last $1.1M.
+  const bet = apply({ ...newGame(calmSeed()), cash: 1100 }, { ...train, budget: 1000 } as Action);
+  const kill: Action = { type: "kill" }, go: Action = { type: "continue" };
+  const killed = [play(bet, kill), play(bet, go, kill), play(bet, go, go, kill)];
+  assert.deepEqual(killed.map((g) => g.cash), [475, 350, 225]);
+  assert.deepEqual(killed.map((g) => g.lastRun!.refund), [375, 250, 125]);
+  assert.deepEqual(killed.map((g) => g.focus), [1, 1, 1]);
+});
+
+test("a killed run leaves its last forecast as evidence, sharper the later it ended, and no model", () => {
+  const bet = runWith(false);
+  const kill: Action = { type: "kill" }, go: Action = { type: "continue" };
+  for (const [i, margin] of [8, 5, 3].entries()) {
+    const running = play(bet, ...Array<Action>(i).fill(go));
+    const killed = apply(running, kill);
+    assert.deepEqual(killed.evidence, [{
+      kind: "unfinished", modality: "text", family: "Attention", effective: 400, cost: 400, reading: running.run!.forecasts[i]!.value, margin, quarter: 1,
+    }]);
+    assert.deepEqual([killed.models, killed.secret.capabilities, bestModel(killed)], [[], [], null]);
+    assert.equal(blocked(killed, { type: "launch", product: "api" }), "Train a model first.");
+  }
+});
+
+test("an unfinished run counts at the size it came to: after a rollback, with more researchers and for a dear modality", () => {
+  const back = apply(runWith(true), { type: "rollBack" });
+  const killed = apply(back, { type: "kill" });
+  const [e] = killed.evidence;
+  near(e!.effective, 240);
+  assert.deepEqual([e!.reading, e!.margin, e!.cost, killed.cash], [back.run!.forecasts[0]!.value, 8, 400, 750]);
+  // Two more researchers make a run go 20% further, and video takes three times text's budget.
+  const film = play({ ...newGame(calmSeed()), quarter: MODALITIES.video.opens, researchers: 4 }, { ...train, modality: "video", budget: 300 } as Action, { type: "kill" });
+  near(film.evidence[0]!.effective, 120);
+  assert.equal(film.evidence[0]!.modality, "video");
+});
+
+test("a failed run gives the next one nothing: no discount, no bonus and no better luck", () => {
+  const killed = apply(runWith(false), { type: "kill" });
+  const lost = ((): Game => {
+    for (let seed = 1; ; seed++) {
+      const g = apply(newGame(seed), train);
+      const next = g.run!.spike && apply(g, { type: "pushOn" });
+      if (next && !next.run) return next;
+    }
+  })();
+  for (const failed of [killed, lost]) {
+    const after = { ...failed, cash: 1000, focus: 3 };
+    // The same company with the same dice, had the run never happened.
+    const never = { ...newGame(after.seed), rng: after.rng };
+    const again = apply(after, train), first = apply(never, train);
+    assert.deepEqual([again.run, again.secret.run, again.cash, again.focus], [first.run, first.secret.run, first.cash, first.focus]);
+  }
 });
 
 test("a spike must be answered, and rolling back costs 40% of the budget's effect", () => {
@@ -223,7 +273,9 @@ test("pushing on either costs nothing or loses the run", () => {
       assert.equal(next.secret.run!.final, g.secret.run!.final);
     } else {
       seen.lost++;
-      assert.deepEqual([next.lastRun!.kind, next.cash, bestModel(next)], ["lost", 600, null]);
+      assert.deepEqual([next.lastRun!.kind, next.cash, next.models], ["lost", 600, []]);
+      const { value, margin } = g.run!.forecasts.at(-1)!;
+      assert.deepEqual(next.evidence.map((e) => [e.kind, e.effective, e.reading, e.margin]), [["unfinished", 400, value, margin]]);
     }
   }
   assert.ok(seen.lost > 5 && seen.fine > 5, JSON.stringify(seen));

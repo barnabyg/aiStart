@@ -189,11 +189,15 @@ Each modality's settings are in `MODALITIES` in `src/sim/config.ts`: when it ope
 The run plays out within the turn, as a loss curve drawn in four parts with three pauses.
 
 1. At each pause you see a forecast of final capability. It narrows from ±8 to ±5 to ±3.
-2. You choose to **continue** or **kill**. Killing refunds the unspent budget but not the focus.
+2. You choose to **continue** or **kill**. The computers are booked up front, so killing returns only half of the unspent budget, and none of the focus. A $1M run started with $1.1M leaves $475k at the first pause, $350k at the second and $225k at the third. The button shows what would come back.
 3. One run in four hits a **spike**. You then choose to:
    - **Roll back**: lose 40% of the budget's effect.
    - **Push on**: a coin flip between no harm and losing the whole run.
 4. The finished model's score is shown as a range. Its true value emerges through sales.
+
+**A run that's killed or lost leaves its last forecast on the evidence board**, with that forecast's margin, so the later it ended the sharper the evidence. It counts at the size it was forecast for, after any rollback. It's drawn as an outline with a dashed ring, and called an unfinished run in the table and to a screen reader. It never counts as a model, and nothing else carries over: a later run gets no bonus, discount or extra luck. The message afterwards says what came back and what the board gained.
+
+The share returned is `killReturns` in `CONFIG`.
 
 A new model goes straight into every live product it would be better for. That usually means one that scores higher, but a lower score can be made up by techniques. Otherwise it isn't used.
 
@@ -240,8 +244,8 @@ Every ± is a typical error: about two readings in three land inside it.
 | Trusts cheap experiments | 0% | 1% | 31,501 | 43,009 | 0% | 3.8 | 1.1 | 0% | 33% |
 | Always picks Attention | 0% | 0% | 70,571 | 164,446 | 34% | 3.0 | 1.1 | 0% | 36% |
 | Experiments at two sizes | 0% | 0% | 117,961 | 133,431 | 74% | 3.7 | 1.2 | 0% | 29% |
-|   … and pushes through spikes | 0% | 12% | 114,876 | 134,690 | 74% | 3.7 | 1.2 | 0% | 29% |
-|   … and kills poor runs | 0% | 3% | 117,806 | 133,356 | 74% | 3.7 | 1.3 | 0% | 29% |
+|   … and pushes through spikes | 0% | 12% | 114,929 | 134,717 | 74% | 3.7 | 1.2 | 0% | 29% |
+|   … and kills poor runs | 0% | 3% | 117,616 | 133,367 | 74% | 3.7 | 1.3 | 0% | 29% |
 |   … and sells in one market | 0% | 29% | 52,218 | 64,135 | 74% | 3.6 | 1.1 | 0% | 30% |
 |   … and only retrains | 0% | 5% | 71,272 | 82,461 | 74% | 3.7 | 0.4 | 0% | 73% |
 |   … and raises only once | 0% | 1% | 119,294 | 134,988 | 74% | 3.0 | 1.2 | 0% | 31% |
@@ -330,7 +334,7 @@ What it shows:
 - **A third modality is a matter of taste.** Images and video together score within 1% of video alone, with more to do. Trying everything keeps a company busy to the end and still beats staying with text by about 24%, but costs 11–12% against video alone.
 - In ordinary play, going into images makes no difference to a company that already sells in both markets. For one that sells in a single market it's worth about 36%, because the image generator is also a way into Consumer. These two were tried apart from the table.
 - Ordinary play has a median of about 7,400 and is ousted in 15–17% of games, so the longer game is about as winnable for a beginner as the shorter one was.
-- Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs makes no real difference to the median.
+- Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs makes no real difference to the median, even though it returns only half of what's unspent.
 - A player that does everything well is almost never ousted or bankrupt. The danger is all in learning the game.
 
 What it doesn't show:
@@ -387,7 +391,7 @@ One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
-- **Left, below:** the evidence board, with two views. One plots every experiment and run by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. For video the budget axis shows what each budget counts as. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
+- **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. For video the budget axis shows what each budget counts as. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
 - **Centre:** available actions and remaining focus. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with a bigger budget matters more than any one score and, once images open, that each modality needs its own experiments. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale the list and the revenue chart are drawn closer together. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs goes then, as it's also beside Launch, and the chart makes way while a product is open.
 - **Overlay:** the training run.

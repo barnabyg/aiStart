@@ -7,20 +7,29 @@ import { money, quarterName, score } from "./format.ts";
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /** Each family has a colour and a shape, so neither carries identity alone. */
-export function marker(family: Family, x: number, y: number, r = 5): string {
-  const c = `class="m-${family}"`;
+export function marker(family: Family, x: number, y: number, r = 5, hollow = false): string {
+  const c = `class="${hollow ? `hollow s-${family}` : `m-${family}`}"`;
   if (family === "Recurrent") return `<circle ${c} cx="${x}" cy="${y}" r="${r}"/>`;
   if (family === "Convolutional") return `<rect ${c} x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 2}"/>`;
   return `<path ${c} d="M${x} ${y - r * 1.25}L${x + r * 1.2} ${y + r}L${x - r * 1.2} ${y + r}Z"/>`;
 }
 
-export const legend = () =>
-  `<ul class="legend">${FAMILIES.map(
+const ring = (kind: Evidence["kind"], x: number, y: number, r = 10) =>
+  kind === "test" ? "" : `<circle class="run-ring${kind === "unfinished" ? " unfinished" : ""}" cx="${x}" cy="${y}" r="${r}"/>`;
+
+/** What the board's marks mean. Unfinished runs are explained once there's one to see. */
+export function legend(g: Game, modality: Modality): string {
+  const runKey = (kind: Evidence["kind"], name: string) =>
+    `<li><svg width="18" height="14" aria-hidden="true">${ring(kind, 9, 7, 6)}</svg>${name}</li>`;
+  return `<ul class="legend">${FAMILIES.map(
     (f) => `<li><svg width="14" height="14" aria-hidden="true">${marker(f, 7, 7, 4.5)}</svg>${f}</li>`,
-  ).join("")}<li><svg width="18" height="14" aria-hidden="true"><circle class="run-ring" cx="9" cy="7" r="6"/></svg>Full run</li></ul>`;
+  ).join("")}${runKey("run", KINDS.run)}${evidenceOn(g, modality).some((e) => e.kind === "unfinished") ? runKey("unfinished", KINDS.unfinished) : ""}</ul>`;
+}
+
+const KINDS: Record<Evidence["kind"], string> = { test: "Experiment", run: "Full run", unfinished: "Unfinished run" };
 
 const describe = (e: Evidence) =>
-  `${e.family}, ${e.kind === "run" ? "full run" : "experiment"} at ${money(e.effective)}${MODALITIES[e.modality].trainingCost === 1 ? "" : `, for ${money(e.cost)}`}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
+  `${e.family}, ${KINDS[e.kind].toLowerCase()}${e.kind === "unfinished" ? ", last forecast" : ""} at ${money(e.effective)}${MODALITIES[e.modality].trainingCost === 1 ? "" : `, for ${money(e.cost)}`}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
 
 /** Readings only compare within a modality, so evidence is shown for one at a time. */
 const evidenceOn = (g: Game, modality: Modality) => g.evidence.filter((e) => e.modality === modality);
@@ -44,7 +53,7 @@ interface Box { x0: number; x1: number; y0: number; y1: number }
 export function evidenceBoard(g: Game, { width: W, height: H, modality = "text", plan = null, reveal = false, from = g }: BoardOptions): string {
   const evidence = evidenceOn(g, modality);
   const L = 34, R = 14, T = 24, B = 38;
-  const top = Math.max(60, ...evidence.map((e) => e.reading + 6), frontierAt(g.quarter, modality) + 6);
+  const top = Math.max(60, ...evidence.map((e) => e.reading + Math.max(6, e.margin + 1)), frontierAt(g.quarter, modality) + 6);
   const xMax = Math.max(3200, plan?.effective ?? 0, ...evidence.map((e) => e.effective)) * 1.1;
   // A small budget counts as very little in a modality that takes more to get as far.
   const xMin = Math.min(25, 0.9 * (plan?.effective ?? 25), ...evidence.map((e) => 0.9 * e.effective));
@@ -63,7 +72,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   // Readings that would land on top of each other step sideways, oldest nearest the true position.
   const placed: Box[] = [];
   const spots = evidence.map((e) => {
-    const [cx, cy, r] = [x(e.effective), y(Math.max(y0 + 1, e.reading)), e.kind === "run" ? 10 : 6];
+    const [cx, cy, r] = [x(e.effective), y(Math.max(y0 + 1, e.reading)), e.kind === "test" ? 6 : 10];
     const boxAt = (dx: number) => ({ x0: cx + dx - r, x1: cx + dx + r, y0: cy - r, y1: cy + r });
     const step = [0, 12, -12, 24, -24].find((dx) => !placed.some((p) => overlaps(p, boxAt(dx)))) ?? 0;
     placed.push(boxAt(step));
@@ -100,8 +109,8 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   const known = evidenceOn(from, modality).length;
   const marks = spots.map(({ e, cx, cy }, i) => `<g class="mark ${i >= known ? "fresh" : ""}" tabindex="0" role="img" aria-label="${esc(describe(e))}" data-tip="${esc(describe(e))}">
-      <line class="bar s-${e.family}" x1="${cx}" x2="${cx}" y1="${y(e.reading + e.margin)}" y2="${y(e.reading - e.margin)}"/>
-      <g class="point">${e.kind === "run" ? `<circle class="run-ring" cx="${cx}" cy="${cy}" r="10"/>` : ""}${marker(e.family, cx, cy)}</g>
+      <line class="bar s-${e.family}" x1="${cx}" x2="${cx}" y1="${y(e.reading + e.margin)}" y2="${y(Math.max(y0, e.reading - e.margin))}"/>
+      <g class="point">${ring(e.kind, cx, cy)}${marker(e.family, cx, cy, 5, e.kind === "unfinished")}</g>
       <circle class="hit" cx="${cx}" cy="${cy}" r="14"/></g>`).join("");
 
   const empty = !blank ? "" : `<text class="empty" x="${middle}" y="${y(38)}" text-anchor="middle">No evidence yet.<tspan x="${middle}" dy="20">Experiment to plot your first reading.</tspan></text>`;
@@ -117,7 +126,7 @@ export function evidenceTable(g: Game, modality: Modality = "text"): string {
   if (!evidence.length) return `<p class="quiet">No evidence yet.</p>`;
   const rows = evidence.sort((a, b) => a.family.localeCompare(b.family) || a.effective - b.effective);
   return `<div class="tablewrap"><table><thead><tr><th>Architecture</th><th>Kind</th><th>${budgetWord(modality)}</th><th>Capability</th><th>When</th></tr></thead><tbody>${rows
-    .map((e) => `<tr><td>${e.family}</td><td>${e.kind === "run" ? "Full run" : "Experiment"}</td><td>${money(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
+    .map((e) => `<tr><td>${e.family}</td><td>${KINDS[e.kind]}</td><td>${money(e.effective)}</td><td>${score(e.reading)} ±${e.margin}</td><td>${quarterName(e.quarter)}</td></tr>`)
     .join("")}</tbody></table></div>`;
 }
 
