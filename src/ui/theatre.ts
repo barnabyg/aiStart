@@ -229,7 +229,7 @@ export class Theatre {
       return `<h3 class="alarm">The loss has spiked</h3>
         <p>Before this, the forecast was ${score(f.value)} ±${f.margin}.</p>
         <div class="choices">
-          <button class="primary" data-run="rollBack">Roll back<small>Safe, but wastes ${Math.round((1 - C.rollbackKeeps) * 100)}% of the budget's effect</small></button>
+          <button class="primary" data-run="rollBack">Roll back<small>Safe, but wastes ${Math.round((1 - C.rollbackKeeps) * 100)}% of the run's effect</small></button>
           <button class="danger" data-run="pushOn">Push on<small>A coin flip on the whole run</small>
             <span class="odds"><span>It recovers</span><span>All ${money(run.rent)} is lost</span></span></button>
           ${kill}</div>`;

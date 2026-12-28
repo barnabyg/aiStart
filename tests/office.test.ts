@@ -5,10 +5,11 @@ import type { Market, ProductId } from "../src/sim/config.ts";
 import { apply, newGame } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Model } from "../src/sim/game.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
+import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { describeOffice, officeFor, remarkFor } from "../src/ui/office.ts";
-import { comparedWithLast, killChoice, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
+import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
 import { rivalIsGuess, techniqueBoard } from "../src/ui/techniques.ts";
 
@@ -155,8 +156,8 @@ const runs = (): Game => {
 test("an unfinished run is told apart from a finished one on the board, in the table and to a screen reader", () => {
   const board = evidenceBoard(runs(), { width: 500, height: 400 });
   const [finished, unfinished] = board.split('<g class="mark').slice(1);
-  assert.match(finished!, /aria-label="Attention, full run at \$400k: 32\.0 ±2 \(Q2 2017\)"/);
-  assert.match(unfinished!, /aria-label="Attention, unfinished run, last forecast at \$240k: 20\.0 ±8 \(Q2 2017\)"/);
+  assert.match(finished!, /aria-label="Attention, full run at a size of 400k: 32\.0 ±2 \(Q2 2017\)"/);
+  assert.match(unfinished!, /aria-label="Attention, unfinished run, last forecast at a size of 400k, which counts as 240k: 20\.0 ±8 \(Q2 2017\)"/);
   assert.match(finished!, /class="run-ring"/);
   assert.match(unfinished!, /class="run-ring unfinished"/);
   const kinds = [...evidenceTable(runs()).matchAll(/<tr><td>Attention<\/td><td>([^<]*)/g)].map((m) => m[1]);
@@ -170,11 +171,35 @@ test("after an unfinished run, the message says what came back and what the evid
     return { ...newGame(1), evidence: [e], lastRun: { kind, run, refund, score: null, adopted: false } };
   };
   assert.equal(unfinishedNews(ended("killed", 150, { effective: 400 })),
-    "You killed the run and recovered $150k, half of what was unspent. The evidence board keeps its last forecast: Attention, 20.0 ±8 at $400k.");
-  // Rolling back or a dear modality makes a budget count as less.
+    "You killed the run and recovered $150k, half of what was unspent. The evidence board keeps its last forecast: Attention, 20.0 ±8 at 400k.");
+  // Rolling back or a dear modality makes a size count as less.
   assert.equal(unfinishedNews(ended("lost", 0)),
-    "The run was lost, and none of its $400k came back. The evidence board keeps its last forecast: Attention, 20.0 ±8 at what counts as $240k.");
+    "The run was lost, and none of its $400k came back. The evidence board keeps its last forecast: Attention, 20.0 ±8 at what counts as 240k.");
   assert.match(unfinishedNews(ended("lost", 0, { modality: "image" })), /: Attention on images, 20\.0/);
+});
+
+test("a size reads as compute, never as money", () => {
+  assert.deepEqual([30, 400, 1200, 32000].map(compute), ["30k", "400k", "1.20M", "32.00M"]);
+});
+
+test("the rent of a size is shown at today's price, with which way it's going", () => {
+  assert.equal(rentLine(at(1), 400), "Rent today: <b>$400k</b>. The price falls 2% a quarter.");
+  assert.equal(rentLine(at(5), 1000), "Rent today: <b>$922k</b>, at 92% of the Q1 2017 price. It falls 2% a quarter.");
+  // There's no later quarter for it to fall in.
+  assert.equal(rentLine(at(CONFIG.quarters), 1000), "Rent today: <b>$535k</b>, at 53% of the Q1 2017 price.");
+});
+
+test("what the player reads about a run separates its size from its rent", () => {
+  const g = { ...newGame(1), cash: 1100, quarter: 5 };
+  assert.equal(trainLabel(g, "text", "Attention", 500), "Train Attention for $461k");
+  assert.equal(trainLabel(g, "text", "Attention", 1000), "Bet the company");
+  assert.equal(whatItLeaves(g, 1000), "<b class=\"bad\">If it fails, the $178k left lasts 1.2 quarters.</b>");
+  const running = apply({ ...smooth(), cash: 1100, quarter: 5 }, { type: "train", family: "Attention", size: 1000 });
+  assert.match(killChoice(running.run!), /recover \$346k/);
+  const killed = apply(running, { type: "kill" });
+  assert.match(unfinishedNews(killed), /^You killed the run and recovered \$346k, .* at 1\.00M\.$/);
+  assert.match(evidenceBoard(killed, { width: 400, height: 300 }), /at a size of 1\.00M:/);
+  assert.match(evidenceTable(killed), /<td>1\.00M<\/td>/);
 });
 
 test("the kill button says what would come back", () => {
@@ -195,7 +220,7 @@ test("the player is told the chance of a spike before committing, and why it's r
   assert.equal(spikeLine(tried, "image", 1600), "Spike chance 43%: 8 times the smallest run on images.");
   assert.equal(spikeLine(apply(start, { type: "test", modality: "image", family: "Recurrent", size: 500 }), "image", 2000),
     "Spike chance 37%: 4 times the biggest you've finished.");
-  // A dear modality is judged by what the budget comes to there, for the smallest run too.
+  // A dear modality is judged by what the size comes to there, for the smallest run too.
   assert.equal(spikeLine(start, "video", 400), "Spike chance 30%.");
 });
 
@@ -322,7 +347,7 @@ test("the board turns between modalities once there's more than one, and until t
 });
 
 test("the player is told how to read experiments, and once images open, that each modality needs its own", () => {
-  const advice = "How much an architecture improves with a bigger budget matters more than any one score.";
+  const advice = "How much an architecture improves with size matters more than any one score.";
   assert.equal(experimentAdvice(at(IMAGES_OPEN - 1)), advice);
   assert.equal(experimentAdvice(at(IMAGES_OPEN)), `${advice} Each modality needs its own experiments.`);
 });
@@ -352,18 +377,18 @@ test("the end reveals how each architecture scaled at images too, unless the gam
   assert.deepEqual(cells.filter((_, i) => i % 2), ["Best at scale", "Flattens out", "Steady"]);
 });
 
-test("the player is told what a video budget counts as before committing to it, and nothing of the kind about the rest", () => {
+test("the player is told what a size counts as for video before committing to it, and nothing of the kind about the rest", () => {
   const g = at(MODALITIES.video.opens);
-  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's budget to get as far, so this counts as $400k.");
+  assert.equal(dearLine(g, "video", 1200), "Video takes three times text's compute to get as far, so this counts as 400k.");
   for (const m of ["text", "image", "audio"] as const) assert.equal(dearLine(g, m, 1200), "");
 });
 
-test("a cheap video experiment stays on the evidence board, though it counts for less than the usual smallest budget", () => {
+test("a cheap video experiment stays on the evidence board, though it counts for less than the usual smallest size", () => {
   const cheap = { kind: "test", modality: "video", family: "Recurrent", effective: 10, size: 30, cost: 30, reading: 15, margin: 2, quarter: 25 } as const;
   const svg = evidenceBoard(at(MODALITIES.video.opens, { evidence: [cheap] }), { width: 400, height: 300, modality: "video", plan: { effective: 10, label: "This experiment" } });
-  assert.match(svg, /at \$10k, for \$30k:/, "both what it counts as and what it cost");
-  assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [cheap] }), "video"), /<th>What the budget counts as<\/th>/);
-  assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [{ ...cheap, modality: "audio" }] }), "audio"), /<th>Budget<\/th>/);
+  assert.match(svg, /at a size of 30k, which counts as 10k:/, "both what was chosen and what it counts as");
+  assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [cheap] }), "video"), /<th>What the size counts as<\/th>/);
+  assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [{ ...cheap, modality: "audio" }] }), "audio"), /<th>Size<\/th>/);
   const left = Number(/class="frontier" x1="(\d+)"/.exec(svg)![1]);
   for (const mark of [/class="hit" cx="([\d.]+)"/, /class="plan" x1="([\d.]+)"/]) assert.ok(Number(mark.exec(svg)![1]) >= left, "right of the axis");
 });
@@ -404,7 +429,7 @@ test("before a run, the likely score is shown beside your best model and the bes
   });
   const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   assert.match(text(likelyFigures(g, "Attention", 400, "text")), /^Likely score 30\.0 ±4\.1 Your best 41\.2 Best rival 40\.0 .*two runs in three.*spike/);
-  assert.match(text(likelyFigures(g, "Attention", 800, "text")), /^Likely score 36\.0 ±5\.1 /, "it changes with the budget");
+  assert.match(text(likelyFigures(g, "Attention", 800, "text")), /^Likely score 36\.0 ±5\.1 /, "it changes with the size");
   assert.match(text(likelyFigures(g, "Attention", 400, "image")), /^Likely score 12\.0 ±4\.1 Your best None Best rival 10\.0 /);
   assert.equal(likelyWords(g, "Attention", 800, "text"), "likely score 36.0, give or take 5.1, spike chance 30%");
 });

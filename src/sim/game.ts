@@ -648,9 +648,9 @@ export function blocked(g: Game, a: Action): string | null {
   const afford = (cost: number) => (g.cash < cost ? "Not enough cash." : null);
   switch (a.type) {
     case "test":
-      return !(sizeOf(a) >= C.testMinSize) ? `The smallest experiment is $${C.testMinSize}k.` : afford(rentFor(g, sizeOf(a)));
+      return !(sizeOf(a) >= C.testMinSize) ? `The smallest experiment is a size of ${C.testMinSize}k.` : afford(rentFor(g, sizeOf(a)));
     case "train":
-      return !(sizeOf(a) >= C.trainMinSize) ? `The smallest run is $${C.trainMinSize}k.` : afford(rentFor(g, sizeOf(a)));
+      return !(sizeOf(a) >= C.trainMinSize) ? `The smallest run is a size of ${C.trainMinSize}k.` : afford(rentFor(g, sizeOf(a)));
     case "research": {
       const { name } = TECHNIQUES[a.technique];
       if (isFinished(g, a.technique)) return `You've already finished ${name.toLowerCase()}.`;

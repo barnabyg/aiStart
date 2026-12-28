@@ -1,9 +1,9 @@
 /** What the player is told about the risks of a run before it starts, ending one early, and what a finished one shows. */
 import { CONFIG as C } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { betsCompany, killRefund, leap, rentFor, runway, spikeChance } from "../sim/game.ts";
+import { betsCompany, computePrice, killRefund, leap, rentFor, runway, spikeChance } from "../sim/game.ts";
 import type { Game, TrainingRun } from "../sim/game.ts";
-import { money, percent, quarters, score } from "./format.ts";
+import { compute, money, percent, quarterName, quarters, score } from "./format.ts";
 import { modelWord, onWhat } from "./modalities.ts";
 
 /** How likely a run is to spike, and why if that's more than usual. */
@@ -11,9 +11,16 @@ export function spikeLine(g: Game, m: Modality, size: number): string {
   const chance = percent(spikeChance(g, size, m));
   if (chance === percent(C.spikeChance)) return `Spike chance ${chance}.`;
   const { times, untried } = leap(g, size, m);
-  // Short enough for one line of the Train panel, which has none to spare.
+  // Short enough for one line of the Train panel.
   const than = untried ? `the smallest run${onWhat(m)}` : "the biggest you've finished";
   return `Spike chance ${chance}: ${Number(times.toFixed(times < 10 ? 1 : 0))} times ${than}.`;
+}
+
+/** What an experiment or a run of this size would cost today, and which way the price of compute is going. */
+export function rentLine(g: Game, size: number): string {
+  const price = g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`;
+  const falls = g.quarter === C.quarters ? "" : ` ${price ? "It" : "The price"} falls ${percent(C.computePriceFall)} a quarter.`;
+  return `Rent today: <b>${money(rentFor(g, size))}</b>${price}.${falls}`;
 }
 
 /** What the button that starts a run says. */
@@ -38,7 +45,7 @@ export const killChoice = (run: TrainingRun) =>
 /** What a run that has just been killed or lost added to the evidence. */
 export function forecastKept(g: Game): string {
   const e = g.evidence.at(-1)!;
-  const [size, counts] = [money(e.size), money(e.effective)];
+  const [size, counts] = [compute(e.size), compute(e.effective)];
   return `The evidence board keeps its last forecast: ${e.family}${onWhat(e.modality)}, ${score(e.reading)} ±${e.margin} at ${counts === size ? size : `what counts as ${counts}`}.`;
 }
 

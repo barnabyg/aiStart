@@ -30,7 +30,7 @@ export interface OfficeView {
 export const racksFor = (size: number) => clamp(Math.floor(Math.log2(size / 100)), 1, 3);
 
 export function officeFor(g: Game): OfficeView {
-  const spends = [...g.evidence.map((e) => e.size), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.size] : []))];
+  const sizes = [...g.evidence.map((e) => e.size), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.size] : []))];
   const best = Math.max(1, ...g.history.map((h) => h.revenue));
   const left = runway(g);
   const model = bestModel(g);
@@ -39,7 +39,7 @@ export function officeFor(g: Game): OfficeView {
     moved: trading || g.rounds.length > 0,
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
-    racks: spends.length ? racksFor(Math.max(...spends)) : 0,
+    racks: sizes.length ? racksFor(Math.max(...sizes)) : 0,
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,

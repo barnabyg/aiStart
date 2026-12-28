@@ -168,7 +168,7 @@ export const CONFIG = {
   likelyGainMargin: 3,
 
   /** How much cheaper compute gets each quarter, as a share of its price. It starts at 1. */
-  computePriceFall: 0,
+  computePriceFall: 0.02,
 
   /** One step of a project. */
   researchCost: 50,
@@ -239,7 +239,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 116552,
+  careful: 135400,
   /** "Knows the answer" */
-  knowing: 155845,
+  knowing: 175229,
 };

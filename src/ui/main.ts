@@ -11,14 +11,14 @@ import type { Action, Effort, Game, Model, Product, Role } from "../sim/game.ts"
 import { inWords } from "../sim/words.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
-import { listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
+import { compute, listed, money, people, percent, pips, quarterName, quarters, score } from "./format.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
-import { leaves, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
+import { leaves, rentLine, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
 import { sceneFor } from "./scenes.ts";
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
@@ -141,13 +141,13 @@ const productLabel = (id: string) => {
 
 /** How a slider's setting is read out. For a run that includes its likely score and chance of a spike, which change as it moves. */
 const spoken = (kind: "test" | "train", size: number) =>
-  kind === "test" ? money(size) : `${money(size)}, ${likelyWords(game, ui.family, size, ui.modality)}`;
+  `${compute(size)}, ${money(rentFor(game, size))} to rent${kind === "test" ? "" : `, ${likelyWords(game, ui.family, size, ui.modality)}`}`;
 
 function sizeSlider(kind: "test" | "train") {
   const list = sizesFor(kind);
-  return `<label class="slider"><span>Budget</span>
+  return `<label class="slider"><span>Size</span>
     <input type="range" id="size" data-slider="${kind}" min="0" max="${list.length - 1}" value="${list.indexOf(chosenSize(kind))}" aria-valuetext="${spoken(kind, chosenSize(kind))}"/>
-    <output id="amount">${money(chosenSize(kind))}</output></label>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenSize(kind), ui.modality)}</div>` : ""}`;
+    <output id="amount">${compute(chosenSize(kind))}</output></label><p class="rent" id="rent">${rentLine(game, chosenSize(kind))}</p>${kind === "train" ? `<div class="likely" id="likely">${likelyFigures(game, ui.family, chosenSize(kind), ui.modality)}</div>` : ""}`;
 }
 
 /** What the open action will do, in numbers. Refreshed as sliders move. */
@@ -180,7 +180,7 @@ function consequence(id: Pick): string {
     case "scout": return nothingToScout(game) ?? `Costs ${money(C.scoutCost)}. Says which market takes off first, and is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
     case "hire": return ui.role === "researcher"
-      ? `${money(C.researcherSalary)} a quarter. Makes every experiment and training budget go ${percent(C.researcherBoost)} further.${researcherUse()}`
+      ? `${money(C.researcherSalary)} a quarter. Makes the compute for every experiment and run go ${percent(C.researcherBoost)} further.${researcherUse()}`
       : `${money(C.engineerSalary)} a quarter. ${engineerUse()}`;
     case "raise": {
       if (roundClosed(game)) {
@@ -285,7 +285,7 @@ function scoutNotes() {
 
 function confirmLabel(id: Pick): string {
   switch (id) {
-    case "test": return `Experiment with ${ui.family}${onWhat(ui.modality)} at ${money(chosenSize("test"))}`;
+    case "test": return `Experiment with ${ui.family}${onWhat(ui.modality)} for ${money(rentFor(game, chosenSize("test")))}`;
     case "train": return trainLabel(game, ui.modality, ui.family, chosenSize("train"));
     case "research": return `Research ${TECHNIQUES[ui.technique].name.toLowerCase()} for ${money(stepCost(game, ui.technique))}`;
     case "update": return `Update for ${money(C.updateCost)}`;
@@ -340,7 +340,7 @@ function describe(a: Action, before: Game): string {
   switch (a.type) {
     case "test": {
       const e = game.evidence.at(-1)!;
-      return `${e.family} read ${score(e.reading)} ±${e.margin}${onWhat(e.modality)} at ${money(e.cost)}.`;
+      return `${e.family} read ${score(e.reading)} ±${e.margin}${onWhat(e.modality)} at a size of ${compute(e.size)}, for ${money(e.cost)}.`;
     }
     case "research": {
       const { name } = TECHNIQUES[a.technique];
@@ -712,8 +712,8 @@ function openIntro() {
   show("letter", `<h2>It's January 2017. You've just quit your job.</h2>
     <p>You have $1M, three employees and a belief that machines are about to get much smarter. You have eight years to prove it.</p>
     <ul>
-      <li><b>Find what works.</b> Three architectures compete. Each improves with budget at its own rate, and nobody knows which goes furthest. History won't help: it's different every game.</li>
-      <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through.</li>
+      <li><b>Find what works.</b> Three architectures compete. Each improves with size at its own rate, and nobody knows which goes furthest. History won't help: it's different every game.</li>
+      <li><b>Bet on it.</b> A training run costs real money and can go wrong halfway through. The compute for it gets ${percent(C.computePriceFall)} cheaper every quarter, and rivals get better.</li>
       <li><b>Learn new tricks.</b> Techniques make your models better at some products. One is a breakthrough, one is a dead end, and nobody will tell you which.</li>
       <li><b>Sell it.</b> Early sales are small, but ${takeoffRule()}. Rivals improve every quarter and pick up techniques too, so any lead fades.</li>
       <li><b>Stay alive.</b> Run out of cash, or lose your board's confidence, and it's over.</li>
@@ -832,10 +832,10 @@ app.addEventListener("input", (e) => {
   if (!kind || !ui.open) return;
   ui[kind] = kind === "raise" ? Number(el.value) : sizesFor(kind)[Number(el.value)]!;
   // Redraw around the slider, not the slider itself, or the drag would be lost.
-  const text = money(ui[kind]);
-  el.setAttribute("aria-valuetext", kind === "raise" ? text : spoken(kind, ui[kind]));
+  el.setAttribute("aria-valuetext", kind === "raise" ? money(ui.raise) : spoken(kind, ui[kind]));
+  if (kind !== "raise") app.querySelector("#rent")!.innerHTML = rentLine(game, ui[kind]);
   if (kind === "train") app.querySelector("#likely")!.innerHTML = likelyFigures(game, ui.family, ui.train, ui.modality);
-  app.querySelector("#amount")!.textContent = text;
+  app.querySelector("#amount")!.textContent = kind === "raise" ? money(ui.raise) : compute(ui[kind]);
   app.querySelector("#consequence")!.innerHTML = consequence(ui.open);
   app.querySelector("#confirm")!.textContent = confirmLabel(ui.open);
   drawBoards();

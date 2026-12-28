@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  apply, bestModel, betsCompany, blocked, burn, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, likelyScore, maxRaise, modelFor,
-  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  apply, bestModel, betsCompany, blocked, burn, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, likelyScore, maxRaise, modelFor,
+  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, rivalQuality, runway, servingCost, servingCostAt, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, openingHeadline, RIVALS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
@@ -219,6 +219,58 @@ test("killing a run returns half of the unspent rent and none of the focus", () 
   assert.deepEqual(killed.map((g) => g.cash), [475, 350, 225]);
   assert.deepEqual(killed.map((g) => g.lastRun!.refund), [375, 250, 125]);
   assert.deepEqual(killed.map((g) => g.focus), [1, 1, 1]);
+});
+
+test("compute starts at a price of 1 and gets 2% cheaper every quarter", () => {
+  const price = (quarter: number) => computePrice({ ...newGame(1), quarter });
+  [[1, 1], [2, 0.98], [3, 0.9604], [5, 0.92236816], [32, 0.53457463]].forEach(([quarter, expected]) => near(price(quarter!), expected!));
+  near(computePrice(play(newGame(1), end)), 0.98);
+  near(rentFor({ ...newGame(1), quarter: 5 }, 1000), 922.36816);
+});
+
+test("the same size shows the same thing whatever it costs, and only the rent follows the price", () => {
+  const now = { ...newGame(calmSeed()), cash: 1100 }, later = { ...now, quarter: 5 };
+  const probe: Action = { type: "test", family: "Recurrent", size: 100 };
+  const [dear, cheap] = [apply(now, probe), apply(later, probe)];
+  assert.deepEqual([dear.evidence[0]!.reading, dear.evidence[0]!.effective], [cheap.evidence[0]!.reading, cheap.evidence[0]!.effective]);
+  near(dear.cash, 1000);
+  near(cheap.cash, 1100 - 92.236816);
+  near(cheap.evidence[0]!.cost, 92.236816);
+  assert.equal(spikeChance(now, 1000), spikeChance(later, 1000));
+  const [first, second] = [apply(now, atSize(1000)), apply(later, atSize(1000))];
+  assert.deepEqual([first.secret.run, first.run!.forecasts], [second.secret.run, second.run!.forecasts]);
+  near(second.cash, 1100 - 922.36816);
+});
+
+test("killing a run returns half of the unspent rent at the price paid", () => {
+  const start = { ...newGame(calmSeed()), cash: 1100, quarter: 5 };
+  const killed = apply(apply(start, atSize(1000)), { type: "kill" });
+  // Three quarters of $922k was unspent.
+  near(killed.lastRun!.refund, 345.88806);
+  near(killed.cash, 1100 - 922.36816 + 345.88806);
+});
+
+test("what's allowed goes by size for the smallest, by the rent for what you can pay for, and a bet by the rent", () => {
+  const g = { ...newGame(1), quarter: 5, cash: 1000 };
+  const probe = (size: number): Action => ({ type: "test", family: "Attention", size });
+  assert.equal(blocked(g, probe(1080)), null, "it rents for $996k");
+  assert.equal(blocked(g, probe(1090)), "Not enough cash.");
+  assert.equal(blocked(g, probe(30)), null);
+  assert.equal(blocked(g, probe(29.9)), "The smallest experiment is a size of 30k.");
+  assert.equal(blocked(g, atSize(200)), null);
+  assert.equal(blocked(g, atSize(199.9)), "The smallest run is a size of 200k.");
+  // Half of $500k is a size of 271 by now, and leaves less than two quarters.
+  assert.deepEqual([betsCompany({ ...g, cash: 500 }, 270), betsCompany({ ...g, cash: 500 }, 272)], [false, true]);
+});
+
+test("serving customers stays a share of revenue, whatever compute costs", () => {
+  const closing = (quarter: number) => {
+    const g = play({ ...withModel(40), quarter, cash: 1e4 }, { type: "launch", product: "api" });
+    const after = apply(g, end);
+    return (after.cash - g.cash + burn(g)) / after.revenue;
+  };
+  near(closing(1), 0.75);
+  near(closing(20), 0.75);
 });
 
 test("a killed run leaves its last forecast as evidence, sharper the later it ended, and no model", () => {
@@ -1553,7 +1605,7 @@ test("video needs three times text's compute to get as far, in experiments and i
     g.secret = { ...g.secret, profiles: { text: profile, image: profile, audio: profile, video: profile } };
     const tested = apply(g, testOf(modality, "Recurrent", size));
     const trained = apply(g, { type: "train", modality, family: "Recurrent", size });
-    assert.equal(tested.cash, g.cash - size, "it costs what it says");
+    near(tested.cash, g.cash - rentFor(g, size));
     return [tested.evidence[0]!.effective, tested.evidence[0]!.reading, trained.secret.run!.final];
   };
   assert.deepEqual(capability("video", 1200), capability("text", 400));

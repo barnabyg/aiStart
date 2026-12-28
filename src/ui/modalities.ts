@@ -7,7 +7,7 @@ import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../
 import { bestModel, effectiveSize, frontierAt, matchesRival, modalityOf, openModalities, soldModalities, spreadThin } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
-import { listed, money, score } from "./format.ts";
+import { compute, listed, score } from "./format.ts";
 
 const several = (g: Game) => openModalities(g).length > 1;
 
@@ -58,12 +58,12 @@ export function liftLine(g: Game, m: Modality): string {
 
 /** How to read experiments. It mentions modalities only once there's more than one. */
 export const experimentAdvice = (g: Game) =>
-  `How much an architecture improves with a bigger budget matters more than any one score.${several(g) ? " Each modality needs its own experiments." : ""}`;
+  `How much an architecture improves with size matters more than any one score.${several(g) ? " Each modality needs its own experiments." : ""}`;
 
 /** What a size comes to in a modality that takes more than text to get as far. Empty for one that doesn't. */
 export function dearLine(g: Game, m: Modality, size: number): string {
   const { name, trainingCost } = MODALITIES[m] as ModalitySettings;
-  return trainingCost === 1 ? "" : `${name} takes ${inWords(trainingCost)} times text's budget to get as far, so this counts as ${money(effectiveSize(g, size, m))}.`;
+  return trainingCost === 1 ? "" : `${name} takes ${inWords(trainingCost)} times text's compute to get as far, so this counts as ${compute(effectiveSize(g, size, m))}.`;
 }
 
 /** What selling in too many modalities is costing, or an empty string if it costs nothing. */
