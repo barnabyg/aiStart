@@ -3,7 +3,7 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { arrivedClusters, bestModel, everSold, frontierAt, isFinished, runway } from "../sim/game.ts";
+import { arrivedClusters, bestModel, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
@@ -34,7 +34,8 @@ export interface OfficeView {
 export const racksFor = (size: number) => clamp(Math.floor(Math.log2(size / 100)), 1, 3);
 
 export function officeFor(g: Game): OfficeView {
-  const sizes = [...g.evidence.map((e) => e.size), ...[g.run, g.lastRun?.run].flatMap((r) => (r ? [r.size] : []))];
+  // What your own machines did needed no racks.
+  const rented = Math.max(0, ...[...g.evidence, g.run, g.lastRun?.run].map((r) => (r ? rentedFor(r) : 0)));
   const best = Math.max(1, ...g.history.map((h) => h.revenue));
   const left = runway(g);
   const model = bestModel(g);
@@ -44,7 +45,7 @@ export function officeFor(g: Game): OfficeView {
     moved: trading || g.rounds.length > 0,
     staff: g.researchers + g.engineers,
     joining: g.arriving.researcher + g.arriving.engineer,
-    racks: sizes.length ? racksFor(Math.max(...sizes)) : 0,
+    racks: rented ? racksFor(rented) : 0,
     owned, coming: g.clusters.length - owned,
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),

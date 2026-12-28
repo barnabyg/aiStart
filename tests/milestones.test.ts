@@ -225,6 +225,14 @@ test("a run lost after pushing on gets a scene, and one that survives, is stoppe
   assert.deepEqual(cuesFor(game, { type: "scout" }, apply(game, { type: "scout" }), new Set()), [], "the run stays on record, but its scene is over");
 });
 
+test("work done wholly on machines of your own earns no scene about a rented rack, and losing it isn't put as losing rent", () => {
+  const own = { ...spiky(true), clusters: [{ bought: 0 }, { bought: 0 }] };
+  const onOwn: Action = { ...train, machines: true } as Action;
+  assert.deepEqual(play(own, [onOwn, { type: "pushOn" }, { type: "test", family: "Attention", size: 50 }]).earned, [["training"], ["lost"], ["rack"]]);
+  assert.match(captionFor({ id: "lost", rent: 0 }).text, /^And a whole quarter of your machines' time\./);
+  assert.doesNotMatch(sceneFor({ id: "lost", rent: 0 }).alt, /\$/);
+});
+
 test("the managers' scene plays in the quarter their extra focus starts, and not when the money lands", () => {
   const start: Game = { ...busy(), quarter: 8, focus: 4, rounds: [{ amount: 500, quarter: 1 }], board: { target: 100, due: 5, confidence: 3 }, revenue: 500, arriving: { researcher: 0, engineer: 0 } };
   const { game, earned } = play(start, [{ type: "raise", amount: 500 }, next, next]);

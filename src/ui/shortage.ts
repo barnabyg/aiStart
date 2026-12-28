@@ -22,12 +22,13 @@ const hasDoubled = (until: number) => `A shortage has doubled the price. It halv
 /**
  * Which way the price of compute is going, with everything the player may know about the shortage so far.
  * It follows the rent in the Train and Experiment panels, where there's room for two lines at most.
+ * `named` is whether that line has just named the price, which it doesn't in the first quarter or when there's no rent to pay.
  */
-export function priceNote(g: Game): string {
+export function priceNote(g: Game, named = g.quarter > 1): string {
   const dates = shortageSoFar(g);
   if (inShortage(g)) return hasDoubled(dates!.until);
-  // The line above has just named the price, except in the first quarter. In the last there's no later one for it to fall in.
-  const falls = g.quarter === C.quarters ? "" : `${g.quarter === 1 ? "The price" : "It"} falls ${percent(C.computePriceFall)} a quarter`;
+  // In the last quarter there's no later one for it to fall in.
+  const falls = g.quarter === C.quarters ? "" : `${named ? "It" : "The price"} falls ${percent(C.computePriceFall)} a quarter`;
   if (dates) return `${falls && `${falls}. `}The shortage ended in ${quarterName(dates.until)}.`;
   return `${falls}, but a ${willDouble("it")} ${stillToCome(g)}.`;
 }

@@ -4,7 +4,7 @@
  * truth. (`finalScore` is safe because it is zero until the game is over.)
  */
 import { CODING, FAMILIES, PRODUCT_IDS, TECHNIQUES } from "../sim/config.ts";
-import { arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, sizeOf } from "../sim/game.ts";
+import { arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, rentFor, sizeOf } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import { money, quarterName } from "./format.ts";
@@ -47,7 +47,8 @@ const FIRST_OF_ITS_KIND = [["image", "picture"], ["audio", "voice"], ["video", "
 /** The scenes an action has just earned, in order, leaving out any already shown this game. */
 export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<Cue["id"]>): Cue[] {
   const cues: Cue[] = [];
-  if (a.type === "test" || a.type === "train") cues.push({ id: "rack" });
+  // The rack is a rented one, which work done wholly on your own machines doesn't need.
+  if ((a.type === "test" || a.type === "train") && rentFor(before, sizeOf(a), a.machines)) cues.push({ id: "rack" });
   // It shows a model learning to read, so it's only for text.
   if (a.type === "train" && (a.modality ?? "text") === "text") cues.push({ id: "training", family: a.family, size: sizeOf(a) });
   const speaks = bestModel(after);
@@ -159,7 +160,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
-      title: "The run is lost", text: `All ${money(cue.rent)} of it. On the bright side, nothing was actually on fire.` };
+      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : "And a whole quarter of your machines' time."} On the bright side, nothing was actually on fire.` };
     case "technique": return {
       title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
     case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };
