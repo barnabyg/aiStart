@@ -11,6 +11,8 @@ export const money = (k: number) => {
   const n = Math.abs(k);
   return n >= 999.5 ? `${sign}$${(n / 1000).toFixed(2)}M` : `${sign}$${Math.round(n)}k`;
 };
+/** A size, which is an amount of compute. It's counted in what a thousand dollars rented in Q1 2017, so it reads like money without the sign. */
+export const compute = (size: number) => money(size).replace("$", "");
 /** The year a quarter falls in. */
 export const yearOf = (q: number) => 2017 + Math.floor((q - 1) / 4);
 export const quarterName = (q: number) => `Q${((q - 1) % 4) + 1} ${yearOf(q)}`;

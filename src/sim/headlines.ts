@@ -1,5 +1,7 @@
+import { CONFIG as C } from "./config.ts";
 import type { Modality, TechniqueId } from "./config.ts";
 import type { Rng } from "./rng.ts";
+import { compute, quarterName } from "./words.ts";
 
 export const RIVALS = ["Borealis Research", "Kestrel Labs", "Mirrorlake", "Old Harbour AI", "Tessellate"];
 
@@ -91,3 +93,6 @@ export const openingHeadline = (modality: Exclude<Modality, "text">) => OPENINGS
 /** What the news says when compute runs short, and when there's enough again. Neither uses any dice. */
 export const SHORTAGE_STARTS = "There isn't enough compute to go round, and its price has doubled. Somebody is selling graphics cards out of a van.";
 export const SHORTAGE_ENDS = "The compute shortage is over, and prices have halved. The van now sells ice cream.";
+
+/** What the news says a year before compute is limited, for anyone with a big run or a cluster in mind. It uses no dice either. */
+export const limitHeadline = () => `The world is running out of compute. From ${quarterName(C.usageFrom)} you can rent ${compute(C.rentLimit)} a quarter at most, for runs and customers together, and customers will use more every quarter. The chip makers suggest queueing now.`;

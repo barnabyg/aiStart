@@ -1,12 +1,13 @@
 /** What the player is told about machines of their own: what buying some would mean, and what those they have cost and save. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherWouldSave, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, upkeep, usageSeen } from "../sim/game.ts";
+import { anotherWouldSave, anotherWouldServe, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, sources, upkeep, usageSeen } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
 import { compute, money, people, percent, quarterName, quarters } from "./format.ts";
 import { leavesIn } from "./runs.ts";
 
-/** What to add about buying machines once customers use more every quarter. Empty before then. */
-const usageNote = (g: Game) => (g.quarter < C.usageFrom ? "" : "Customers use more compute every quarter, so your machines will cover less of that as time goes on.");
+/** What to add about buying machines once customers use more every quarter, or it's known that they will. Empty before then. */
+const usageNote = (g: Game) => (g.quarter < C.limitNotice ? ""
+  : `${g.quarter < C.usageFrom ? `From ${quarterName(C.usageFrom)} customers will use` : "Customers use"} more compute every quarter, so your machines will cover less of that as time goes on.`);
 
 /** What another cluster would do for the company, for the Buy panel. */
 export function buyLine(g: Game): string {
@@ -17,7 +18,9 @@ export function buyLine(g: Game): string {
   const saves = more ? `At last quarter's sales it would save ${covered ? "another " : ""}${money(more)} a quarter.`
     : covered ? "At last quarter's sales it would save nothing more, as the machines you've bought cover it all."
     : "Nothing you sell earned anything last quarter, so it would save nothing yet.";
-  return `A cluster costs ${money(clusterPrice(g))}, arrives in ${quarterName(g.quarter + 1)} and then takes ${money(C.clusterUpkeep)} a quarter to run. It gives ${compute(C.clusterCompute)} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first. That can go into a run or an experiment, or save up to ${money(C.clusterCompute / usageSeen(g))} of what serving customers costs. ${[saves, usageNote(g)].filter(Boolean).join(" ")}`;
+  const serves = anotherWouldServe(g);
+  const wins = serves ? `It would also serve customers you'd have to turn away, worth ${money(serves)} of sales a quarter.` : "";
+  return `A cluster costs ${money(clusterPrice(g))}, arrives in ${quarterName(g.quarter + 1)} and then takes ${money(C.clusterUpkeep)} a quarter to run. It gives ${compute(C.clusterCompute)} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first. That can go into a run or an experiment, or save up to ${money(C.clusterCompute / usageSeen(g))} of what serving customers costs. ${[saves, wins, usageNote(g)].filter(Boolean).join(" ")}`;
 }
 
 /** Whether machines will work on an experiment or a run of this size: as the player chose, or until they do, wherever saves more. */
@@ -29,8 +32,11 @@ export function savingOn(g: Game, size: number, use: boolean): string {
   const free = freeCompute(g);
   // What the job doesn't need still serves, which counts here too.
   const doing = size < free && customers ? `Save ${money(run)}, serving too` : `Do ${size > free ? compute(free) : "it all"}, save ${money(run)}`;
-  return use ? `<b>Use your machines</b> <small>${doing}</small>`
-    : `<b>Leave on customers</b> <small>Save ${customers ? money(customers) : "nothing"} on serving</small>`;
+  if (use) return `<b>Use your machines</b> <small>${doing}</small>`;
+  // What's too big to rent needs some of them whatever the player would rather.
+  const { own } = sources(g, size);
+  const saves = !own ? `Save ${customers ? money(customers) : "nothing"} on serving` : own === free ? "The run needs them all" : `All but ${compute(own)}, save ${money(customers)}`;
+  return `<b>Leave on customers</b> <small>${saves}</small>`;
 }
 
 /** Why there's no choice this quarter, for someone whose machines have arrived. Otherwise empty. */

@@ -8,7 +8,7 @@ import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/ch
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
-import { computeView, usageTruth } from "../src/ui/usage.ts";
+import { computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { cuesFor } from "../src/ui/milestones.ts";
 import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
@@ -334,26 +334,114 @@ const needing = (g: Game, usage: number, ...needs: (number | undefined)[]): Game
   })),
 });
 
-test("until 2023 there's only the view of your machines, and then one of compute with that inside it", () => {
-  const old = owning(CONFIG.usageFrom - 1, 400, 22);
+test("until 2022 there's only the view of your machines, then the rule about compute too, and from 2023 what there is", () => {
+  const old = owning(CONFIG.limitNotice - 1, 400, 18);
   assert.equal(computeView(old), machinesView(old));
-  assert.equal(computeView(owning(CONFIG.usageFrom - 1, 400)), "");
+  assert.equal(computeView(owning(CONFIG.limitNotice - 1, 400)), "");
   const view = (g: Game) => plain(computeView(g));
-  const rule = "Each quarter the same sales need 6%, 10% or 14% more. Nobody will tell you which.";
-  assert.equal(view(needing(owning(28, 400), 1.21, 1060, 1210)), `Compute Customers needed last quarter 1.21M , up 14% from 1.06M ${rule}`);
+  const warning = "Compute From Q1 2023 you can rent at most 8.00M a quarter, for runs and customers together. That grows 3% a quarter. What the same sales need grows faster.";
+  for (const quarter of [CONFIG.limitNotice, CONFIG.usageFrom - 1]) assert.equal(view(owning(quarter, 400)), warning);
+  assert.equal(view(owning(CONFIG.limitNotice, 400, 20)), `${warning} 1 cluster gives 250k of compute for $50k a quarter. New this quarter. Sell for $400k`);
+  const rule = "You can rent 8.74M this quarter, and 3% more each quarter. The same sales need 6%, 10% or 14% more. Nobody says which.";
+  assert.equal(view(needing(owning(28, 400), 1.21, 1060, 1210)), `Compute Pool 8.74M Customers needed 1.21M , up 14% To spare 7.53M ${rule}`);
+  // Machines are part of the pool.
   assert.equal(view(needing(owning(28, 400, 26), 1.21, 1210, 605)),
-    `Compute Customers needed last quarter 605k , down 50% from 1.21M ${rule} 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k`);
-  assert.match(view(needing(owning(28, 400), 1, 500, 501)), /quarter 501k , much as before Each quarter/);
-  assert.match(view(needing(owning(28, 400), 1, undefined, 500)), /quarter 500k Each quarter/, "nothing to compare it with");
-  assert.match(view(needing(owning(28, 0), 1, 500, undefined)), /quarter none Each quarter/);
-  assert.match(view(at(CONFIG.usageFrom)), /quarter none Each quarter/, "before anything has been sold");
+    `Compute Pool 8.98M Customers needed 605k , down 50% To spare 8.37M ${rule} 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k`);
+  assert.match(view(needing(owning(28, 400), 1, 500, 501)), /needed 501k , much as before To spare/);
+  assert.match(view(needing(owning(28, 400), 1, undefined, 500)), /needed 500k To spare/, "nothing to compare it with");
+  assert.match(view(needing(owning(28, 0), 1, 500, undefined)), /needed none To spare 8\.74M/);
+  assert.match(view(at(CONFIG.usageFrom)), /Pool 8\.00M Customers needed none To spare 8\.00M/, "before anything has been sold");
   // The second step of a sale is still part of it.
   assert.match(computeView(needing(owning(28, 400, 26), 1.21, 1210), true), /id="confirm-sell"/);
 });
 
-test("Buy counts what customers use, and says from 2023 that machines will cover less of it", () => {
+/** Selling the API in Q4 2023, with this much compute left after a run and customers who needed 2M last quarter. */
+const strained = (left: number): Game => {
+  const g = needing(owning(28, 400), 1.25, 1900, 2000);
+  return { ...g, rented: 8000 * 1.03 ** 3 - left };
+};
+
+test("the view of compute adds up as runs take their share and as products need less, and says how many are being turned away", () => {
+  const view = (g: Game) => plain(computeView(g));
+  assert.match(view(strained(5000)), /^Compute Pool left 5\.00M Customers needed 2\.00M , up 5% To spare 3\.00M You can/);
+  assert.match(view(strained(1500)), /^Compute Pool left 1\.50M Customers needed 2\.00M , up 5% Turning away 25% You can/);
+  assert.match(computeView(strained(1500)), /<dd class="bad"><b>25%<\/b>/);
+  assert.match(view(strained(0)), /Pool left 0k .* Turning away 100%/);
+  // What the last quarter needed no longer says how much it has grown once something has come off sale.
+  assert.match(view(apply(strained(1500), { type: "retire", product: "api" })), /Customers needed none To spare 1\.50M/);
+});
+
+test("Train and Experiment say what a size would turn away and what that costs, by last quarter's figures", () => {
+  const says = (g: Game, size: number) => plain(turnsAway(g, size));
+  const g = strained(5000);
+  assert.equal(says(g, 3000), "Leaves enough for every customer, by last quarter's figures.");
+  // Customers wanted $6.4M of sales.
+  assert.equal(says(g, 3500), "Turns away 25% of customers and about $1.60M of sales, by last quarter's figures.");
+  assert.equal(says(g, 5000), "Turns away all your customers and about $6.40M of sales, by last quarter's figures.");
+  assert.equal(says(g, 3001), "Turns away under 1% of customers and about $3k of sales, by last quarter's figures.");
+  assert.deepEqual([turnsAwayWords(g, 3000), turnsAwayWords(g, 3500)], ["", ", turns away 25% of customers"]);
+  // Nothing to say before there's a limit, or for a company with nobody to serve.
+  assert.deepEqual([owning(24, 400), at(28)].map((g) => [says(g, 5000), turnsAwayWords(g, 5000)]), [["", ""], ["", ""]]);
+  assert.equal(says(needing(owning(28, 0), 1, undefined), 5000), "Nothing sold last quarter, so there's no telling if that leaves enough for customers.");
+});
+
+test("a size that would starve customers into trouble says so plainly before it's chosen", () => {
+  const board = (confidence: number, quarter = 28): Game => ({ ...strained(5000), quarter, board: { target: 5000, due: 20, confidence } });
+  const says = (g: Game, size: number) => plain(turnsAway(g, size));
+  assert.doesNotMatch(says(board(3), 3400), /board/);
+  assert.match(says(board(3), 3500), /figures\. That would miss the board's \$5\.00M target\.$/);
+  assert.match(says(board(1), 3500), /figures\. That would miss the board's \$5\.00M target, and they'd replace you\.$/);
+  const last: Game = { ...strained(5000), quarter: CONFIG.quarters, rented: 0 };
+  const size = 8000 * 1.03 ** (CONFIG.quarters - 25) - 1500;
+  assert.match(says(last, size), /figures\. It's the last quarter, so the company would end up worth about \$19\.20M less\.$/);
+  assert.doesNotMatch(says({ ...last, quarter: CONFIG.quarters - 1 }, size), /last quarter, so/);
+});
+
+test("the quarter's summary says what share of customers was turned away and what that cost, and the end screen adds them up", () => {
+  const start = needing(owning(28, 400), 1.25, 1900, 2000);
+  const short: Game = { ...start, history: [start.history[0]!, { ...start.history[1]!, revenue: 4800, sales: { api: 4800 }, wanted: { api: 6400 }, turnedAway: 0.25 }] };
+  assert.equal(plain(turnedAwayNews(short)), "You hadn't the compute for everyone, and turned away 25% of customers and $1.60M of sales.");
+  assert.equal(turnedAwayNews(start), "");
+  const over = (g: Game) => plain(turnedAwayTruth({ ...g, outcome: "finished" }));
+  // The quarter before, everyone who wanted $6.08M of sales was served.
+  assert.equal(over(short), "Customers Turned away 13% from Q1 2023, and $1.60M of sales");
+  assert.equal(over(start), "Customers Nobody turned away for want of compute");
+  assert.deepEqual([turnedAwayTruth(short), over(owning(24, 400))], ["", ""], "not while there's still a game to play, or before there was a limit");
+});
+
+test("the sizes to choose from go up to all that the pool and cash allow, from 2023", () => {
+  const most = (g: Game, machines = false) => sizesFor(g, "train", machines).at(-1);
+  const rich: Game = { ...at(26), cash: 1e6 };
+  assert.equal(most({ ...rich, quarter: 24 }), 32000);
+  assert.equal(most(rich), 8240);
+  assert.equal(most({ ...rich, clusters: [{ bought: 25 }] }), 8490, "even with machines left on customers, as the rest has to come from somewhere");
+  assert.equal(most({ ...rich, rented: 6240 }), 2000);
+  assert.equal(most({ ...rich, cash: 2000 }), 3200, "cash is the limit");
+  assert.deepEqual(sizesFor({ ...rich, rented: 8100 }, "train", false), []);
+  assert.equal(sizesFor({ ...rich, rented: 8100 }, "test", false).at(-1), 140);
+  for (const g of [rich, { ...rich, rented: 5000 }]) for (const size of sizesFor(g, "train", false)) assert.equal(blocked(g, { type: "train", family: "Attention", size }), null);
+});
+
+test("machines that a run can't do without are said to be on it, wherever the player would rather have them", () => {
+  const g: Game = { ...needing(owning(25, 400, 24, 24), 1, 400), cash: 1e5, focus: 9 };
+  assert.equal(plain(savingOn(g, 8000, false)), "Leave on customers Save $400k on serving");
+  assert.equal(plain(savingOn(g, 8200, false)), "Leave on customers All but 200k, save $300k");
+  assert.equal(plain(savingOn(g, 8500, false)), "Leave on customers The run needs them all");
+  assert.match(rentLine(g, 8200), /^Rent for 8\.00M:/);
+  assert.match(rentLine(g, 8000), /^Rent today:/);
+});
+
+test("Buy says when another cluster would serve customers who'd otherwise be turned away", () => {
+  // Next quarter's limit is 9M, and they need 10M.
+  const g = needing(owning(28, 400), 1.25, 10000);
+  assert.match(buyLine(g), /It would also serve customers you'd have to turn away, worth \$800k of sales a quarter\./);
+  assert.doesNotMatch(buyLine(strained(0)), /turn away/, "a run is over by then");
+});
+
+test("Buy counts what customers use, and says from 2022 that machines will cover less of it", () => {
   const less = "Customers use more compute every quarter, so your machines will cover less of that as time goes on.";
-  assert.doesNotMatch(buyLine(owning(CONFIG.usageFrom - 1, 1200)), /Customers use more/);
+  assert.doesNotMatch(buyLine(owning(CONFIG.limitNotice - 1, 1200)), /[Cc]ustomers (will )?use more/);
+  assert.match(buyLine(owning(CONFIG.limitNotice, 1200)), /From Q1 2023 customers will use more compute every quarter, so your machines will cover less of that as time goes on\.$/);
   // Serving cost $300k last quarter, and at 1.25 units a dollar it took 375k of compute.
   const line = buyLine(needing(owning(28, 1200), 1.25, 375));
   assert.match(line, /or save up to \$200k of what serving customers costs\./);
@@ -369,7 +457,7 @@ test("everything said about compute, and all that the office shows, is the same 
       const killed = play(g, [{ type: "train", family: "Attention", size: 800, machines: true }, { type: "kill" }]).at(-1)!;
       return [
         computeView(g, true), buyLine(g), whatBuyingLeaves(g), whatSellingLeaves(g), savingOn(g, 400, true), savingOn(g, 400, false), onRun(g, 200), whatItLeaves(g, 800), whatItLeaves(g, 800, true),
-        trainLabel(g, "text", "Attention", 900), usageTruth(g), optionsAfterRun(killed), ...[g, bought, sold, killed].flatMap((then) => [describeOffice(officeFor(then)), remarkFor(g, then), computeView(then, true)]),
+        trainLabel(g, "text", "Attention", 900), usageTruth(g), turnedAwayTruth(g), ...[400, 8000].flatMap((size) => [turnsAway(g, size), turnsAwayWords(g, size)]), sizesFor(g, "train", true), optionsAfterRun(killed), ...[g, bought, sold, killed].flatMap((then) => [describeOffice(officeFor(then)), remarkFor(g, then), computeView(then, true)]),
       ];
     };
     assert.deepEqual(said(0.06), said(0.14), `quarter ${quarter}`);

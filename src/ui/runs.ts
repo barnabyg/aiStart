@@ -1,7 +1,7 @@
 /** What the player is told about the risks of a run before it starts, ending one early, and what a finished one shows. */
 import { CONFIG as C } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { betsCompany, booked, computePrice, freeCompute, killRefund, leap, rentFor, runway, spikeChance } from "../sim/game.ts";
+import { betsCompany, booked, computePrice, killRefund, leap, rentFor, runway, sources, spikeChance } from "../sim/game.ts";
 import type { Game, Job, TrainingRun } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters, score } from "./format.ts";
 import { modelWord, onWhat } from "./modalities.ts";
@@ -21,7 +21,8 @@ export function rentLine(g: Game, size: number, machines = false): string {
   const rent = rentFor(g, size, machines);
   if (!rent) return "Rent today: <b>nothing</b>, as your machines can do it all.";
   // With machines on it, how much is left for the market to do. There's only room for one line.
-  return `Rent ${machines ? `for ${compute(size - freeCompute(g))}` : "today"}: <b>${money(rent)}</b>${g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`}.`;
+  const { own, rented } = sources(g, size, machines);
+  return `Rent ${own ? `for ${compute(rented)}` : "today"}: <b>${money(rent)}</b>${g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`}.`;
 }
 
 /** A rent in the middle of a sentence, as your own machines may leave none to pay. */

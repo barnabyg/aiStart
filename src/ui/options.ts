@@ -1,14 +1,20 @@
 /** What the player could do with what they have, which is told after a run that came to nothing. Facts only: which of them to choose is up to the player. */
 import { CONFIG as C } from "../sim/config.ts";
-import { arrivedClusters, blocked, consultFee, FOCUS_COST, machinesUnusable, maxRaise, rentFor, resalePrice, roundClosed } from "../sim/game.ts";
+import { arrivedClusters, blocked, consultFee, FOCUS_COST, limited, machinesUnusable, maxRaise, poolLeft, rentFor, resalePrice, roundClosed } from "../sim/game.ts";
 import type { Game, Job } from "../sim/game.ts";
 import { compute, money } from "./format.ts";
 
 const SIZES = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
 
-/** The sizes there are to choose from that the player can pay for today, with their machines' help or without. Empty if they can't pay for any. */
-export const sizesFor = (g: Game, job: Job, machines: boolean) =>
-  SIZES.filter((s) => s >= (job === "test" ? C.testMinSize : C.trainMinSize) && rentFor(g, s, machines) <= g.cash);
+/**
+ * The sizes there are to choose from that the player can get and pay for today, with their machines' help or without.
+ * Empty if there are none. Once compute is limited, the last is all that's left of it if they can pay for that.
+ */
+export function sizesFor(g: Game, job: Job, machines: boolean): number[] {
+  const most = Math.floor(poolLeft(g));
+  const sizes = limited(g) ? [...SIZES.filter((s) => s < most), most] : SIZES;
+  return sizes.filter((s) => s >= (job === "test" ? C.testMinSize : C.trainMinSize) && rentFor(g, s, machines) <= g.cash);
+}
 
 /** The most there is to choose on Raise, which goes in steps of $50k. */
 export const biggestRaise = (g: Game) => Math.floor(maxRaise(g) / 50) * 50;

@@ -197,10 +197,15 @@ export const CONFIG = {
   /** The share of the normal price that a new cluster sells for. It falls with the cluster's compute, and a shortage doesn't raise it. */
   resaleShare: 0.4,
 
-  /** The first quarter in which the compute that customers use is counted: Q1 2023. Usage grows from then on. */
+  /** The first quarter in which there's only so much compute to go round: Q1 2023. What customers use is counted from then on, and grows. */
   usageFrom: 25,
   /** How much more compute the same sales take each quarter after that. Each game is dealt one of these. */
   usageRates: [0.06, 0.1, 0.14],
+  /** The most compute a company can rent in that first quarter, for training and customers together, and how much that grows each quarter after. */
+  rentLimit: 8000,
+  rentLimitGrowth: 0.03,
+  /** The quarter in which the news says so: Q1 2022. */
+  limitNotice: 21,
 
   /** One step of a project. */
   researchCost: 50,
@@ -273,7 +278,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 135728,
+  careful: 125461,
   /** "Knows the answer" */
-  knowing: 177031,
+  knowing: 173510,
 };

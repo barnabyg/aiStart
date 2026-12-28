@@ -1,34 +1,79 @@
 /**
- * What the player is told about the compute that serving customers takes: how much they needed last quarter, and the
- * rule for how that grows. Which of the three rates is theirs is for them to work out, and is said only when it's over.
+ * What the player is told about the compute that serving customers takes: how much there is, how much they needed last
+ * quarter, and the rules for how both grow. Which of the three rates is theirs is for them to work out, and is said only
+ * when it's over. Until a quarter ends, everything here goes by the last one.
  */
 import { CONFIG as C } from "../sim/config.ts";
+import { limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { machinesLine, machinesView } from "./machines.ts";
-import { compute, percent, quarterName } from "./format.ts";
+import { compute, money, percent, portion, quarterName } from "./format.ts";
 
 const rates = C.usageRates.map(percent).join(", ").replace(/, ([^,]*)$/, " or $1");
-const RULE = `Each quarter the same sales need ${rates} more. Nobody will tell you which.`;
+const growth = percent(C.rentLimitGrowth);
+const warning = () => `From ${quarterName(C.usageFrom)} you can rent at most ${compute(C.rentLimit)} a quarter, for runs and customers together. That grows ${growth} a quarter. What the same sales need grows faster.`;
+const rule = (g: Game) => `You can rent ${compute(rentLimit(g.quarter))} this quarter, and ${growth} more each quarter. The same sales need ${rates} more. Nobody says which.`;
 
-/** What customers needed in the quarter just ended, next to the one before it. */
-function neededLast(g: Game): string {
+/** What the customers of everything still on sale needed in the quarter just ended, and how that compares with the one before it if nothing has changed since. */
+function needed(g: Game): string {
+  const need = needFor(g);
+  if (!need) return "<b>none</b>";
   const [before, last] = [g.history.at(-2)?.need, g.history.at(-1)?.need];
-  if (!last) return "<b>none</b>";
-  const grew = before ? last / before - 1 : null;
-  const change = grew === null ? "" : percent(grew) === percent(0) ? ", much as before" : `, ${grew > 0 ? "up" : "down"} ${percent(Math.abs(grew))} from ${compute(before!)}`;
-  return `<b>${compute(last)}</b>${change}`;
+  const grew = before && last && Math.abs(need / last - 1) < 1e-9 ? last / before - 1 : null;
+  return `<b>${compute(need)}</b>${grew === null ? "" : percent(grew) === percent(0) ? ", much as before" : `, ${grew > 0 ? "up" : "down"} ${percent(Math.abs(grew))}`}`;
 }
 
+/** One figure to a `div`. There should never be more than three, and the first less the second is always the third. */
+const figure = (name: string, value: string, cls = "") => `<div><dt>${name}</dt> <dd${cls && ` class="${cls}"`}>${value}</dd></div>`;
+
 /**
- * The compute a company needs and has. Until 2023 there's only what its own machines give to show, and nothing if
- * it has none. It's brief, as the evidence board below needs the room.
+ * The compute there is, what customers need and what that leaves. Before it's limited there's only the warning that it
+ * will be, and before that only what the player's own machines give, if they have any. It's brief, as the evidence board
+ * below needs the room.
  */
 export function computeView(g: Game, selling = false): string {
-  if (g.quarter < C.usageFrom) return machinesView(g, selling);
-  // One figure to a `div`, so that others can join it.
-  return `<section class="sheet owned compute"><h2>Compute</h2>
-    <dl><div><dt>Customers needed last quarter</dt> <dd>${neededLast(g)}</dd></div></dl>
-    <p class="quiet">${RULE}</p> ${machinesLine(g, selling)}</section>`;
+  if (g.quarter < C.limitNotice) return machinesView(g, selling);
+  const sheet = (inside: string) => `<section class="sheet owned compute"><h2>Compute</h2>
+    ${inside} ${machinesLine(g, selling)}</section>`;
+  if (!limited(g)) return sheet(`<p class="quiet">${warning()}</p>`);
+  const { share } = shortfall(g);
+  const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(poolLeft(g) - needFor(g))}</b>`);
+  return sheet(`<dl>${figure(g.rented || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${figure("Customers needed", needed(g))} ${left}</dl>
+    <p class="quiet">${rule(g)}</p>`);
+}
+
+/** What an experiment or a run of this size would do to customers, and any trouble that would bring. Empty until compute is limited, or with nobody to serve. */
+export function turnsAway(g: Game, size: number): string {
+  if (!limited(g) || !g.products.length) return "";
+  if (!needFor(g)) return "Nothing sold last quarter, so there's no telling if that leaves enough for customers.";
+  const { share, sales, missesTarget, ousts, valuation } = shortfall(g, size);
+  if (!share) return "Leaves enough for every customer, by last quarter's figures.";
+  return `<b class="bad">${[
+    `Turns away ${share > 0.995 ? "all your" : `${portion(share)} of`} customers and about ${money(sales)} of sales, by last quarter's figures.`,
+    missesTarget && `That would miss the board's ${money(g.board!.target)} target${ousts ? ", and they'd replace you" : ""}.`,
+    valuation && `It's the last quarter, so the company would end up worth about ${money(valuation)} less.`,
+  ].filter(Boolean).join(" ")}</b>`;
+}
+
+/** The same in a few words, for a screen reader to say as the size changes. Empty if nobody would be. */
+export function turnsAwayWords(g: Game, size: number): string {
+  const { share } = shortfall(g, size);
+  return share ? `, turns away ${portion(share)} of customers` : "";
+}
+
+/** What to say about a quarter that ended with too little compute. Empty if there was enough. */
+export function turnedAwayNews(g: Game): string {
+  const { turnedAway, wanted, revenue } = g.history.at(-1)!;
+  if (!turnedAway) return "";
+  const lost = Object.values(wanted!).reduce((sum, sold) => sum + sold, 0) - revenue;
+  return `<b class="bad">You hadn't the compute for everyone, and turned away ${portion(turnedAway)} of customers and ${money(lost)} of sales.</b>`;
+}
+
+/** What that came to over the whole game, for when it's over. Empty if it ended before compute was limited. */
+export function turnedAwayTruth(g: Game): string {
+  if (!g.outcome || !limited(g)) return "";
+  const { share, sales } = turnedAwayInAll(g);
+  return `<div><dt>Customers</dt><dd>${sales ? `Turned away ${portion(share)} from ${quarterName(C.usageFrom)}, and ${money(sales)} of sales` : "Nobody turned away for want of compute"}</dd></div>`;
 }
 
 /** How fast usage really grew, for when the game is over. Empty if it ended before there was any growth. */
