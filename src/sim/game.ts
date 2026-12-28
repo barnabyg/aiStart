@@ -358,16 +358,20 @@ export function anotherWouldSave(g: Game): number {
 const afterServing = (g: Game, sales: Sales) =>
   overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) + savedOnServing(g, sales);
 
+/** The company once its busy machines are free again and those on their way have arrived. The rest are as they are now. */
+const machinesSettled = (g: Game): Game =>
+  ({ ...g, machinesUsed: null, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })) });
+
 /**
  * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
- * It counts the machines that have arrived, as they are now, and none still on their way. While they're busy
- * the rest of this quarter is dearer than those after it, when they'll be back with customers.
+ * The rest of this quarter counts as it is. If machines are busy or on their way, every quarter after it
+ * counts with them all here and back with customers, both for what they cost and for what they save.
  */
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - afterServing(g, lastSales(g));
-  if (net <= 0) return Infinity;
-  if (!machinesBusy(g) || cash < net) return cash / net;
-  return 1 + runway({ ...g, machinesUsed: null }, cash - net);
+  if (net > 0 && cash < net) return cash / net;
+  if (machinesBusy(g) || arrivedClusters(g).length < g.clusters.length) return 1 + runway(machinesSettled(g), cash - net);
+  return net <= 0 ? Infinity : cash / net;
 }
 
 /**

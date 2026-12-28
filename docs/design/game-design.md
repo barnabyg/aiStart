@@ -294,7 +294,7 @@ The settings are `spikeChance`, `safeLeap`, `spikeChanceMost` and `wildLeap` in 
 
 A run **bets the company** when it takes at least half your cash and would leave less than two quarters of runway. The button then reads "Bet the company", and Train says how long what's left would last if the run failed. Nothing else changes: there's no extra step, and you may spend everything you have. $1M from the last $1.1M leaves the starting team 0.7 quarters.
 
-With [your own machines](#using-them-on-a-run) on the run, only the rent you pay counts, and a run that costs none never bets the company. Runway then counts this quarter without what they'd have saved on serving.
+With [your own machines](#using-them-on-a-run) on the run, only the rent you pay counts, and a run that costs none never bets the company. Runway then counts this quarter without what they'd have saved on serving. The upkeep of machines on their way counts from next quarter, so having just bought some can turn a run into a bet.
 
 Runway counts what's still selling, so a company whose sales cover its costs never sees this. The settings are `betShare` and `betRunway` in `CONFIG`.
 
@@ -315,10 +315,10 @@ You can buy machines, a **cluster** at a time, to take over the work of serving 
 - **When a quarter ends, machines cover what serving costs**, a dollar for each unit of compute, up to the full cost. What they can't cover is paid in cash as usual, and any compute left over is lost. The price of renting makes no difference to this.
 - They work for products of every modality. Efficient serving and high effort change what serving costs first, and machines cover what's left.
 - You can own as many as you like. Each ages from the quarter it arrived.
-- Cash, the quarter's summary and runway count the upkeep and what the machines save. Runway goes by the machines that have arrived, at what they give now, and allows for a quarter spent on a run. Any still on their way cost and save nothing until they come.
+- Cash, the quarter's summary and runway count the upkeep and what the machines save. **Runway counts this quarter as it is**, and every quarter after it with all your machines here and serving customers, at what they give now. So any that are busy or still on their way make a difference from next quarter, both to what you pay and to what you save.
 - Revenue, the board and your valuation don't change. The final score counts machines at [what they'd sell for](#selling-them).
 - Buy is refused in the last quarter, as the machines would arrive after the end.
-- Buy says what a cluster costs to buy and run, when it arrives, what it covers, what it would save at last quarter's sales next to the machines you've already bought, and what cash it leaves. If that won't last the quarter, it says so in red.
+- Buy says what a cluster costs to buy and run, when it arrives, what it covers, what it would save at last quarter's sales next to the machines you've already bought, and what cash and runway it leaves, which counts the upkeep to come: $600k lasts the starting team 3.25 quarters, not 4. If that won't last the quarter, it says so in red.
 
 One new cluster is fully used by serving that costs $250k, which at 25% takes $1M of revenue a quarter. It then saves $200k a quarter after upkeep to begin with, and less as it ages. In 2017 nobody sells anything like that.
 
@@ -333,7 +333,7 @@ Once your machines have arrived, Train and Experiment offer one choice: **use th
 - The slider goes as far as your cash and your machines will. Keep the machines on customers and it goes as far as your cash.
 - **Where the compute came from makes no difference to what comes out**: the reading, the score, the likely score and the chance of a spike go by size alone.
 - **Killing returns half of the unspent rent**, and nothing for the machines' time.
-- While they're busy, **runway counts the rest of this quarter with serving at full cost**, and every quarter after it with what the machines save. So a company that's profitable with its machines still shows a short runway if it can't pay for this one quarter.
+- While they're busy, [runway](#owning-machines) counts the rest of this quarter with serving at full cost. So a company that's profitable with its machines still shows a short runway if it can't pay for this one quarter.
 - With no machines here, there's no choice to see. If they've already been used, it says they're busy until next quarter.
 
 They save the full market price on a run, but only a dollar for each unit of compute on serving. So with enough customers to fill them, serving wins once rents are below their 2017 price, and a run big enough to use them all wins in a shortage, when rents are always above it. A new cluster on a big run in Q1 2020 saves $196k, or $392k in a shortage. Fully used by serving it saves $250k in either.

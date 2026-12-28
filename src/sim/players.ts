@@ -339,7 +339,10 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   function buyMachines() {
     const price = clusterPrice(t.g);
     const pays = () => clusterBrings(t.g, { bought: t.g.quarter }, t.g.clusters) >= BUYING.returns * price;
-    while (t.g.cash >= price + BUYING.reserve && pays() && afford({ type: "buy" }, price, 4));
+    const buy: Action = { type: "buy" };
+    // It goes by the runway that Buy shows, which counts the upkeep to come.
+    const lasts = () => !blocked(t.g, buy) && runway(apply(t.g, buy)) >= Math.min(4, C.quarters + 1 - t.g.quarter);
+    while (t.g.cash >= price + BUYING.reserve && pays() && lasts() && t.try(buy));
   }
 
   /**

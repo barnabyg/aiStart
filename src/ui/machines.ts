@@ -3,7 +3,7 @@ import { CONFIG as C } from "../sim/config.ts";
 import { anotherWouldSave, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesUnusable, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, upkeep } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
 import { compute, money, people, percent, quarterName, quarters } from "./format.ts";
-import { leaves } from "./runs.ts";
+import { leavesIn } from "./runs.ts";
 
 /** What another cluster would do for the company, for the Buy panel. */
 export function buyLine(g: Game): string {
@@ -30,11 +30,13 @@ export function savingOn(g: Game, size: number, use: boolean): string {
 /** Why there's no choice this quarter, for someone whose machines have arrived. Otherwise empty. */
 export const whyBusy = (g: Game) => (arrivedClusters(g).length ? machinesUnusable(g) ?? "" : "");
 
+const BUY: Action = { type: "buy" };
+
 /** What buying a cluster leaves, put more plainly when the company couldn't pay its way to the end of the quarter. Empty if it can't be bought. */
 export function whatBuyingLeaves(g: Game): string {
-  if (blocked(g, { type: "buy" })) return "";
-  const left = g.cash - clusterPrice(g);
-  return runway(g, left) < 1 ? `<b class="bad">Leaves ${money(left)}, which won't cover this quarter's costs.</b>` : leaves(g, clusterPrice(g));
+  if (blocked(g, BUY)) return "";
+  const after = apply(g, BUY);
+  return runway(after) < 1 ? `<b class="bad">Leaves ${money(after.cash)}, which won't cover this quarter's costs.</b>` : leavesIn(after);
 }
 
 /** What to say once some have been bought. */

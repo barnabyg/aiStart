@@ -31,7 +31,8 @@ export const rentWords = (rent: number) => (rent ? money(rent) : "no rent");
 export const trainLabel = (g: Game, m: Modality, family: Family, size: number, machines = false) =>
   betsCompany(g, size, machines) ? "Bet the company" : `Train ${family}${onWhat(m)} for ${rentWords(rentFor(g, size, machines))}`;
 
-const leavesIn = (after: Game) =>
+/** The cash and the runway of a company that has just paid for something. */
+export const leavesIn = (after: Game) =>
   `Leaves ${money(after.cash)}: ${quarters(runway(after)).toLowerCase()}${runway(after) === Infinity ? "" : " of runway"}.`;
 
 /** The cash and the runway that spending this much leaves. */

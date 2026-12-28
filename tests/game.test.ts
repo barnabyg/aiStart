@@ -405,16 +405,40 @@ test("efficient serving and high effort change what serving costs first, and mac
   }
 });
 
-test("runway counts what machines that have arrived cost and save now, and nothing of any on their way", () => {
+test("runway counts what machines that have arrived cost and save now, and those on their way from next quarter", () => {
   const start = play({ ...withModel(25), quarter: 10, cash: 1e4 }, launch("api"), end);
   const cost = start.revenue * 0.25;
   assert.ok(cost > 10 && start.revenue < 150);
   near(runway(start), start.cash / (150 - start.revenue * 0.75));
   const bought = apply(start, buy);
-  near(runway(bought), bought.cash / (150 - start.revenue * 0.75));
   // Serving costs nothing from the quarter they arrive, and they need $50k.
+  const [first, later] = [150 - start.revenue * 0.75, 200 - start.revenue];
+  near(runway(bought), 1 + (bought.cash - first) / later);
+  near(runway(bought, first / 2), 0.5);
   const arrived = { ...bought, quarter: 12 };
-  near(runway(arrived), arrived.cash / (200 - start.revenue));
+  near(runway(arrived), arrived.cash / later);
+  // It's what happens: the quarter closes that much down, and the machines are here.
+  near(runway(arrived, bought.cash - first), runway(bought) - 1);
+});
+
+test("the upkeep of machines on their way shortens the runway, and can make a run a bet", () => {
+  // The starting team costs $150k a quarter, and $200k once the machines are here.
+  const bought = apply({ ...newGame(1), cash: 1600 }, buy);
+  near(runway(bought), 3.25);
+  const short = { ...bought, cash: 720 };
+  near(runway(short, 320), 1.85);
+  assert.deepEqual([betsCompany(short, 400), betsCompany({ ...short, clusters: [] }, 400)], [true, false]);
+  // One engineer costs $60k, which sales of $80k just cover. The machines save less than they cost, so it can't last.
+  const even: Game = { ...bought, cash: 100, researchers: 0, products: [{ id: "api", since: 1, effort: "normal" }], history: [{ quarter: 1, revenue: 80, sales: { api: 80 }, saved: 0, cash: 0 }] };
+  assert.equal(runway({ ...even, clusters: [] }), Infinity);
+  near(runway(even), 1 + 100 / 30);
+});
+
+test("machines busy this quarter and others on their way both change from the next", () => {
+  // One cluster is here and busy, and another arrives next quarter. Sales of $400k cost $100k to serve.
+  const g: Game = { ...newGame(1), quarter: 5, cash: 1000, researchers: 10, clusters: [{ bought: 1 }, { bought: 5 }], machinesUsed: 5, products: [{ id: "api", since: 1, effort: "normal" }], history: [{ quarter: 4, revenue: 400, sales: { api: 400 }, saved: 0, cash: 0 }] };
+  // $560k of costs against $300k now, then $610k against $400k.
+  near(runway(g), 1 + (1000 - 260) / 210);
 });
 
 /** The same action, on the player's own machines. */

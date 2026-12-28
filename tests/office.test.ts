@@ -248,7 +248,8 @@ test("Buy says what a cluster costs to buy and run, when it arrives, what it cov
 });
 
 test("Buy says what it leaves, plainly if that won't last the quarter, and nothing if you can't buy", () => {
-  assert.equal(whatBuyingLeaves({ ...newGame(1), cash: 1300 }), "Leaves $300k: 2.0 quarters of runway.");
+  assert.equal(whatBuyingLeaves({ ...newGame(1), cash: 1300 }), "Leaves $300k: 1.8 quarters of runway.", "the upkeep starts next quarter");
+  assert.equal(whatBuyingLeaves({ ...newGame(1), cash: 1600 }), "Leaves $600k: 3.3 quarters of runway.");
   assert.equal(whatBuyingLeaves(newGame(1)), `<b class="bad">Leaves $0k, which won't cover this quarter's costs.</b>`);
   assert.deepEqual([{ ...newGame(1), cash: 900 }, at(CONFIG.quarters)].map(whatBuyingLeaves), ["", ""]);
 });
