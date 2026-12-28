@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  apply, bestModel, blocked, burn, consultIncome, effectiveBudget, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, likelyScore, maxRaise, modelFor,
-  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, spareEngineers, spreadThin, trueCapability, unsold, valuation,
+  apply, bestModel, betsCompany, blocked, burn, consultIncome, effectiveBudget, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, frontierAt, likelyScore, maxRaise, modelFor,
+  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rivalQuality, runway, servingCost, servingCostAt, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, openingHeadline, RIVALS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
@@ -49,6 +49,10 @@ function trainOut(g: Game, budget = 400): Game {
   while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
   return g;
 }
+
+/** A rich company with fresh focus, which is what the tests of big leaps need. */
+const rich = (g: Game): Game => ({ ...g, cash: 1e5, focus: 9 });
+const atSize = (budget: number, modality: Modality = "text"): Action => ({ type: "train", modality, family: "Attention", budget });
 
 /** The product that sells to the market about to take off, and the one that doesn't. */
 const hotAndCold = (g: Game): [ProductId, ProductId] => (g.secret.hotMarket === "Enterprise" ? ["api", "chat"] : ["chat", "api"]);
@@ -235,6 +239,26 @@ test("an unfinished run counts at the size it came to: after a rollback, with mo
   assert.equal(film.evidence[0]!.modality, "video");
 });
 
+test("a run bets the company when it takes half the cash or more and leaves less than two quarters of runway", () => {
+  // The starting team costs $150k a quarter, so two quarters take $300k.
+  const bets = (cash: number, budget: number, g = newGame(1)) => betsCompany({ ...g, cash }, budget);
+  assert.deepEqual([bets(1100, 1000), bets(1000, 1000), bets(1000, 701)], [true, true, true]);
+  assert.deepEqual([bets(1000, 700), bets(5000, 4000)], [false, false]);
+  // Already short of runway, but only a small part of the cash.
+  assert.deepEqual([bets(500, 250), bets(500, 249)], [true, false]);
+  // A run nobody can pay for isn't a bet.
+  assert.equal(bets(150, 200), false);
+  // A company whose sales cover its costs can lose any run and carry on.
+  const selling = { ...newGame(1), products: [{ id: "api" as const, since: 1, effort: "normal" as const }], history: [{ quarter: 1, revenue: 200, sales: { api: 200 }, cash: 0 }] };
+  assert.equal(bets(1100, 1000, selling), false);
+});
+
+test("a player with $1.1M can put $1M into a run", () => {
+  const g = { ...newGame(1), cash: 1100 };
+  assert.equal(blocked(g, atSize(1000)), null);
+  assert.equal(apply(g, atSize(1000)).cash, 100);
+});
+
 test("a failed run gives the next one nothing: no discount, no bonus and no better luck", () => {
   const killed = apply(runWith(false), { type: "kill" });
   const lost = ((): Game => {
@@ -260,6 +284,57 @@ test("a spike must be answered, and rolling back costs 40% of the budget's effec
   const { slope } = { scaler: { slope: 9 }, steady: { slope: 5 }, plateau: { slope: 3 } }[g.secret.profiles.text.Attention];
   near(back.secret.run!.final - g.secret.run!.final, slope * Math.log2(0.6));
   assert.equal(blocked(back, { type: "continue" }), null);
+});
+
+test("a run beyond twice the biggest size so far is likelier to spike, up to half the time at 16 times", () => {
+  // Nothing tried yet counts as $200k, the smallest run.
+  const expected: [budget: number, chance: number][] = [[200, 0.25], [400, 0.25], [800, 1 / 3], [1600, 5 / 12], [3200, 0.5], [32000, 0.5]];
+  for (const [budget, chance] of expected) {
+    near(spikeChance(newGame(1), budget), chance);
+    let spikes = 0;
+    for (let seed = 1; seed <= 4000; seed++) {
+      let g = apply(rich(newGame(seed)), atSize(budget));
+      while (g.run && !g.run.spike) g = apply(g, { type: "continue" });
+      if (g.run) spikes++;
+    }
+    assert.ok(Math.abs(spikes / 4000 - chance) < 0.025, `${budget}: ${spikes / 4000}, not ${chance}`);
+  }
+});
+
+test("the leap is from the biggest experiment or finished run of that modality, with any architecture", () => {
+  const start = { ...rich(newGame(calmSeed())), quarter: MODALITIES.image.opens };
+  const chances = (g: Game) => [spikeChance(g, 6400), spikeChance(g, 6400, "image")];
+  const go: Action = { type: "continue" };
+  // A tiny experiment is no worse than having done nothing.
+  near(spikeChance(apply(start, { type: "test", family: "Recurrent", budget: 30 }), 400), 0.25);
+  const tested = play(start, { type: "test", family: "Recurrent", budget: 1600 }, { type: "test", family: "Recurrent", budget: 50 });
+  near(chances(tested)[0]!, 1 / 3);
+  near(chances(tested)[1]!, 0.5);
+  const finished = play(start, atSize(400), go, go, go);
+  near(spikeChance(finished, 800), 0.25);
+  near(spikeChance(finished, 1600), 1 / 3);
+});
+
+test("a killed or lost run doesn't count towards the biggest size so far", () => {
+  for (let seed = 1, lost = 0, killed = 0; !lost || !killed; seed++) {
+    const g = apply(rich(newGame(seed)), atSize(3200));
+    const over = apply(g, { type: g.run!.spike ? "pushOn" : "kill" });
+    if (over.run) continue;
+    if (over.lastRun!.kind === "lost") lost++; else killed++;
+    near(spikeChance(over, 3200), 0.5);
+  }
+});
+
+test("the smallest runs keep the usual chance of a spike, however big the team and however dear the modality", () => {
+  const g = { ...newGame(1), quarter: MODALITIES.video.opens, researchers: 12 };
+  for (const modality of ["text", "video"] as const) {
+    near(spikeChance(g, 200, modality), 0.25);
+    near(spikeChance(g, 400, modality), 0.25);
+    near(spikeChance(g, 800, modality), 1 / 3);
+  }
+  // Size is what a budget comes to, so a bigger team makes the same money a bigger leap.
+  const tested = play({ ...newGame(1), cash: 1e5 }, { type: "test", family: "Attention", budget: 400 });
+  near(spikeChance({ ...tested, researchers: 12 }, 800), 1 / 3);
 });
 
 test("pushing on either costs nothing or loses the run", () => {

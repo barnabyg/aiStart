@@ -148,11 +148,19 @@ export const CONFIG = {
   runVariation: 3,
   forecastMargins: [8, 5, 3],
   finalMargin: 2,
+  /** How likely a run is to spike when it's up to `safeLeap` times the biggest size so far. */
   spikeChance: 0.25,
+  safeLeap: 2,
+  /** The same at `wildLeap` times or more. In between it rises evenly with each doubling. */
+  spikeChanceMost: 0.5,
+  wildLeap: 16,
   rollbackKeeps: 0.6,
   pushOnSurvival: 0.5,
   /** The share of a run's unspent budget that comes back if it's killed. */
   killReturns: 0.5,
+  /** A run bets the company when it takes at least this share of the cash and leaves less than this many quarters of runway. */
+  betShare: 0.5,
+  betRunway: 2,
   /** What the likely score takes a doubling of size to gain until evidence says otherwise, and the margin on that. */
   likelyGain: 6,
   likelyGainMargin: 3,
@@ -226,7 +234,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 117961,
+  careful: 115910,
   /** "Knows the answer" */
-  knowing: 159087,
+  knowing: 156467,
 };

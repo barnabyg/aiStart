@@ -18,7 +18,7 @@ import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, dearLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
 import { count, Live, still } from "./motion.ts";
 import { machineRoom, Office, officeFor } from "./office.ts";
-import { unfinishedNews } from "./runs.ts";
+import { leaves, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
 import { sceneFor } from "./scenes.ts";
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
@@ -137,7 +137,7 @@ const productLabel = (id: string) => {
   return `<b>${name}</b> <small>for ${market}</small>${missing ? `<small class="missing">${missing}</small>` : ""}`;
 };
 
-/** How a slider's setting is read out. For a run that includes its likely score, which changes as it moves. */
+/** How a slider's setting is read out. For a run that includes its likely score and chance of a spike, which change as it moves. */
 const spoken = (kind: "test" | "train", budget: number) =>
   kind === "test" ? money(budget) : `${money(budget)}, ${likelyWords(game, ui.family, budget, ui.modality)}`;
 
@@ -150,13 +150,14 @@ function budgetSlider(kind: "test" | "train") {
 
 /** What the open action will do, in numbers. Refreshed as sliders move. */
 function consequence(id: Pick): string {
-  const after = (cost: number) => `Leaves ${money(game.cash - cost)}: ${quarters(runway(game, game.cash - cost)).toLowerCase()}${runway(game) === Infinity ? "" : " of runway"}.`;
+  const after = (cost: number) => leaves(game, cost);
   switch (id) {
     case "test": return `Reads capability to about ±${C.testMargin}. ${dearLine(game, ui.modality, chosenBudget("test"))} ${bestModel(game, ui.modality) ? "Your current model won't change. " : ""}${after(chosenBudget("test"))}`;
     case "train": {
       const included = modelTechniques(game, ui.modality);
       const lifts = matchesRival(game, ui.modality) ? "" : liftLine(game, ui.modality);
-      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${dearLine(game, ui.modality, chosenBudget("train"))} ${lifts && `${lifts} `}${after(chosenBudget("train"))}`;
+      const budget = chosenBudget("train");
+      return `${included.length ? `The model will include ${techniqueNames(included)}. ` : ""}${dearLine(game, ui.modality, budget)} ${lifts && `${lifts} `}${whatItLeaves(game, budget)}`;
     }
     case "research": return isFinished(game, ui.technique) ? `Finished. ${finishedNote(ui.technique)}` : `${nextStep(ui.technique)} ${after(stepCost(game, ui.technique))}`;
     case "update": {
@@ -283,7 +284,7 @@ function scoutNotes() {
 function confirmLabel(id: Pick): string {
   switch (id) {
     case "test": return `Experiment with ${ui.family}${onWhat(ui.modality)} at ${money(chosenBudget("test"))}`;
-    case "train": return `Train ${ui.family}${onWhat(ui.modality)} for ${money(chosenBudget("train"))}`;
+    case "train": return trainLabel(game, ui.modality, ui.family, chosenBudget("train"));
     case "research": return `Research ${TECHNIQUES[ui.technique].name.toLowerCase()} for ${money(stepCost(game, ui.technique))}`;
     case "update": return `Update for ${money(C.updateCost)}`;
     case "launch": return `Launch ${PRODUCTS[chosenProduct()].name}`;

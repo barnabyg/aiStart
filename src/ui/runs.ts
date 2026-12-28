@@ -1,8 +1,35 @@
-/** What the player is told about ending a run early, and about what a finished one shows. */
-import { killRefund } from "../sim/game.ts";
+/** What the player is told about the risks of a run before it starts, ending one early, and what a finished one shows. */
+import { CONFIG as C } from "../sim/config.ts";
+import type { Family, Modality } from "../sim/config.ts";
+import { betsCompany, killRefund, leap, runway, spikeChance } from "../sim/game.ts";
 import type { Game, TrainingRun } from "../sim/game.ts";
-import { money, percent, score } from "./format.ts";
+import { money, percent, quarters, score } from "./format.ts";
 import { modelWord, onWhat } from "./modalities.ts";
+
+/** How likely a run is to spike, and why if that's more than usual. */
+export function spikeLine(g: Game, m: Modality, budget: number): string {
+  const chance = percent(spikeChance(g, budget, m));
+  if (chance === percent(C.spikeChance)) return `Spike chance ${chance}.`;
+  const { times, untried } = leap(g, budget, m);
+  // Short enough for one line of the Train panel, which has none to spare.
+  const than = untried ? `the smallest run${onWhat(m)}` : "the biggest you've finished";
+  return `Spike chance ${chance}: ${Number(times.toFixed(times < 10 ? 1 : 0))} times ${than}.`;
+}
+
+/** What the button that starts a run says. */
+export const trainLabel = (g: Game, m: Modality, family: Family, budget: number) =>
+  betsCompany(g, budget) ? "Bet the company" : `Train ${family}${onWhat(m)} for ${money(budget)}`;
+
+/** The cash and the runway that spending this much leaves. */
+export const leaves = (g: Game, cost: number) =>
+  `Leaves ${money(g.cash - cost)}: ${quarters(runway(g, g.cash - cost)).toLowerCase()}${runway(g) === Infinity ? "" : " of runway"}.`;
+
+/** The same for a run, put more plainly when it bets the company. */
+export function whatItLeaves(g: Game, budget: number): string {
+  if (!betsCompany(g, budget)) return leaves(g, budget);
+  const left = g.cash - budget;
+  return `<b class="bad">If it fails, the ${money(left)} left lasts ${quarters(runway(g, left))}.</b>`;
+}
 
 /** What the button that kills a run says. */
 export const killChoice = (run: TrainingRun) =>

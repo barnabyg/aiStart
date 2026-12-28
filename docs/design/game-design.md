@@ -190,7 +190,7 @@ The run plays out within the turn, as a loss curve drawn in four parts with thre
 
 1. At each pause you see a forecast of final capability. It narrows from ±8 to ±5 to ±3.
 2. You choose to **continue** or **kill**. The computers are booked up front, so killing returns only half of the unspent budget, and none of the focus. A $1M run started with $1.1M leaves $475k at the first pause, $350k at the second and $225k at the third. The button shows what would come back.
-3. One run in four hits a **spike**. You then choose to:
+3. One run in four hits a **spike**, and more often if it's a [big leap](#big-leaps). You then choose to:
    - **Roll back**: lose 40% of the budget's effect.
    - **Push on**: a coin flip between no harm and losing the whole run.
 4. The finished model's score is shown as a range. Its true value emerges through sales.
@@ -212,13 +212,36 @@ As you choose a budget, Train shows what a run of that size would probably score
 - So evidence at one size gives a range that widens the further you go from it, and evidence at a second size narrows it, more so the further apart they are.
 - Each reading counts by its own margin. A run, finished or not, counts for less than an experiment with the same margin, because its own luck of ±3 is in it.
 - The ± covers what you don't know about the line, the luck of the run and the ±2 on its score. It never falls below about ±3.6. As everywhere else, about two results in three land inside it.
-- **It leaves out spikes**, and says so.
+- **It leaves out spikes**, and says so. The chance of one is shown beside it.
 
 With one experiment at $50k, a $400k run is likely to score 18 more, ±9.9. A second experiment at $200k makes that ±4.6.
 
 The guess is `likelyGain` and `likelyGainMargin` in `CONFIG`. ±3 is wide enough that two runs in three land inside even with a single experiment to go by, whatever mix of profiles comes up. The estimate is `likelyScore` in the rules, so scripted players could use it, but they still use a simpler line of their own.
 
 When a run finishes, the result compares it with the last finished run of the same modality, as in "Twice the size of your last run, 9 points better." Size here is what the budget came to after researchers, training cost and any rollback, as on the evidence board. It says so if the architecture was different.
+
+### Big leaps
+
+The further a run goes beyond anything you've done before, the likelier its loss is to spike. More money should mean a better model if it works, and more ways for it to go wrong. Building up in steps is the safer way to get there.
+
+| Size of the run, compared with your biggest so far | Up to 2 times | 4 times | 8 times | 16 times or more |
+|---|---|---|---|---|
+| Chance of a spike | 25% | 33% | 42% | 50% |
+
+- It rises evenly with each doubling between those.
+- **Your biggest so far** is your biggest experiment or finished run in that modality, with any architecture. Runs that were killed or lost don't count.
+- It never counts as less than the smallest run, $200k, would come to. So you can always start at up to $400k at the usual chance, whatever the modality and however big your team.
+- Size here is what the budget comes to after researchers and training cost, as on the evidence board. A finished run that was rolled back counts at the size it was left with.
+- Train shows the chance as the budget moves, and how big the leap is once that raises it.
+- What happens at a spike is the same however big the leap was.
+
+The settings are `spikeChance`, `safeLeap`, `spikeChanceMost` and `wildLeap` in `CONFIG`.
+
+### Betting the company
+
+A run **bets the company** when it takes at least half your cash and would leave less than two quarters of runway. The button then reads "Bet the company", and Train says how long what's left would last if the run failed. Nothing else changes: there's no extra step, and you may spend everything you have. $1M from the last $1.1M leaves the starting team 0.7 quarters.
+
+Runway counts what's still selling, so a company whose sales cover its costs never sees this. The settings are `betShare` and `betRunway` in `CONFIG`.
 
 ## Rivals and revenue
 
@@ -255,31 +278,31 @@ When a run finishes, the result compares it with the last finished run of the sa
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
 |---|---|---|---|---|---|---|---|---|---|
 | Only consults | 0% | 0% | 3,520 | 3,520 | n/a | n/a | n/a | n/a | n/a |
-| All in, no reserve | 18% | 34% | 0 | 12,872 | 33% | 0.2 | 0.2 | 90% | 90% |
-| Ordinary play | 0% | 15% | 7,283 | 22,046 | 73% | 0.8 | 0.4 | 45% | 77% |
-|   … and sells in both markets | 0% | 13% | 29,902 | 56,896 | 73% | 0.8 | 0.4 | 48% | 74% |
-| Trusts cheap experiments | 0% | 1% | 31,501 | 43,009 | 0% | 3.8 | 1.1 | 0% | 33% |
-| Always picks Attention | 0% | 0% | 70,571 | 164,446 | 34% | 3.0 | 1.1 | 0% | 36% |
-| Experiments at two sizes | 0% | 0% | 117,961 | 133,431 | 74% | 3.7 | 1.2 | 0% | 29% |
-|   … and pushes through spikes | 0% | 12% | 114,929 | 134,717 | 74% | 3.7 | 1.2 | 0% | 29% |
-|   … and kills poor runs | 0% | 3% | 117,616 | 133,367 | 74% | 3.7 | 1.3 | 0% | 29% |
-|   … and sells in one market | 0% | 29% | 52,218 | 64,135 | 74% | 3.6 | 1.1 | 0% | 30% |
-|   … and only retrains | 0% | 5% | 71,272 | 82,461 | 74% | 3.7 | 0.4 | 0% | 73% |
-|   … and raises only once | 0% | 1% | 119,294 | 134,988 | 74% | 3.0 | 1.2 | 0% | 31% |
-|   … and raises a third round | 0% | 25% | 111,224 | 131,454 | 74% | 3.7 | 1.4 | 0% | 24% |
-|   … and adds images | 0% | 0% | 135,921 | 152,106 | 74% | 3.7 | 1.8 | 0% | 17% |
-|   … and adds audio | 0% | 0% | 132,480 | 146,643 | 74% | 3.7 | 1.7 | 0% | 18% |
-|   … and adds video | 0% | 0% | 165,671 | 182,769 | 74% | 3.7 | 1.7 | 0% | 16% |
-|   … and adds images and video | 0% | 0% | 164,235 | 187,185 | 74% | 3.7 | 2.2 | 0% | 8% |
-|   … and tries everything | 0% | 0% | 146,483 | 171,785 | 74% | 3.7 | 2.5 | 0% | 3% |
-|   … and launches everything at once | 0% | 0% | 117,329 | 132,767 | 74% | 3.7 | 1.3 | 0% | 26% |
-|   … and researches learning from feedback first | 0% | 0% | 118,378 | 133,033 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches longer context first | 0% | 1% | 117,226 | 132,069 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches reasoning effort first | 0% | 0% | 116,144 | 131,181 | 74% | 3.7 | 1.2 | 0% | 31% |
-|   … and researches tool use first | 0% | 0% | 117,961 | 133,431 | 74% | 3.7 | 1.2 | 0% | 29% |
-|   … and researches efficient serving first | 0% | 0% | 118,405 | 133,196 | 74% | 3.7 | 1.2 | 0% | 32% |
-|   … and researches in the best set order | 0% | 0% | 118,467 | 133,233 | 74% | 3.7 | 1.2 | 0% | 32% |
-| Knows the answer | 0% | 0% | 159,087 | 170,560 | 100% | 3.0 | 1.0 | 0% | 38% |
+| All in, no reserve | 18% | 35% | 0 | 11,939 | 33% | 0.2 | 0.2 | 90% | 90% |
+| Ordinary play | 0% | 18% | 6,903 | 20,782 | 73% | 0.8 | 0.4 | 43% | 76% |
+|   … and sells in both markets | 0% | 15% | 26,305 | 55,954 | 73% | 0.8 | 0.4 | 46% | 74% |
+| Trusts cheap experiments | 0% | 1% | 30,940 | 42,297 | 0% | 3.8 | 1.1 | 0% | 33% |
+| Always picks Attention | 0% | 0% | 68,558 | 161,887 | 34% | 3.0 | 1.1 | 0% | 36% |
+| Experiments at two sizes | 0% | 0% | 115,910 | 131,382 | 74% | 3.7 | 1.2 | 0% | 29% |
+|   … and pushes through spikes | 0% | 13% | 111,277 | 133,689 | 74% | 3.7 | 1.2 | 0% | 29% |
+|   … and kills poor runs | 0% | 3% | 115,365 | 131,164 | 74% | 3.7 | 1.3 | 0% | 29% |
+|   … and sells in one market | 0% | 30% | 50,960 | 62,921 | 74% | 3.6 | 1.1 | 0% | 30% |
+|   … and only retrains | 0% | 5% | 69,452 | 81,198 | 74% | 3.7 | 0.4 | 0% | 73% |
+|   … and raises only once | 0% | 1% | 117,233 | 133,010 | 74% | 3.0 | 1.2 | 0% | 31% |
+|   … and raises a third round | 0% | 25% | 109,077 | 129,551 | 74% | 3.7 | 1.4 | 0% | 24% |
+|   … and adds images | 0% | 0% | 133,419 | 149,923 | 74% | 3.7 | 1.8 | 0% | 16% |
+|   … and adds audio | 0% | 0% | 130,288 | 144,416 | 74% | 3.7 | 1.7 | 0% | 18% |
+|   … and adds video | 0% | 0% | 163,450 | 180,866 | 74% | 3.7 | 1.7 | 0% | 16% |
+|   … and adds images and video | 0% | 0% | 160,531 | 184,064 | 74% | 3.7 | 2.2 | 0% | 8% |
+|   … and tries everything | 0% | 0% | 142,298 | 168,204 | 74% | 3.7 | 2.5 | 0% | 3% |
+|   … and launches everything at once | 0% | 0% | 115,312 | 130,595 | 74% | 3.7 | 1.3 | 0% | 26% |
+|   … and researches learning from feedback first | 0% | 0% | 116,457 | 131,204 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches longer context first | 0% | 1% | 115,363 | 130,297 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches reasoning effort first | 0% | 0% | 114,693 | 129,339 | 74% | 3.7 | 1.2 | 0% | 31% |
+|   … and researches tool use first | 0% | 0% | 115,910 | 131,382 | 74% | 3.7 | 1.2 | 0% | 29% |
+|   … and researches efficient serving first | 0% | 0% | 116,460 | 131,489 | 74% | 3.7 | 1.2 | 0% | 32% |
+|   … and researches in the best set order | 0% | 0% | 116,512 | 131,521 | 74% | 3.7 | 1.2 | 0% | 32% |
+| Knows the answer | 0% | 0% | 156,467 | 169,223 | 100% | 3.0 | 1.0 | 0% | 38% |
 
 The last four columns count only quarters that begin with a product on sale. "Without gigs" leaves out consulting, which the better players do with any focus they have left. "No action" means no focus was used at all, and "Or nothing but gigs" adds the quarters in which consulting was all the player did. "n/a" means the player never launches.
 
@@ -288,17 +311,19 @@ The careful player, year by year:
 | Year | Can afford to match the best rival | Lost | Without gigs | Nothing but gigs |
 |---|---|---|---|---|
 | 2017 | 100% | 0.0% | n/a | n/a |
-| 2018 | 55% | 0.0% | 1.8 | 5% |
-| 2019 | 89% | 0.3% | 2.5 | 0% |
-| 2020 | 95% | 0.0% | 1.5 | 0% |
+| 2018 | 54% | 0.0% | 1.8 | 5% |
+| 2019 | 88% | 0.3% | 2.5 | 0% |
+| 2020 | 95% | 0.0% | 1.6 | 0% |
 | 2021 | 89% | 0.0% | 1.4 | 0% |
-| 2022 | 85% | 0.0% | 0.8 | 33% |
+| 2022 | 84% | 0.0% | 0.8 | 32% |
 | 2023 | 78% | 0.0% | 0.2 | 87% |
 | 2024 | 75% | 0.0% | 0.4 | 78% |
 
 "Can afford to match the best rival" counts the games in which, at the start of some quarter that year, its spare cash would buy a run expected to match the frontier with the architecture it picked. It doesn't pick the best one every time. "Lost" is the share of games that ended that year.
 
 ### Targets
+
+The figures from here on were measured before [big leaps](#big-leaps) became riskier. The tables above are up to date.
 
 Each was checked on three separate sets of 5,000 games, and the figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. **Six are missed**, and two are met only just. None has been tuned away, and scripted players can't show whether they matter to people.
 
@@ -409,7 +434,7 @@ One page, no scrolling between decisions:
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Like the cut-scenes, it shows only what the player already knows.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. For video the budget axis shows what each budget counts as. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. Opening an action turns the board to the view that bears on it.
-- **Centre:** available actions and remaining focus. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with a bigger budget matters more than any one score and, once images open, that each modality needs its own experiments. Train shows the [likely score](#the-likely-score) as the budget moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
+- **Centre:** available actions and remaining focus. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with a bigger budget matters more than any one score and, once images open, that each modality needs its own experiments. Train shows the [likely score](#the-likely-score) and the chance of a spike as the budget moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale the list and the revenue chart are drawn closer together. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs goes then, as it's also beside Launch, and the chart makes way while a product is open.
 - **Overlay:** the training run.
 

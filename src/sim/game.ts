@@ -277,6 +277,9 @@ export function runway(g: Game, cash = g.cash): number {
   return net <= 0 ? Infinity : cash / net;
 }
 
+/** Whether a run the company can pay for could finish it by going wrong. */
+export const betsCompany = (g: Game, budget: number) => budget <= g.cash && budget >= g.cash * C.betShare && runway(g, g.cash - budget) < C.betRunway;
+
 export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
 
 /** What this quarter's gigs have paid so far. It's already in `cash`. */
@@ -285,6 +288,25 @@ export const consultIncome = (g: Game) =>
 
 export const effectiveBudget = (g: Game, budget: number, modality: Modality = "text") =>
   (budget * (1 + C.researcherBoost * (g.researchers - C.startResearchers))) / MODALITIES[modality].trainingCost;
+
+/**
+ * The size of the biggest experiment or finished run of a modality so far, with any architecture. It's never less than
+ * the smallest run would come to, so anyone can start small. Runs that were killed or lost don't count.
+ */
+const biggestSoFar = (g: Game, modality: Modality) =>
+  Math.max(effectiveBudget(g, C.trainMinBudget, modality), ...g.evidence.filter((e) => e.modality === modality && e.kind !== "unfinished").map((e) => e.effective));
+
+/** How many times the biggest size so far a run would be, and whether that's only the smallest run because nothing bigger has been tried. */
+export function leap(g: Game, budget: number, modality: Modality = "text"): { times: number; untried: boolean } {
+  const biggest = biggestSoFar(g, modality);
+  return { times: effectiveBudget(g, budget, modality) / biggest, untried: biggest === effectiveBudget(g, C.trainMinBudget, modality) };
+}
+
+/** How likely a run is to spike, which goes by how big a leap it is. */
+export function spikeChance(g: Game, budget: number, modality: Modality = "text"): number {
+  const doublings = Math.log2(leap(g, budget, modality).times / C.safeLeap) / Math.log2(C.wildLeap / C.safeLeap);
+  return C.spikeChance + (C.spikeChanceMost - C.spikeChance) * Math.min(1, Math.max(0, doublings));
+}
 
 export function trueCapability(profile: Profile, effective: number): number {
   const p = PROFILES[profile];
@@ -668,7 +690,7 @@ export function apply(before: Game, a: Action): Game {
       g.secret.run = {
         variation,
         final: trueCapability(g.secret.profiles[modality][a.family], effectiveBudget(g, a.budget, modality)) + variation,
-        spikeAt: rng.chance(C.spikeChance) ? rng.int(1, FORECAST_STAGES) : null,
+        spikeAt: rng.chance(spikeChance(g, a.budget, modality)) ? rng.int(1, FORECAST_STAGES) : null,
       };
       g.run = {
         modality, family: a.family, budget: a.budget, techniques: modelTechniques(g, modality), stage: 0, forecasts: [], spike: false, rolledBackAt: null, pushedOnAt: null,
