@@ -167,7 +167,7 @@ export const CONFIG = {
   /** The same at `wildLeap` times or more. In between it rises evenly with each doubling. */
   spikeChanceMost: 0.5,
   wildLeap: 16,
-  rollbackKeeps: 0.6,
+  rollbackKeeps: 0.5,
   pushOnSurvival: 0.5,
   /** The share of a run's unspent rent that comes back if it's killed. What the player reads says "half". */
   killReturns: 0.5,
@@ -253,7 +253,7 @@ export const CONFIG = {
   managersFocus: 1,
 
   boardGrace: 4,
-  boardMinTarget: 180,
+  boardMinTarget: 150,
   /** How many times its revenue at the raise the board expects once the grace is over. */
   boardGrowth: 1.5,
   boardConfidence: 3,
@@ -267,7 +267,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3520,
   /** "Experiments at two sizes" */
-  careful: 138485,
+  careful: 135728,
   /** "Knows the answer" */
-  knowing: 179227,
+  knowing: 177031,
 };

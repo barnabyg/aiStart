@@ -74,8 +74,8 @@ The largest slice in A. If it gets too big, split it after the second bullet.
 
 Scripted players leave six questions that they can't answer, worth keeping in mind when changing the game:
 
-- **A flat late game.** The careful player finds real work for 1.3 to 2.5 focus a quarter from 2018 to 2022, then little: 54% of its quarters in 2023 are nothing but consulting gigs, and 75% in 2024. Do people run out of things to do by then, or consult only because nothing else is left?
-- **Selling in both markets.** Now that both markets take off, ordinary play does 4.5–4.8 times as well with both as with one, and the careful player 2.2 times. Does anyone see picking a market as a real choice?
+- **A flat late game.** The careful player finds real work for 1.3 to 2.5 focus a quarter from 2018 to 2022, then little: 51% of its quarters in 2023 are nothing but consulting gigs, and 74% in 2024. Do people run out of things to do by then, or consult only because nothing else is left?
+- **Selling in both markets.** Now that both markets take off, ordinary play does 4.9–5.1 times as well with both as with one, and the careful player 2.3 times. Does anyone see picking a market as a real choice?
 - **Tool use first.** Starting with another technique makes almost no difference over 32 quarters, but the careful player and the one that knows the answer start with tool use in every game. Do people all do the same, and does it feel like a decision?
 - **The known shortcut.** The family that does worst in a cheap experiment is nearly always the scaler. Does anyone notice, and does it spoil their second game?
 - **Video.** It pays far better than images or audio. Does everyone end up there, and does saving for it from 2021 feel like a plan or a wait?
@@ -90,9 +90,9 @@ Scripted players leave six questions that they can't answer, worth keeping in mi
 - Rebalance frontier growth, market growth and training budgets. In the end only the frontier's growth and the board's target after a raise had to change. The budget slider needs larger steps.
 - Make the text that names 2020 or "the other won't take off" follow the rules.
 
-**Still open: saving.** A full game takes a careful scripted player about 160 choices, or 95 without consulting gigs, and ordinary play about 70. Whether that fits in one sitting hasn't been tested, so whether the game needs saving is for the maintainer to decide.
+**Still open: saving.** A full game takes a careful scripted player about 157 choices, or 94 without consulting gigs, and ordinary play about 76. Whether that fits in one sitting hasn't been tested, so whether the game needs saving is for the maintainer to decide.
 
-**Done when:** the careful scripted player can afford a run that matches the frontier at some point in every year, and still fails sometimes. It can, in 51–52% of games in 2018, which is only just most of them, and in 86% or more in every other year. It fails in 2.7–3.4% of games. When this slice was built that was only 0.3–0.5%, and [what came later](#since-then-training-runs-and-compute) raised it.
+**Done when:** the careful scripted player can afford a run that matches the frontier at some point in every year, and still fails sometimes. It can in 85% or more of games in every year but 2018, when it can in 49–50%, just short of most of them. It fails in 4.8–5.1% of games. When this slice was built that was only 0.3–0.5%, and [what came later](#since-then-training-runs-and-compute) raised it.
 
 ### 6. Image
 
@@ -102,7 +102,7 @@ Scripted players leave six questions that they can't answer, worth keeping in mi
 - Add the image generator, the lift it gives other products, and its cut-scene.
 - Add the modality switch to the evidence board, and bring Experiment back when a modality opens.
 
-**Done when:** a scripted player that adds images and one that stays with text have median scores within 25% of each other. They do: the one that adds images scores 15–16% higher.
+**Done when:** a scripted player that adds images and one that stays with text have median scores within 25% of each other. They do: the one that adds images scores 16–17% higher.
 
 ### 7. Audio and video
 
@@ -112,7 +112,7 @@ Scripted players leave six questions that they can't answer, worth keeping in mi
 - Add scripted players that add audio, add video, add images and video, and try every modality.
 - Make trying everything cost something. As first planned it scored about 14% more than the best focused player, because the revenue from each product simply added up. So selling in more than two modalities now takes 6 points of quality off everything for each one past the second.
 
-**Done when:** trying everything has a lower median score than the best focused strategy. It does: 9% lower than adding video alone.
+**Done when:** trying everything has a lower median score than the best focused strategy. It does: 10–11% lower than adding video alone.
 
 ### Since then: training runs and compute
 
@@ -123,7 +123,9 @@ Scripted players leave six questions that they can't answer, worth keeping in mi
 - **Efficient training**, a sixth technique, makes every experiment and run go further.
 - Scripted players that bet everything when money is short, buy machines when they look worth it, buy them in 2017, and research efficient training first.
 
-**Done when:** the spec's balance targets pass. They do. Two are met only just, both about owners having more to do than renters: in 2022 and in 2024. The rules are in the design's [training run](game-design.md#the-training-run) and [owning machines](game-design.md#owning-machines), and the figures in its [targets](game-design.md#targets).
+Then a rollback was made to cost half the run instead of 40%, and the board's minimum target went back from $180k to $150k, so that more of the harm comes from bad runs.
+
+**Done when:** the spec's balance targets pass. They did when it was built. Since a rollback cost half the run, one is just missed: the careful player can afford a matching run in 2018 in 49–50% of games, not most. Two are met only just, both about owners having more to do than renters: in 2022 and in 2024. The rules are in the design's [training run](game-design.md#the-training-run) and [owning machines](game-design.md#owning-machines), and the figures in its [targets](game-design.md#targets).
 
 ## Scripted checks
 
@@ -131,15 +133,15 @@ These were set for Stage A, apart from the one about modalities, and still apply
 
 | Check | Target | When the game ended in 2020 | Now |
 |---|---|---|---|
-| Focus used per quarter after launch without gigs, careful player | At least 2 | **Missed**, narrowly: 1.9 | **Missed**: 1.35. It's 1.5 to 2.5 a year up to 2020, then falls away |
+| Focus used per quarter after launch without gigs, careful player | At least 2 | **Missed**, narrowly: 1.9 | **Missed**: 1.36. It's 1.5 to 2.5 a year up to 2020, then falls away |
 | Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 0–1% | **Missed**: 20%, nearly all of it after 2022 |
-| The same, player who knows the best architecture | 10% or less | 0% | **Missed**: 29% |
-| Selling in both markets and in one are both worth doing | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: 1.5 times | **Missed** by both: 4.5–4.8 times in ordinary play, 2.2 times for the careful player |
-| Researching beats only retraining | Higher median score | 44–45% higher | 68% higher |
+| The same, player who knows the best architecture | 10% or less | 0% | **Missed**: 28% |
+| Selling in both markets and in one are both worth doing | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: 1.5 times | **Missed** by both: 4.9–5.1 times in ordinary play, 2.3 times for the careful player |
+| Researching beats only retraining | Higher median score | 44–45% higher | 69–70% higher |
 | Starting with the wrong technique isn't ruinous | Best and worst within 25% on median score | Within 5% | Within 2% |
-| Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.4–0.8% lower, so they are level |
-| Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | 0.2–0.4% lower, only just met |
-| Trying every modality isn't best | Lower median score than the best focused strategy | n/a | 9% lower |
+| Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.5–0.9% lower, so they are level |
+| Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | 0.3–0.5% lower, only just met |
+| Trying every modality isn't best | Lower median score than the best focused strategy | n/a | 10–11% lower |
 | Part 1's claims about experimenting still hold | `tests/balance.test.ts` passes | Pass | Pass |
 
 A scripted player only does what it's told, so these can show that the game offers choices, not that they're fun.
@@ -147,7 +149,7 @@ A scripted player only does what it's told, so these can show that the game offe
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
-- **An empty last two years.** There's little left to do from 2023 for a company that stays with text. One that adds a single modality still has nothing but gigs in 9–15% of the quarters of 2023 and about half of those of 2024. Only one that goes into three or four stays busy. If people find that dull, shorten the game or give late techniques.
+- **An empty last two years.** There's little left to do from 2023 for a company that stays with text. One that adds a single modality still has nothing but gigs in 8–14% of the quarters of 2023 and about half of those of 2024. Only one that goes into three or four stays busy. If people find that dull, shorten the game or give late techniques.
 - **Video is the obvious choice.** It scores about 40% more than staying with text, where images and audio score 12–16% more. If people all go for it, lower the video studio's demand first: at 1 instead of 1.5 it's worth about 24% more than text, and at 0.75 about the same as images.
 - **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.

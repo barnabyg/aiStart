@@ -721,7 +721,7 @@ test("an unfinished run counts at the size it came to: after a rollback, with mo
   const back = apply(runWith(true), { type: "rollBack" });
   const killed = apply(back, { type: "kill" });
   const [e] = killed.evidence;
-  near(e!.effective, 240);
+  near(e!.effective, 200);
   assert.deepEqual([e!.reading, e!.margin, e!.cost, killed.cash], [back.run!.forecasts[0]!.value, 8, 400, 750]);
   // Two more researchers make a run go 20% further, and video takes three times text's compute.
   const film = play({ ...newGame(calmSeed()), quarter: MODALITIES.video.opens, researchers: 4 }, { ...train, modality: "video", size: 300 } as Action, { type: "kill" });
@@ -767,12 +767,12 @@ test("a failed run gives the next one nothing: no discount, no bonus and no bett
   }
 });
 
-test("a spike must be answered, and rolling back costs 40% of the run's effect", () => {
+test("a spike must be answered, and rolling back costs half of the run's effect", () => {
   const g = runWith(true);
   assert.ok(blocked(g, { type: "continue" }));
   const back = apply(g, { type: "rollBack" });
   const { slope } = { scaler: { slope: 9 }, steady: { slope: 5 }, plateau: { slope: 3 } }[g.secret.profiles.text.Attention];
-  near(back.secret.run!.final - g.secret.run!.final, slope * Math.log2(0.6));
+  near(back.secret.run!.final - g.secret.run!.final, slope * Math.log2(0.5));
   assert.equal(blocked(back, { type: "continue" }), null);
 });
 
@@ -1030,7 +1030,7 @@ test("raising dilutes, brings in a board, and is capped at half the valuation", 
   const after = apply(g, { type: "raise", amount: 1500 });
   near(after.stake, 2 / 3);
   assert.equal(after.cash, 2500);
-  assert.deepEqual(after.board, { target: 180, due: 5, confidence: 3 });
+  assert.deepEqual(after.board, { target: 150, due: 5, confidence: 3 });
 });
 
 const raise = (amount = 500): Action => ({ type: "raise", amount });
@@ -1061,7 +1061,7 @@ test("a later round needs the quarter just ended to have met the board's target"
   const g = secondRound();
   const { target } = g.board!;
   assert.equal(blocked({ ...g, revenue: target }, raise()), null);
-  const why = "Investors will only put in more after a quarter that meets the board's target: $180k of revenue.";
+  const why = "Investors will only put in more after a quarter that meets the board's target: $150k of revenue.";
   assert.equal(blocked({ ...g, revenue: target - 1 }, raise()), why);
   assert.equal(blocked({ ...g, revenue: target - 1, focus: 0 }, raise()), why);
   const missed = play(g, { type: "retire", product: "api" }, end, { type: "launch", product: "api" });
