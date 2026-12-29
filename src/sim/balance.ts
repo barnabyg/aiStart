@@ -42,6 +42,14 @@ function print(rows: Summary[]) {
     console.log(`| ${s.name} | ${pct(s.bankrupt)} | ${pct(s.ousted)} | ${num(s.median)} | ${num(s.top10)} | ${pct(s.foundScaler)} | ${focus(s.focusAfterLaunch)} | ${focus(s.workAfterLaunch)} | ${pct(s.idleAfterLaunch)} | ${pct(s.noWorkAfterLaunch)} |`);
   }
 
+  // What the limit on compute does to those who share it out in different ways, and to those who picked a weaker architecture before it.
+  console.log("\n| Sharing out compute | Turned customers away in 2025 or 2026 | In every quarter of both | Median with a weaker architecture by 2023 |");
+  console.log("|---|---|---|---|");
+  for (const name of ["Experiments at two sizes", "  … and always trains", "  … and always serves customers first", "  … and tests the others again if it falls behind"]) {
+    const { turnsAway, medianIfWrong } = rows.find((s) => s.name === name)!;
+    console.log(`| ${name.trim()} | ${pct(turnsAway && turnsAway.some)} | ${((turnsAway?.always ?? 0) * 100).toFixed(1)}% | ${num(medianIfWrong ?? 0)} |`);
+  }
+
   // How the careful player gets on as the game goes by, renting and owning, to show where it runs short of money or of things to do.
   for (const name of ["Experiments at two sizes", "  … and buys machines"]) {
     const { years } = rows.find((s) => s.name === name)!;
