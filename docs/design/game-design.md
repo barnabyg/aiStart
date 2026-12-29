@@ -4,7 +4,7 @@ You run an AI start-up from a garage in 2017 to the end of 2026. You decide what
 
 Money is in thousands of dollars unless stated. So is compute, but in what a dollar rented in Q1 2017, and without the dollar sign: see [size and price](#size-and-price).
 
-**Status:** everything here is built and covers 2017–2026: all of Stage A and Stage B of the [plan](plan.md), the training runs and compute that came after them, and the two years after 2024 with [a limit on compute](#the-limit-on-compute), [data centres](#data-centres) and [big customers' contracts](#big-customers-contracts). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave three things to watch: a company that stays with text has little to do after 2022, video is worth more than any other choice after text, and once compute is limited [nobody does well selling in three modalities at once](#choosing-between-training-and-customers).
+**Status:** everything here is built and covers 2017–2026: all of Stage A and Stage B of the [plan](plan.md), the training runs and compute that came after them, and the two years after 2024 with [a limit on compute](#the-limit-on-compute), [data centres](#data-centres) and [big customers' contracts](#big-customers-contracts). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave three things to watch: a company that stays with text has little to do after 2022 unless it signs contracts, video is worth more than any other choice after text, and once compute is limited [nobody does well selling in three modalities at once](#choosing-between-training-and-customers).
 
 ## The questions the game asks
 
@@ -134,7 +134,7 @@ The player is told the rule and the three rates in the view of compute, but not 
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
 | **Buy** | 1 | $1,000k, or $2,000k in a shortage | A cluster of machines, which arrives next quarter and serves your customers or works on your runs; see [below](#owning-machines) |
 | **Sell** | – | Brings in up to $400k | Sells one cluster of your machines for good; see [below](#selling-them) |
-| **Build** | 2 | $10M, $20M or $40M, half now and half when it arrives | From Q1 2023: a data centre, which arrives a year later; see [below](#data-centres). It can be sold as a cluster can |
+| **Build** | 2 | $11.25M, $22.5M or $45M, half now and half when it arrives | From Q1 2023: a data centre, which arrives a year later; see [below](#data-centres). It can be sold as a cluster can |
 | **Cloud deal** | 2 | None; 8% of the company | Six quarters of compute from a cloud giant, once a game and from Q1 2024; see [below](#the-cloud-deal) |
 | **Sign** | 1 | Free | From Q1 2023: a big customer's contract, which pays a fee every quarter for compute you promise it; see [below](#big-customers-contracts) |
 | **Raise** | 2 | Up to 50% of valuation | Up to three rounds; each dilutes you and sets a board target; see [below](#funding-and-the-board) |
@@ -440,16 +440,16 @@ From Q1 2023 you can build your way out of [the limit on renting](#the-limit-on-
 | | |
 |---|---|
 | Sizes | 2.5M, 5M or 10M of compute in its first quarter |
-| Price | $4M for each 1M of compute: $10M, $20M or $40M. [The shortage](#5-when-compute-runs-short) doesn't change it |
+| Price | $4.5M for each 1M of compute: $11.25M, $22.5M or $45M. [The shortage](#5-when-compute-runs-short) doesn't change it |
 | Paid | Half when it's ordered, half when it arrives |
 | Focus to order | 2 |
 | Can be ordered | From Q1 2023 to Q4 2025. Any later and it would arrive after the end |
 | Arrives | Four quarters later |
 | Ageing | It gives 5% less each quarter after its first, as a cluster does |
 | Upkeep | $100k a quarter for each 1M it was built to give, from when it arrives, used or not |
-| Sells for | 40% of its price in its first quarter, so $4M, $8M or $16M, then 5% less each quarter |
+| Sells for | 40% of its price in its first quarter, so $4.5M, $9M or $18M, then 5% less each quarter |
 
-**The price isn't the one in the spec**, which was $3M for each 1M. [The trial](https://github.com/barnabyg/aiStart/issues/59) found that at $3M, a scripted player that ordered one of the biggest at once did as well as one that built sensibly: 1.02 times its median score. At $4M it had 0.87 times on one set of 5,000 games and 0.36 on another, and lost 42% of them instead of 27%. Guessing too big has to be a real mistake. That was tried again in the finished game, [with the same answer](#building-and-the-cloud-deal).
+**The price isn't the one in the spec**, which was $3M for each 1M, and it has gone up twice. Guessing too big has to be a real mistake. [The trial](https://github.com/barnabyg/aiStart/issues/59) found that at $3M, a scripted player that ordered one of the biggest at once did as well as one that built sensibly: 1.02 times its median score. At $4M it did clearly worse, until there were [contracts](#big-customers-contracts) to fill the space with. Then it was level again, so now it's $4.5M. The figures are in [Signing contracts](#signing-contracts).
 
 - **The second payment is taken as the quarter before it arrives comes to an end**, once that quarter's sales are in. It can't be put off, and an order can't be cancelled or sold. A company that can't cover it has run out of cash, and the usual rule closes it. The end screen then says what the payment took, or what had gone into a data centre that never arrived.
 - **[Runway](#owning-machines) counts both what's still to pay and the upkeep to come**, each in its own quarter, from the moment you order. While there's something to pay, the top of the page says so.
@@ -516,7 +516,7 @@ From Q1 2023 a big customer offers a contract every quarter: a fee, for compute 
 - **An offer is dealt before the game starts, from its own random stream.** So a seed keeps everything else it had, and nothing you do changes which offers come, only how the cap shrinks them. Nothing hints at those to come. Every customer is invented, none asks twice, and their names say nothing about the offer.
 - The quarter's summary has the fees, what serving them costs at that quarter's rent and anything paid for a broken promise, each on its own. What your own compute saves on them is in the lines for machines and the cloud deal.
 
-The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQuarters`, `offerCap` and `breakFees` in `CONFIG`, and the customers are in `customers.ts`. In the rules, `offerNow` is this quarter's offer, `noSigning` why it can't be signed and `contracted` the company once it has been. `contractsIn` lists those running and `promised` adds up their compute. `keepPromises` is the one place that serves them, and says what they bring in and what's left for everyone else. `poolLeft` still counts what's promised, as a run can take it. `wouldBreak` says which a run of some size would break, `signingMakes` what signing does to the quarter's cash, and `boardSales` what the board counts. How much contracts are worth on the finished rules hasn't been measured yet: the figures here are from the trial.
+The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQuarters`, `offerCap` and `breakFees` in `CONFIG`, and the customers are in `customers.ts`. In the rules, `offerNow` is this quarter's offer, `noSigning` why it can't be signed and `contracted` the company once it has been. `contractsIn` lists those running and `promised` adds up their compute. `keepPromises` is the one place that serves them, and says what they bring in and what's left for everyone else. `poolLeft` still counts what's promised, as a run can take it. `wouldBreak` says which a run of some size would break, `signingMakes` what signing does to the quarter's cash, and `boardSales` what the board counts. The figures above are from the trial. Those for the finished rules are in [Signing contracts](#signing-contracts).
 
 ## Rivals and revenue
 
@@ -556,9 +556,10 @@ The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQu
 - **… and adds images** starts on images as soon as they open: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. **Adds audio** and **adds video** do the same with those, aiming 30 points ahead. **Adds images and video** does both, and **tries everything** does all three. From 2023 they weigh every kind of run against the others, and stop selling in a modality once being spread thin costs more than it brings in. Every other player sticks to text.
 - **… and builds when it expects to run short** orders a data centre from 2023, one at a time, once its customers and a run to match the best rival would together take more compute than it could get by the end of the data centre's first year. It takes the smallest that would cover that, or the biggest it can pay for if none would, and only with the money for both payments in hand. The money for the second is put by from then on.
 - **… and always builds the biggest at once** orders 10M whenever it can make the first payment. **Builds the biggest at once, but only one** stops after the first.
-- **… and takes the cloud deal** signs as soon as it's offered. Every other player leaves the deal and data centres alone.
-- **… and sells agents** launches them in the first quarter it can, unless the compute they take would earn more from everything else. It takes them off sale when that comes to more than a launch costs. Every other player leaves them alone.
-- **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run, takes no notice of a shortage and doesn't plan for the end.
+- **… and takes the cloud deal** signs as soon as it's offered. Every other player leaves the deal alone, and only the ones that use everything new build as well.
+- **… and sells agents** launches them in the first quarter it can, unless the compute they take would earn more from everything else. It takes them off sale when that comes to more than a launch costs. Apart from the ones that use everything new, every other player leaves them alone.
+- **… and uses everything new** weighs its runs, builds, sells agents and chooses between contracts. It signs one if the rest of the game should bring in more with it than without, by the same plan it weighs runs with, and never if that would mean breaking a promise. It orders a data centre, one at a time and with both payments in hand, when one should bring in more than it costs. It also tests the other architectures again if it falls behind. It leaves the cloud deal alone. The four rows below it each change one thing: it **signs no contracts**, **signs every contract it can**, **builds one of the biggest at once** instead, or **sells no agents**.
+- **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run, takes no notice of a shortage and doesn't plan for the end. **… and signs contracts** takes any that Sign says would add to this quarter's cash, looks no further than that, and keeps its runs small enough to serve them.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
 |---|---|---|---|---|---|---|---|---|---|
@@ -566,6 +567,7 @@ The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQu
 | All in, no reserve | 21% | 50% | 0 | 9,492 | 33% | 0.2 | 0.2 | 89% | 89% |
 | Ordinary play | 0% | 32% | 6,141 | 28,428 | 73% | 0.8 | 0.4 | 47% | 77% |
 |   … and sells in both markets | 0% | 22% | 24,418 | 70,494 | 73% | 0.7 | 0.4 | 51% | 75% |
+|   … and signs contracts | 0% | 32% | 7,914 | 34,853 | 73% | 1.0 | 0.6 | 30% | 58% |
 | Trusts cheap experiments | 0% | 1% | 36,441 | 51,580 | 0% | 3.9 | 1.0 | 0% | 40% |
 | Always picks Attention | 0% | 0% | 93,859 | 259,847 | 34% | 3.0 | 0.9 | 0% | 42% |
 | Experiments at two sizes | 0% | 5% | 179,652 | 214,248 | 74% | 3.7 | 1.1 | 0% | 37% |
@@ -586,11 +588,16 @@ The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQu
 |   … and adds video | 0% | 5% | 242,058 | 290,230 | 74% | 3.7 | 1.4 | 0% | 29% |
 |   … and adds images and video | 0% | 5% | 239,604 | 289,513 | 74% | 3.7 | 1.7 | 0% | 25% |
 |   … and tries everything | 0% | 5% | 234,689 | 284,802 | 74% | 3.7 | 2.0 | 0% | 19% |
-|   … and builds when it expects to run short | 0% | 5% | 186,395 | 214,969 | 74% | 3.7 | 1.2 | 0% | 33% |
-|   … and always builds the biggest at once | 69% | 5% | 0 | 174,351 | 74% | 3.7 | 1.4 | 0% | 22% |
-|   … and builds the biggest at once, but only one | 36% | 5% | 164,620 | 216,858 | 74% | 3.7 | 1.2 | 0% | 30% |
+|   … and builds when it expects to run short | 0% | 5% | 184,862 | 213,980 | 74% | 3.7 | 1.2 | 0% | 33% |
+|   … and always builds the biggest at once | 59% | 5% | 0 | 183,974 | 74% | 3.7 | 1.3 | 0% | 24% |
+|   … and builds the biggest at once, but only one | 42% | 5% | 27,685 | 210,676 | 74% | 3.7 | 1.2 | 0% | 28% |
 |   … and takes the cloud deal | 0% | 5% | 183,561 | 212,860 | 74% | 3.7 | 1.2 | 0% | 33% |
 |   … and sells agents | 0% | 5% | 187,291 | 267,271 | 74% | 3.7 | 1.2 | 0% | 33% |
+|   … and uses everything new | 0% | 5% | 268,211 | 322,976 | 100% | 3.7 | 1.6 | 0% | 9% |
+|   … and uses everything new, but signs no contracts | 0% | 5% | 240,859 | 290,093 | 100% | 3.7 | 1.3 | 0% | 28% |
+|   … and uses everything new, but signs every contract it can | 1% | 5% | 234,592 | 293,294 | 100% | 3.7 | 1.7 | 0% | 3% |
+|   … and uses everything new, but builds one of the biggest at once | 12% | 5% | 259,468 | 332,490 | 99% | 3.7 | 1.6 | 0% | 8% |
+|   … and uses everything new, but sells no agents | 0% | 5% | 220,933 | 254,593 | 100% | 3.7 | 1.5 | 0% | 7% |
 |   … and launches everything at once | 1% | 5% | 177,427 | 213,791 | 74% | 3.7 | 1.1 | 0% | 35% |
 |   … and researches learning from feedback first | 0% | 4% | 180,019 | 214,964 | 74% | 3.7 | 1.1 | 0% | 38% |
 |   … and researches longer context first | 0% | 5% | 177,721 | 213,079 | 74% | 3.7 | 1.1 | 0% | 37% |
@@ -622,7 +629,7 @@ The careful player, year by year:
 
 ### Targets
 
-**All of these were measured again with the limit on compute and the game going on to 2026**, on two sets of 5,000 games, one of them never used for tuning. The figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. [Choosing between training and customers](#choosing-between-training-and-customers) has the targets that came with the limit, and [Building and the cloud deal](#building-and-the-cloud-deal) those for the two ways round it. **Nine are missed here.** None has been tuned away, and scripted players can't show whether they matter to people.
+**All of these were measured again with the limit on compute and the game going on to 2026**, on two sets of 5,000 games, one of them never used for tuning. The figures are the range across them. `npm test` checks the ones marked with a star too, on 1,000 games. [Choosing between training and customers](#choosing-between-training-and-customers) has the targets that came with the limit, [Building and the cloud deal](#building-and-the-cloud-deal) those for the two ways round it, and [Signing contracts](#signing-contracts) those for contracts. **Nine are missed here.** None has been tuned away, and scripted players can't show whether they matter to people.
 
 | Check | Target | Measured | |
 |---|---|---|---|
@@ -653,7 +660,7 @@ The careful player, year by year:
 
 About the misses:
 
-- **Real work after launch.** By about the start of 2023 every technique is finished and all four text products are on sale. After that there's only the odd training run, so most quarters from 2024 on are nothing but gigs. **The limit made that worse for everyone who goes into other modalities.** While they took no notice of their customers, they filled 2025 and 2026 with runs that turned everyone away. Now that they weigh each run, few are worth it. Nothing here fills those years. The table shows quarters with nothing but gigs, over the first set. `npm test` guards 2018 to 2020 for the careful player, at least 1.5 focus of work a quarter, and 2021 to 2024 for the one that tries everything.
+- **Real work after launch.** By about the start of 2023 every technique is finished and all four text products are on sale. After that there's only the odd training run, so most quarters from 2024 on are nothing but gigs. **The limit made that worse for everyone who goes into other modalities.** While they took no notice of their customers, they filled 2025 and 2026 with runs that turned everyone away. Now that they weigh each run, few are worth it. Nothing here fills those years: [contracts](#signing-contracts) are what does. The table shows quarters with nothing but gigs, over the first set. `npm test` guards 2018 to 2020 for the careful player, at least 1.5 focus of work a quarter, and 2021 to 2024 for the one that tries everything.
 
   | Careful player | 2022 | 2023 | 2024 | 2025 | 2026 | Whole game |
   |---|---|---|---|---|---|---|
@@ -733,28 +740,30 @@ These are the targets for the limit on compute, on two sets of 5,000 games. **No
 
 ### Building and the cloud deal
 
-These are the targets for [data centres](#data-centres) and [the cloud deal](#the-cloud-deal), on two sets of 5,000 games, the second never used to choose anything. **All of them are met, and no number in the rules had to change.** Every other figure in this balance check is as it was, as nobody else builds or signs.
+These are the targets for [data centres](#data-centres) and [the cloud deal](#the-cloud-deal), on two sets of 5,000 games, the second never used to choose anything. **All of them are met.** They were measured again when [contracts](#signing-contracts) put the price up from $4M to $4.5M. That touched only the players that build.
 
 | Check | Target | Measured | |
 |---|---|---|---|
-| Building when it expects to run short compared with never building * | Medians within 1.25 times | 1.04 times: 184,100–186,400 against 177,000–179,700 | Met |
-| Always building the biggest as soon as it can compared with that * | Lower median, and lost more often | A median of 0, and lost in 74–75% of games against 5% | Met |
-| The same, but only once * | The same | 0.88 times in one set and 0.43 in the other, and lost in 41–43% | Met |
+| Building when it expects to run short compared with never building * | Medians within 1.25 times | 1.03 times: 182,700–184,900 against 177,000–179,700 | Met |
+| Always building the biggest as soon as it can compared with that * | Lower median, and lost more often | A median of 0, and lost in 64–65% of games against 5% | Met |
+| The same, but only once * | The same | 0.15 times in one set and 0.11 in the other, and lost in 47–49%. At $4M it was 0.88 and 0.43, and 41–43% | Met |
 | Taking the cloud deal compared with leaving it * | Medians within 1.25 times | 1.02–1.03 times: 182,600–183,600 | Met |
 
 | Building data centres | Builds | Sunk by the second payment | Quarters with one here that it's partly idle | Of its compute, unused |
 |---|---|---|---|---|
-| When it expects to run short | 78–79% of games | 0.0% | 26–27% | 9% |
-| Always the biggest | 88% | 69% | 68% | 26–27% |
-| The biggest, but only once | 88% | 36–38% | 60% | 20% |
+| When it expects to run short | 78–79% of games | 0.0% | 23% | 7% |
+| Always the biggest | 87% | 59–60% | 63–64% | 22% |
+| The biggest, but only once | 87% | 42–44% | 59% | 19% |
+
+The notes below are from when the price was $4M.
 
 - **The sensible rule wasn't picked for its score.** It asks what the spec's own table does: will customers and a run that matches the best rival fit in what there is? Everything in it is on screen, or worked out from what is. It was the first one tried, and stayed when another did better. In 1,000 games, planning for a run 5 points ahead instead gave a median 1% higher, looking only at the quarter it arrives in gave one 5% lower, and counting customers alone built in 19% of games and made no difference. So all of them are within the target.
 - **It nearly always builds small, and late.** Of what it orders, about four in five are the 2.5M one, and most orders come in 2024.
 - **Going big at once is a bet, and a bad one.** A company that orders the biggest the moment it has $20M needs another $20M within the year, and in about two games in five its sales don't bring that in. The ones that pull through do a little better for it: about 3% more at the median than building sensibly in the same games, over 600.
-- **The price has to stay at $4M.** At the spec's $3M, on 2,000 games, building the biggest once has 1.05 times the median of building sensibly, though it's lost in 25% of games. At $4M it's 0.88 times and 42% on the same games. Always building the biggest ends with a median of 0 at either price, so it's the one that builds only once that tests this.
+- **$3M is too cheap.** On 2,000 games, building the biggest once then has 1.05 times the median of building sensibly, though it's lost in 25% of games. At $4M it's 0.88 times and 42% on the same games. Always building the biggest ends with a median of 0 at either price, so it's the one that builds only once that tests this.
 - **It matters when you sign.** The player signs at once because that's the plainest way to take the deal. Waiting until customers and a run wouldn't fit in the next quarter gives a median 4% below never signing, on 2,000 games. That's typically in Q3 2025, too late to get all six quarters. Doing both, building sensibly and signing at once, is worth 1% more than doing neither.
 - **Building is worth more to a company that needs more compute, but doesn't run away with it.** On 2,000 games, building sensibly adds 15% to the median of a player that sells agents and 7% to one that adds video. The deal adds 4% to the first and takes 1% from the second.
-- **Neither fills the late years by itself.** Quarters after launch with nothing but gigs go from 37% to 33% for a player that does either.
+- **Neither fills the late years by itself.** That's what contracts are for. Quarters after launch with nothing but gigs go from 37% to 33% for a player that does either.
 
 ### Selling agents
 
@@ -769,6 +778,48 @@ Measured with the player that sells them, against the careful player it's based 
 - **They fill the pool.** The player turns customers away in 23–25% of the quarters of 2025 and 48–53% of those of 2026. Without agents it's 8–9% and 18–19%.
 - **It matters when to stop.** A player that never takes them off sale has a lower median than one that never sells them: 153,400 against 164,500, on 1,000 games.
 - **Nobody switched them off and on around runs.** The player launched them once a game and never brought them back. It took them off sale in about four games in ten, nearly always in 2026 and three times in four in the very last quarter. It doesn't look for the trick, though, so this doesn't show that the trick isn't worth it.
+
+### Signing contracts
+
+These are the targets for [big customers' contracts](#big-customers-contracts), on two sets of 5,000 games, the second never used to choose anything. Except in ordinary play, everyone here starts from the player that uses everything new. **All of them are met, two of them only just. One number in the rules had to change**: data centres went from $4M to $4.5M for each 1M.
+
+| Check | Target | Measured | |
+|---|---|---|---|
+| Choosing between contracts compared with signing none * | Higher median | 1.11 times: 267,500–268,200 against 240,900–241,400 | Met |
+| The same, compared with signing every one it can * | Higher median | 1.14–1.15 times: against 233,100–234,600 | Met |
+| Offers it could sign that it turns down * | At least 1 in 5 | 31–32%: 22–24% a year up to 2025, and 59–60% in 2026 | Met |
+| Ordinary play with contracts compared with without * | Medians within 1.5 times | 1.29 times: 7,900–8,100 against 6,100–6,300. Lost in 32% either way | Met |
+| Building one of the biggest data centres at once compared with building sensibly * | Lower median, and lost more often | 0.96–0.97 times, and lost in 17–18% of games against 5% | Met, but the median **only just** |
+| Selling agents compared with leaving them alone * | Higher median | 1.21–1.22 times | Met |
+| Quarters with nothing but gigs or no action in 2023, 2024 and 2025 * | 20% or less in each | 8–9%, 9% and 14–15% | Met |
+| The same in 2026 * | 40% or less | 38–39% | Met, but **only just** |
+
+| Uses everything new | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|
+| Nothing but gigs | 8–9% | 9% | 14–15% | 38–39% |
+| The same, signing no contracts | 43–44% | 44% | 69% | 85% |
+| Nothing but signing a contract, gigs aside | 34–35% | 34% | 56–57% | 28–29% |
+| Of its sales, from contracts | 27% | 32% | 37% | 29–30% |
+
+- **Contracts fill the late years, but often with a single click.** In more than half of the quarters of 2025, signing is all there is to do. The choice is real, as signing everything or nothing costs 10–13% of the score. It still isn't a busy quarter.
+- **They bring in 32% of its sales from 2023 on**, 35% in ordinary play, and 40% for a player that signs them all.
+- **A promise is only broken by someone who isn't looking.** The player that chooses never breaks one. Letting it break one whenever a run should be worth more made no difference to its median, on 2,000 games at the old price of data centres. The player that signs everything breaks 1.5% of its contracts, in 20–21% of its games. That typically costs 8% of the cash it had, and 1–2% of those games are lost within a year. So a broken promise stings, but hardly ever ends a company.
+- **They don't rescue anyone.** Ordinary play is lost about as often with them, and one that sells in both markets has 1.34–1.35 times its median, on 2,000 games. So the cap on fees stayed where it was.
+- **Why data centres cost more now.** At $4M, all of these targets were met by the player that uses everything new. But the careful player with contracts, which neither sells agents nor tests architectures again, could build one of the biggest at once and score the same as building sensibly: 221,000 against 221,300, and 220,500 against 219,900. At $4.5M it's 212,500 against 217,300, and 207,000 against 216,200, and it's lost in 33–34% of games against 5%. That costs the player that uses everything new 2–3% of its median, and 3–4 points of its margin in 2026.
+- **What else was tried on data centres**, on 1,500 games. $5M leaves nothing but gigs in 42% of 2026, over the limit. A bigger biggest size, of 12.5M or 15M, punishes the careful player's mistake more, but at 15M one of them is level with building sensibly for the player that uses everything new. At 20M it's a clear mistake for both, but it's a different choice from the one the spec describes, and leaves 2026 at 40%.
+- **Why it tests other architectures again.** Without that, on 2,000 games, its median is 4% lower and its average 16% lower. A company that's stuck with a weak architecture is out of reach of most offers. So it has nothing but gigs in 21% of the quarters of 2024, 28% of those of 2025 and 52% of those of 2026. So the targets for those years are met by a company that keeps its model good, not by every company.
+- **Why it leaves the cloud deal.** On the same games, signing that as well lowers its median by 2% and leaves 47% of the quarters of 2026 with nothing but gigs. The deal is for a company that can't build, and this one can.
+
+**The earlier targets still pass with contracts signed**, for the careful player with contracts and one change at a time, on both sets of games. None of these players is in the table, as they were only made for this.
+
+| Check | Target | Measured |
+|---|---|---|
+| Always training compared with always serving customers first | Medians within 1.25 times | 1.02 times |
+| Weighing the two compared with both | Higher median | 3% above always training, and 5% above always serving |
+| Building sensibly compared with never building | Medians within 1.25 times | 1.08–1.09 times |
+| Building one of the biggest at once compared with that | Lower median, and lost more often | 0.96–0.98 times, and 33–34% against 5% |
+| Taking the cloud deal compared with leaving it | Medians within 1.25 times | 1.02 times |
+| Selling agents compared with leaving them alone | Higher median, by no more than 1.5 times | 1.04–1.05 times |
 
 ### The last $1M
 
@@ -907,7 +958,15 @@ These figures are from before the price of compute moved. What was tried and lef
 - **The rest of the rise in spikes.** The most a big leap can reach, and how soon, hardly affect the careful player. Raising them made ordinary play worse for nothing.
 - **What killing returns.** From none to all of what's unspent, the player that kills poor runs was lost in about 2% of games and its median moved by less than 1%. That was measured before the two changes above.
 
-For playing on to 2026, only the length of the game changed, from 32 quarters to 40. Data centres were made dearer [before they were built](#data-centres), and nothing about them or the cloud deal has changed since.
+For playing on to 2026, only the length of the game changed, from 32 quarters to 40. Data centres were made dearer [before they were built](#data-centres), and nothing about the cloud deal has changed since.
+
+For big customers' contracts:
+
+| Setting | Was | Now | Why |
+|---|---|---|---|
+| What a data centre costs for each unit of compute (`centrePrice`) | $4 | $4.50 | Contracts gave a company that built too big something to fill it with. Building one of the biggest at once was level with building sensibly for a careful player that signs contracts, at 1.00 times in both sets of games. Now it's 0.96–0.98 times. See [Signing contracts](#signing-contracts) |
+
+Nothing about the contracts themselves had to change.
 
 For the modalities:
 

@@ -1,4 +1,4 @@
-/** Balance checks on the game as it was before 2023: architectures, money, rounds, machines and research. The rest are in balance-late.test.ts, so that both can run at once. */
+/** Balance checks on the game as it was before 2023: architectures, money, rounds, machines and research. The rest are in balance-late.test.ts and balance-contracts.test.ts, so that all three can run at once. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
