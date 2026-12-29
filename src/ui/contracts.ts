@@ -1,7 +1,7 @@
 /** What the player is told about big customers' contracts: what one asks and pays, what's promised, what would break it, and what they all came to. */
 import { CONFIG as C } from "../sim/config.ts";
 import { CUSTOMERS } from "../sim/customers.ts";
-import { computePrice, contractsIn, feesPaid, lastOfContract, needFor, noSigning, offerNow, penaltyOn, poolLeft, promised, wouldBreak } from "../sim/game.ts";
+import { contractsIn, feesPaid, lastOfContract, needFor, noSigning, offerNow, penaltyOn, poolLeft, promised, signingMakes, wouldBreak } from "../sim/game.ts";
 import type { Contract, Game, Offer } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { compute, listed, money, quarterName } from "./format.ts";
@@ -22,14 +22,14 @@ function lasts(g: Game, offer: Offer): string {
   return `for ${inWords(quarters)} quarters, this one to ${quarterName(last)}${quarters < offer.quarters ? ", when the game ends" : ""}`;
 }
 
-/** Who's asking and what they have to say for themselves, what they'd pay and want, and the compute it takes next to what there is. Empty without an offer. */
+/** Who's asking and what they have to say for themselves, what they'd pay and want, the compute it takes next to what there is, and what it does to this quarter's cash once everything it costs is counted. Empty without an offer. */
 export function offerTerms(g: Game): string {
   const offer = offerNow(g);
   if (!offer) return "";
-  const { customer, size, fee, score } = offer, given = promised(g), need = needFor(g);
+  const { customer, size, fee, score } = offer, given = promised(g), need = needFor(g), makes = signingMakes(g);
   return `<p class="quiet"><b>${customer}</b> is asking. ${CUSTOMERS[customer]}</p>
     <p>It pays <b>${money(fee)} a quarter</b> for <b>${compute(size)}</b> of compute, ${lasts(g, offer)}. It wants a text model that scores at least ${score}.</p>
-    <p>You have ${compute(poolLeft(g))} of compute left${given ? `, with ${compute(given)} of it promised already` : ""}. Your other customers needed ${need ? compute(need) : "none"} last quarter. Renting ${compute(size)} costs ${money(size * computePrice(g))} today.</p>`;
+    <p>You have ${compute(poolLeft(g))} of compute left${given ? `, with ${compute(given)} of it promised already` : ""}. Your other customers needed ${need ? compute(need) : "none"} last quarter. Signing ${makes < 0 ? "costs" : "adds"} ${money(Math.abs(makes))} this quarter.</p>`;
 }
 
 /** What breaking the offer's terms costs, and who cares about its fees. Without an offer, why there's nothing to sign. */

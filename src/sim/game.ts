@@ -639,6 +639,9 @@ export function anotherWouldServe(g: Game): number {
 const afterServing = (g: Game, sales: Sales, usage = usageSeen(g)) =>
   overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) * servedShare(g, sales, usage) + savedByDeal(g, sales, usage) + savedOnServing(g, sales, usage);
 
+/** What this quarter should bring in before burn, going by last quarter's sales and usage: what customers leave, and what contracts do. */
+const bringsIn = (g: Game) => afterServing(g, lastSales(g)) + fromContracts(g);
+
 /**
  * The company once everything that runs and experiments have taken is back, clusters on their way have arrived, and data
  * centres on theirs and the ends of the cloud deal and of contracts are a quarter closer. Any contract about to be broken is over. The rest is as it is now.
@@ -660,7 +663,7 @@ const settled = (g: Game): Game => ({
  * contract, for its fees and for what serving it costs. One that would be broken as things stand costs its penalty instead.
  */
 export function runway(g: Game, cash = g.cash): number {
-  const net = burn(g) - afterServing(g, lastSales(g)) - fromContracts(g) + dueAtTheEnd(g);
+  const net = burn(g) - bringsIn(g) + dueAtTheEnd(g);
   if (net > 0 && cash < net) return cash / net;
   const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length;
   if (dealing || coming || contractsIn(g).length || machinesWorked(g) || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
@@ -804,6 +807,12 @@ export const wouldBreak = (g: Game, size = 0) => keepPromises(size ? booked(g, s
 
 /** The company once it has signed this quarter's offer. */
 export const contracted = (g: Game): Game => ({ ...g, contracts: [...g.contracts, { ...offerNow(g)!, signed: g.quarter }] });
+
+/**
+ * What signing it would add to this quarter's cash, or take away if that's less than nothing, going by last quarter's sales and usage. Any of your own compute it
+ * takes no longer serves other customers, whose bill can then grow by more than the rent on it, and any of them it leaves without compute are turned away.
+ */
+export const signingMakes = (g: Game) => bringsIn(contracted(g)) - bringsIn(g);
 
 /** What contracts paid in the quarter that has just ended. */
 export const feesPaid = (g: Game) => g.history.at(-1)?.contracts?.fees ?? 0;

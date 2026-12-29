@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   centresAtWork, clustersAtWork, orderBetsCompany,
-  anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, wouldBreak,
+  anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
@@ -956,6 +956,27 @@ test("what a job would do to customers and to the board counts what's promised",
   const judged = (target: number): Game => ({ ...signed, board: { target, due: 20, confidence: 1 } });
   assert.equal(shortfall(judged(revenue + 999), 1000).missesTarget, false);
   assert.deepEqual([shortfall(judged(revenue + 999), poolLeft(g) - 1999)].map((s) => [s.missesTarget, s.ousts]), [[true, true]], "nobody's turned away, but the fee is lost");
+});
+
+test("what signing does to a quarter's cash counts the machines it takes from other customers, and the sales lost if they're turned away", () => {
+  /** A quarter after it began to sell, with a model and the focus for any offer. */
+  const selling = (rate: number, ...bought: number[]): Game => ({ ...apply({ ...withUsage(serving(29, ...bought), rate), models: withModel(99).models }, end), focus: 9 });
+  /** What the quarter's end makes of it, signed against not. */
+  const really = (g: Game) => apply(apply(g, signing), end).cash - apply(g, end).cash;
+  const rents = selling(0), offer = offerNow(rents)!, rent = offer.size * computePrice(rents);
+  near(signingMakes(rents), offer.fee - rent);
+  near(signingMakes(rents), really(rents));
+  // The machine was saving a dollar for each unit, and spares only the rent on a contract.
+  const owns = selling(0, 28), taken = Math.min(offer.size, 250 * 0.95);
+  near(signingMakes(owns), offer.fee - rent - taken * (1 - computePrice(owns)));
+  near(signingMakes(owns), really(owns));
+  // Usage has grown since, but nobody has seen by how much.
+  near(signingMakes(withUsage(owns, 0.14)), signingMakes(owns));
+  // With room for the contract and half the customers, the others' sales are gone, less what serving them costs.
+  const busy = { ...rents, rented: poolLeft(rents) - offer.size - needFor(rents) / 2 };
+  near(signingMakes(busy), offer.fee - rent - (rents.revenue / 2) * 0.75);
+  // And one that would be broken at once costs its penalty.
+  near(signingMakes({ ...rents, rented: poolLeft(rents) - offer.size + 1 }), -2 * offer.fee);
 });
 
 test("runway counts the fees to come and what serving them costs, until each contract ends", () => {

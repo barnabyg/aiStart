@@ -674,7 +674,10 @@ test("Sign is offered from Q1 2023, and goes in the last quarter once there's no
 test("Sign says who's asking, what it pays, the compute it takes next to what's left, how long it lasts and what breaking it costs", () => {
   const g = offered();
   assert.equal(offerBlurb(g), "$2.00M a quarter for 2.55M of compute");
-  assert.equal(plain(offerTerms(g)), "Marrow and Pip Grocery is asking. It wants to know why people buy one onion. It pays $2.00M a quarter for 2.55M of compute, for two quarters, this one to Q3 2024. It wants a text model that scores at least 53. You have 9.27M of compute left. Your other customers needed 2.50M last quarter. Renting 2.55M costs $1.42M today.");
+  assert.equal(plain(offerTerms(g)), "Marrow and Pip Grocery is asking. It wants to know why people buy one onion. It pays $2.00M a quarter for 2.55M of compute, for two quarters, this one to Q3 2024. It wants a text model that scores at least 53. You have 9.27M of compute left. Your other customers needed 2.50M last quarter. Signing adds $580k this quarter.");
+  // A data centre that saved $800 of the others' bill with each 1k of compute now has to serve this customer, and that's more than the rent.
+  assert.match(plain(offerTerms({ ...g, centres: [{ size: 2500, ordered: 26 }] })), /Signing costs \$2\dk this quarter\.$/);
+  assert.match(offerTerms({ ...g, rented: poolLeft(g) - 2552 }), /Signing costs \$[\d.]+M this quarter\./);
   assert.equal(plain(contractLine(g)), "If a quarter ends without all of that left, you've broken the contract: you get no fee, pay $4.00M and lose the rest. You can't end it early. The board counts fees as sales, but investors ignore them, as they won't last.");
   assert.match(plain(offerTerms(promisedTo(g, HALFWAY))), /You have 9\.27M of compute left, with 2\.00M of it promised already\./);
   assert.equal(contractNews(apply(g, { type: "sign" })), "You've signed. Marrow and Pip Grocery pays $2.00M a quarter for 2.55M of compute, to the end of Q3 2024.");
