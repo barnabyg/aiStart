@@ -14,7 +14,18 @@ export const PROFILES = {
 } as const;
 export type Profile = keyof typeof PROFILES;
 
-/** What you can sell. `demand` is relative to the API. */
+export interface ProductSettings {
+  name: string;
+  market: Market;
+  /** Relative to the API. */
+  demand: number;
+  /** The first quarter anyone can sell it, if that's later than its modality opens. */
+  opens?: number;
+  /** How many times the usual compute its customers take for the same sales. What serving them costs in money is as usual. */
+  compute?: number;
+}
+
+/** What you can sell. */
 export const PRODUCTS = {
   api: { name: "API", market: "Enterprise", demand: 1 },
   chat: { name: "Chat", market: "Consumer", demand: 1 },
@@ -23,7 +34,8 @@ export const PRODUCTS = {
   image: { name: "Image generator", market: "Consumer", demand: 0.7 },
   voice: { name: "Voice assistant", market: "Consumer", demand: 0.5 },
   studio: { name: "Video studio", market: "Enterprise", demand: 1.5 },
-} as const satisfies Record<string, { name: string; market: Market; demand: number }>;
+  agents: { name: "Agents", market: "Enterprise", demand: 1.2, opens: 29, compute: 3 },
+} as const satisfies Record<string, ProductSettings>;
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
 
@@ -44,7 +56,7 @@ export interface ModalitySettings {
 
 /** The kinds of thing a model can make. The keys also serve as adjectives, as in "an image model". */
 export const MODALITIES = {
-  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui"], lifts: {} },
+  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui", "agents"], lifts: {} },
   image: { name: "Images", opens: 17, frontierStart: 10, frontierGrowth: 3, trainingCost: 1, products: ["image"], lifts: { chat: 3, gui: 3 } },
   audio: { name: "Audio", opens: 21, frontierStart: 10, frontierGrowth: 3, trainingCost: 1, products: ["voice"], lifts: { chat: 3 } },
   video: { name: "Video", opens: 25, frontierStart: 10, frontierGrowth: 3, trainingCost: 3, products: ["studio"], lifts: {} },
@@ -85,21 +97,21 @@ export const TECHNIQUES = {
   },
   context: {
     name: "Longer context",
-    helps: { api: 0.5, cli: 1, gui: 0.5 },
+    helps: { api: 0.5, cli: 1, gui: 0.5, agents: 0.5 },
     blurb: "It remembers the start of the document by the time it reaches the end.",
     highEffortOnly: false,
     inModels: true,
   },
   reasoning: {
     name: "Reasoning effort",
-    helps: { api: 0.5, chat: 0.5, cli: 1, gui: 0.5 },
+    helps: { api: 0.5, chat: 0.5, cli: 1, gui: 0.5, agents: 0.5 },
     blurb: "It thinks before it speaks. Few of us can say the same.",
     highEffortOnly: true,
     inModels: true,
   },
   tools: {
     name: "Tool use",
-    helps: { cli: 0.5, gui: 1 },
+    helps: { cli: 0.5, gui: 1, agents: 1 },
     blurb: "It can press the buttons itself.",
     highEffortOnly: false,
     inModels: true,
@@ -130,9 +142,10 @@ export const isCompanyWide = (t: TechniqueId): t is CompanyWide => !TECHNIQUES[t
 export const CODING: ProductId[] = ["cli", "gui"];
 
 /** What one model must have before a product can run on it. A product left out runs on any model. */
-export const NEEDS: Partial<Record<ProductId, { technique: TechniqueId; score: number }>> = {
-  cli: { technique: "tools", score: 25 },
-  gui: { technique: "tools", score: 30 },
+export const NEEDS: Partial<Record<ProductId, { techniques: readonly TechniqueId[]; score: number }>> = {
+  cli: { techniques: ["tools"], score: 25 },
+  gui: { techniques: ["tools"], score: 30 },
+  agents: { techniques: ["tools", "reasoning"], score: 55 },
 };
 
 export const CONFIG = {

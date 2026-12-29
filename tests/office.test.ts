@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONFIG, MODALITIES } from "../src/sim/config.ts";
+import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
 import type { Market, ProductId, Strength } from "../src/sim/config.ts";
 import { apply, blocked, effectiveSize, newGame } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
@@ -8,7 +8,7 @@ import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/ch
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
-import { computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
+import { appetiteLine, computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { cuesFor } from "../src/ui/milestones.ts";
 import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
@@ -736,6 +736,23 @@ test("the board of techniques says which products can't do without one", () => {
   const needed = rows.filter((row) => row.includes("Needed for"));
   assert.equal(needed.length, 1);
   assert.match(needed[0]!, /Tool use[\s\S]*Needed for Command line coding and GUI coding\./);
+});
+
+test("agents aren't mentioned before Q1 2024, and then the board says what helps them and what they can't do without", () => {
+  const opens = PRODUCTS.agents.opens;
+  const shown = (quarter: number) => { const g = at(quarter); return [techniqueBoard(g), ...TECHNIQUE_IDS.map((t) => effectLine(g, t))].join(" "); };
+  assert.doesNotMatch(shown(opens - 1), /agents/i);
+  const board = techniqueBoard(at(opens));
+  assert.match(board, /Tool use[^]*Full: GUI coding, Agents\. Half: Command line coding\. Needed for Command line coding, GUI coding and Agents\./);
+  assert.match(board, /Reasoning effort[^]*Only at high effort\. Needed for Agents\./);
+  assert.match(effectLine(at(opens), "context"), /2\.5 to Agents/);
+  assert.match(openingNews(at(opens - 1), at(opens)), /^You can now sell agents/);
+  assert.equal(openingNews(at(opens), at(opens + 1)), "");
+});
+
+test("launching agents says how much compute they take next to everything else, and nothing else needs to", () => {
+  assert.equal(appetiteLine("agents"), "The same sales take three times the compute of other products, but cost no more.");
+  for (const id of PRODUCT_IDS) if (id !== "agents") assert.equal(appetiteLine(id), "");
 });
 
 test("the board says which techniques rivals have, and their quality is a guess until you have a reading", () => {

@@ -5,8 +5,8 @@
 import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
-  apply, baseServingCost, bestModel, betterOnRun, blocked, burn, clusterPrice, consultFee, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  inShortage, isFinished, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, nextToSell, onSale, openModalities, projectLimit, projectOf, quality, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
+  apply, appetite, baseServingCost, bestModel, betterOnRun, blocked, burn, clusterPrice, consultFee, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
+  inShortage, isFinished, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, newGame, nextToSell, onSale, openModalities, poolLeft, projectLimit, projectOf, quality, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
   shareAt, sizeFor, spareNextQuarter, stepCost, trueCapability,
 } from "./game.ts";
 import type { Action, Cluster, Game, TrainingRun } from "./game.ts";
@@ -157,20 +157,21 @@ const COMPANY_WIDE: Record<CompanyWide, (g: Game, modality: Modality, ahead: num
  * What each step still to take on a technique would bring: income for the rest of the game, and
  * the revenue that investors value at the end of it.
  */
-function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, number>): number {
+function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, number>, agents = false): number {
   const steps = stepsLeft(g, technique);
   const quarters = C.quarters - g.quarter - steps + 1;
   const serving = baseServingCost(g);
   const value = (ahead: number, cost: number) => shareAt(ahead) * (CASH_VALUE * quarters * (1 - cost) + C.valuationPerRevenue);
   // Another modality's products only count for a company that works on it.
-  const sells = PRODUCT_IDS.filter((id) => modalityOf(id) === "text" || bestModel(g, modalityOf(id)));
+  const sells = PRODUCT_IDS.filter((id) => (id !== "agents" || (agents && g.quarter >= PRODUCTS.agents.opens)) && (modalityOf(id) === "text" || bestModel(g, modalityOf(id))));
   const total = sells.reduce((sum, id) => {
     const share = (t: TechniqueId) => belief[t] * fullShare(t, id);
     const rival = frontierAt(g.quarter, modalityOf(id));
     const lead = (bestModel(g, modalityOf(id))?.score ?? rival + C.leadOffset) - rival;
     const own = finishedTechniques(g).filter((t) => !TECHNIQUES[t].highEffortOnly).reduce((points, t) => points + share(t), 0);
     const ahead = lead + own - g.rivalTechniques.reduce((points, t) => points + share(t) * C.rivalShare, 0);
-    const opens = technique === "tools" && !!NEEDS[id];
+    const needs = NEEDS[id]?.techniques ?? [];
+    const opens = needs.includes(technique);
     const without = opens ? 0 : value(ahead, serving);
     // High effort can wait for the last quarter, when what it costs to serve hardly matters.
     const lastQuarter = value(ahead, serving) + C.valuationPerRevenue * (shareAt(ahead + share("reasoning")) - shareAt(ahead));
@@ -178,7 +179,7 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
       : technique === "reasoning" ? Math.max(lastQuarter, value(ahead + share(technique), serving + C.highEffortCost))
       : value(ahead + share(technique), serving);
     // A product that isn't unlocked yet may never be.
-    const chance = NEEDS[id] && !opens && !isFinished(g, "tools") ? 0.6 : 1;
+    const chance = !opens && needs.some((t) => !isFinished(g, t)) ? 0.6 : 1;
     return sum + PRODUCTS[id].demand * promise(g, PRODUCTS[id].market) * chance * (having - without);
   }, 0);
   return total / steps;
@@ -186,18 +187,18 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
 
 const stepsLeft = (g: Game, t: TechniqueId) => C.researchSteps - (projectOf(g, t)?.steps ?? 0);
 
-/** Puts the techniques it could still finish in the order to work on them. */
-type Study = (g: Game, unfinished: TechniqueId[]) => TechniqueId[];
+/** Puts the techniques it could still finish in the order to work on them. What they do for agents counts only for a player that means to sell them. */
+type Study = (g: Game, unfinished: TechniqueId[], agents?: boolean) => TechniqueId[];
 
 /** Works on whatever looks best value for the steps it still needs, so a weak reading can end a project. */
-const byReadings: Study = (g, unfinished) => {
+const byReadings: Study = (g, unfinished, agents) => {
   const belief = beliefs(g);
-  const value = Object.fromEntries(unfinished.map((t) => [t, worth(g, t, belief)]));
+  const value = Object.fromEntries(unfinished.map((t) => [t, worth(g, t, belief, agents)]));
   return [...unfinished].sort((a, b) => value[b]! - value[a]!);
 };
 /** Finishes one technique whatever its readings say, then follows the readings. */
-const first = (technique: TechniqueId): Study => (g, unfinished) =>
-  (unfinished.includes(technique) ? [technique] : byReadings(g, unfinished));
+const first = (technique: TechniqueId): Study => (g, unfinished, agents) =>
+  (unfinished.includes(technique) ? [technique] : byReadings(g, unfinished, agents));
 /** Finishes every technique in a set order, whatever the readings say. */
 const inOrder = (order: TechniqueId[]): Study => (_, unfinished) => order.filter((t) => unfinished.includes(t));
 
@@ -217,6 +218,8 @@ interface Plan {
   oneMarket?: boolean;
   /** What it goes into besides text, each as soon as it opens. */
   adds?: AddedModality[];
+  /** Sells agents too, from the first quarter it can, unless the compute they take would earn more from everything else. Without this it never does. */
+  agents?: boolean;
   /** Puts launching ahead of everything else, and never waits for a product to pay its way. */
   rush?: boolean;
   /** Bets nearly everything on a run whenever money is short and it's behind the best rival, instead of keeping enough to pay the bills. */
@@ -287,6 +290,25 @@ function clusterBrings(g: Game, cluster: Cluster, others: Cluster[]): number {
   return Math.max(most, earned + resalePrice({ ...g, quarter: C.quarters }, cluster));
 }
 
+/**
+ * What selling agents should add this quarter, after what serving costs, or take away if everything else needs the compute more.
+ * In the last quarter only the revenue counts. It goes by the compute left now, so it's for when any runs have had theirs.
+ */
+function agentsAdd(g: Game): number {
+  const brings = (ids: ProductId[]) => {
+    let [earns, needs] = [0, 0];
+    for (const id of ids) {
+      const cost = servingCost(g, id);
+      const sold = marketSize(g, id, g.tookOff.includes(PRODUCTS[id].market)) * shareAt(quality(g, id)! - rivalQuality(g, id));
+      earns += sold * (g.quarter === C.quarters ? 1 : 1 - cost);
+      needs += sold * cost * appetite(id) * usageIn(g, g.quarter);
+    }
+    return earns * Math.min(1, poolLeft(g) / needs);
+  };
+  const others = g.products.map((p) => p.id).filter((id) => id !== "agents");
+  return brings([...others, "agents"]) - (others.length ? brings(others) : 0);
+}
+
 type AddedModality = Exclude<Modality, "text">;
 
 /** How it goes about another modality: the sizes it tests at, how far ahead of the best rival it aims, and how much of its spare cash goes into renting a run. */
@@ -341,6 +363,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   const kept = waiting().length ? 1 : 0;
   if (t.g.products.length && engineerBoost(spareNextQuarter(t.g) - kept) < C.engineerBoostCap) hireEngineer(4);
   setEfforts();
+  // Not over a small loss, as bringing them back costs as much as any launch.
+  if (onSale(t.g, "agents") && agentsAdd(t.g) < -C.launchCost) t.try({ type: "retire", product: "agents" });
   if (plan.owns) buyMachines();
   while (t.try({ type: "consult" }));
 
@@ -433,7 +457,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const { market } = PRODUCTS[g.products[0]!.id];
     const value = (id: ProductId) => PRODUCTS[id].demand * promise(g, PRODUCTS[id].market);
     return PRODUCT_IDS
-      .filter((id) => !onSale(g, id) && !missingFor(g, id) && (!plan.oneMarket || PRODUCTS[id].market === market))
+      .filter((id) => !onSale(g, id) && !missingFor(g, id) && (id !== "agents" || (!!plan.agents && agentsAdd(g) >= C.launchCost)) && (!plan.oneMarket || PRODUCTS[id].market === market))
       .filter((id) => plan.rush || last || income(g, id) >= 0)
       .sort((a, b) => value(b) - value(a));
   }
@@ -480,7 +504,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       const { g } = t;
       const unfinished = TECHNIQUE_IDS.filter((id) =>
         !isFinished(g, id) && projectOf(g, id)?.worked !== g.quarter && stepsLeft(g, id) <= C.quarters - g.quarter + 1);
-      const [technique] = plan.study(g, unfinished);
+      const [technique] = plan.study(g, unfinished, plan.agents);
       if (!technique || !afford({ type: "research", technique }, stepCost(g, technique), 1)) return;
     }
   }
@@ -572,6 +596,7 @@ export const PLAYERS: Player[] = [
   { name: "  … and adds video", quarter: wholeGame({ ...CAREFUL, adds: ["video"] }) },
   { name: "  … and adds images and video", quarter: wholeGame({ ...CAREFUL, adds: ["image", "video"] }) },
   { name: "  … and tries everything", quarter: wholeGame({ ...CAREFUL, adds: ["image", "audio", "video"] }) },
+  { name: "  … and sells agents", quarter: wholeGame({ ...CAREFUL, agents: true }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },

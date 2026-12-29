@@ -4,7 +4,7 @@
  */
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS } from "../sim/config.ts";
 import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../sim/config.ts";
-import { bestModel, effectiveSize, frontierAt, matchesRival, modalityOf, openModalities, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
+import { bestModel, effectiveSize, frontierAt, matchesRival, modalityOf, openModalities, openProducts, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { compute, listed, score } from "./format.ts";
@@ -93,9 +93,10 @@ export function rivalGains(g: Game): string {
   return `+${MODALITIES.text.frontierGrowth}${[...others].map(([growth, names]) => `, or +${growth} on ${listed(names)}`).join("")}`;
 }
 
-/** What to announce when a quarter opens a modality, or an empty string if it doesn't. */
+/** What to announce when a quarter opens a modality or lets agents be sold, or an empty string if it does neither. */
 export function openingNews(before: Game, after: Game): string {
   const fresh = openModalities(after).filter((m) => !openModalities(before).includes(m));
+  if (openProducts(after).includes("agents") && !openProducts(before).includes("agents")) return "You can now sell agents, which do whole jobs by themselves. Launch says what they need.";
   return fresh.length ? `You can now work on ${listed(fresh.map(named))}. What you know about text may not hold there.` : "";
 }
 

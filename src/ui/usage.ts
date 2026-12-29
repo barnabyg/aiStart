@@ -4,8 +4,10 @@
  * when it's over. Until a quarter ends, everything here goes by the last one.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
+import type { ProductId } from "../sim/config.ts";
+import { appetite, limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
+import { inWords } from "../sim/words.ts";
 import { machinesLine, machinesView } from "./machines.ts";
 import { compute, money, percent, portion, quarterName } from "./format.ts";
 
@@ -41,6 +43,10 @@ export function computeView(g: Game, selling = false): string {
   return sheet(`<dl>${figure(g.rented || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${figure("Customers needed", needed(g))} ${left}</dl>
     <p class="quiet">${rule(g)}</p>`);
 }
+
+/** What to know about a product whose customers take more compute than others, before launching it. Empty for any that don't. */
+export const appetiteLine = (id: ProductId) => (appetite(id) === 1 ? ""
+  : `The same sales take ${inWords(appetite(id))} times the compute of other products, but cost no more.`);
 
 /** What an experiment or a run of this size would do to customers, and any trouble that would bring. Empty until compute is limited, or with nobody to serve. */
 export function turnsAway(g: Game, size: number): string {

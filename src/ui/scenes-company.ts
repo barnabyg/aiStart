@@ -5,19 +5,19 @@ import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Look } from "./iso.ts";
 import {
-  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rect, room, TABBY, table, TEAM, tower, WARM,
+  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, room, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
 import {
-  beep, bell, birds, claps, click, crickets, crowd, joy, LANDS_AFTER, meow, mrow, paper, paws, powerDown, purr, scribble, snore, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
+  beep, bell, birds, claps, click, crickets, crowd, hum, joy, LANDS_AFTER, meow, mrow, paper, paws, powerDown, powerUp, purr, scribble, snore, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
 } from "./sounds.ts";
 import type { Sound } from "./sounds.ts";
 
 /** What the first customer across town has to say, and which building they say it from. */
 const FIRST_ORDER: Record<ProductId, string> = {
   api: "Who approved this?", chat: "Say something rude.", cli: "Who installed this?", gui: "I made a list!", image: "That's my dog!",
-  voice: "Set a timer for eggs.", studio: "Make the logo bigger.",
+  voice: "Set a timer for eggs.", studio: "Make the logo bigger.", agents: "Can it do Mondays?",
 };
 
 export function launch(product: ProductId): Scene {
@@ -283,6 +283,97 @@ export function coding(product: ProductId): Scene {
     },
   };
 }
+
+/** The gap between one box of lunch and the next. */
+const LANDS_EVERY = 0.125;
+/** When the job is handed over, when each rack joins in, when lunch starts to arrive, when it's all there, and when the cat goes up. */
+const ASKED = 1.2, JOINS = [1.45, 2.05, 2.65], LUNCH = 3.2, SERVED_ALL = 5, CLIMBS = 5.15;
+
+/** What the agent does about it, and when each part is done. */
+const JOBS: [done: number, text: string][] = [[1.75, "Compare 212 caterers"], [2.25, "Haggle"], [2.75, "Hire a van"], [3.2, "Book days 1 to 3,650"]];
+
+/** Where each box of lunch ends up, from the bottom of the pile to the top, and from the back of each layer to the front. */
+const LUNCHES = ([[0, 3, 2], [1, 2, 2], [2, 2, 1], [3, 1, 1]] as const).flatMap(([layer, across, deep]) =>
+  Array.from({ length: across * deep }, (_, i) => ({ x: 5.05 + (i % across) * 0.86 + (3 - across) * 0.43, y: 3.5 + Math.floor(i / across) * 0.8 + (2 - deep) * 0.4, z: layer * 0.46 }))
+    .sort((a, b) => a.x + a.y - b.x - b.y));
+
+export const agents: Scene = {
+  length: 6.8, night: false, centre: [4.5, 3.1, 1.6], size: [410, 360],
+  alt: "In the office, you type \"Order some lunch\" and take your hands off the keyboard. On the wall, a list of jobs writes itself and ticks itself off, from comparing 212 caterers to hiring a van. Rack after rack of machines lights up and glows with the effort. Then boxes of lunch thump down into a pile taller than you are, as your team stares. The screen asks if there's anything else. The cat climbs to the top of the pile and starts on the box marked \"Thursday\".",
+  sounds: [
+    ...typing(0.2, 1.1), ...click(ASKED), ...JOINS.flatMap((at, i) => powerUp(at, 0.6, 0.08 + i * 0.02)), ...hum(JOINS[0]!, 9, 0.03), ...hum(JOINS[2]!, 9, 0.035),
+    ...JOBS.flatMap(([at], i) => bell(at, 12 + i * 3, 0.12, 0.4)),
+    ...LUNCHES.flatMap((_, i) => thud(LUNCH + i * LANDS_EVERY + LANDS_AFTER, 0.9, 0.26)), ...speak(LUNCH + 0.75, "How many?", VOICES.second, 0.22),
+    ...speak(SERVED_ALL + 0.35, "Anything else?", VOICES.machine, 0.24), ...paws(CLIMBS, CLIMBS + 0.3), ...thud(CLIMBS + 0.4, 0.4, 0.12), ...mrow(CLIMBS + 0.55, 1, 0.18), ...paper(5.95), ...speak(6.1, "No.", VOICES.you, 0.26), ...purr(6.2, 9, 0.1),
+  ],
+  camera: (t) => pan(t, 2.5, 1.1, { centre: [3.9, 1.6, 2], closer: 1.45 }, { centre: [4.5, 3.1, 1.6], closer: 1 }),
+  draw(s, t) {
+    room(s, 8.6, 6.2, 4.2, "#e4e9da", "#b9c4a8");
+    // The list on the wall, which it writes for itself.
+    s.on("left", 0.6, 0, 4, (c) => {
+      const asks = t > SERVED_ALL + 0.3;
+      rect(c, 0, 0, 128, 69, "#0c1a15");
+      c.font = "600 8.6px ui-monospace, monospace";
+      c.fillStyle = "#8fb39c";
+      const typed = "> Order some lunch".slice(0, 2 + Math.floor(clamp((t - 0.2) / 0.9) * 16));
+      c.fillText(typed, 6, 12);
+      if (t < ASKED) c.fillRect(8 + c.measureText(typed).width, 4.5, 5, 9);
+      JOBS.forEach(([done, text], i) => {
+        const shown = clamp((t - done + 0.4) / 0.25);
+        if (shown <= 0) return;
+        const y = 24.5 + i * 10.5;
+        c.fillStyle = LIME;
+        c.fillText(text.slice(0, Math.ceil(shown * text.length)), 17, y);
+        c.save();
+        c.strokeStyle = LIME;
+        c.strokeRect(6, y - 6.5, 6.5, 6.5);
+        if (t > done) { c.lineWidth *= 1.6; c.beginPath(); c.moveTo(7.2, y - 3.6); c.lineTo(9, y - 1.4); c.lineTo(13.5, y - 8); c.stroke(); }
+        c.restore();
+      });
+      if (asks) { c.fillStyle = PAPER; c.fillText("Anything else?".slice(0, Math.ceil(clamp((t - SERVED_ALL - 0.3) / 0.4) * 14)), 6, 65); }
+    });
+    // One job, and it takes all three.
+    JOINS.forEach((at, i) => {
+      const x = 5.75 + i * 0.95, on = ease(t, at, 0.35), effort = ease(t, at + 0.3, 0.5) * (1 - 0.4 * ease(t, SERVED_ALL, 0.5));
+      const shake = Math.sin(t * 47 + i * 2) * 0.018 * effort;
+      s.box(x + shake, 0.12, 0, 0.82, 0.75, 2.35, "#2b3a35");
+      s.on("left", x + shake, 0.87, 2.35, (c) => rackFront(c, 0.82 * UNIT, 2.35 * UNIT, 7, t * (1 + effort), (row) => ease(t, at + row * 0.05, 0.15), undefined, effort > 0.5 ? "#ffb08a" : LIME));
+      s.glow(x + 0.4, 1, 1.3, 34 + 22 * effort, effort > 0.5 ? "#ff9a5a" : LIME, on * (0.2 + 0.3 * effort));
+    });
+    plant(s, 0.6, 0.75, 1.1, 0, during(t, JOINS[2]!, SERVED_ALL) * Math.sin(t * 7) * 0.05);
+
+    // Nobody has anything to do but look.
+    const falls = LUNCH + 0.25, amazed = t > falls;
+    s.person(1.05, 2.3, TEAM[2], { ...idle(t, 3), gaze: amazed ? 0.9 : t > ASKED ? 0.2 : 0.7, ...(amazed ? { mood: "shock" } : {}) });
+    const free = ease(t, ASKED + 0.15, 0.35);
+    desk(s, 2.3, 2.2, YOU, {
+      ...idle(t, 0), hop: t < ASKED ? Math.abs(Math.sin(t * 14)) * 0.03 : 0, gaze: amazed ? 0.9 : 0,
+      arms: amazed ? [0, 0] : [free * 1.25, free * 1.25], ...(amazed ? { mood: "shock", droop: 0.2 * ease(t, 6, 0.3) } : t > ASKED ? { mood: "happy" } : {}),
+    });
+    s.person(0.9, 4.1, TEAM[1], { ...idle(t, 2), gaze: amazed ? 1 : 0.5, ...(amazed ? { mood: "shock" } : {}) });
+    s.person(2.3, 4.9, TEAM[0], { ...idle(t, 1), gaze: amazed ? 1 : 0.4, arms: [0, 0.3 * during(t, falls + 0.5, 5.2)], ...(amazed ? { mood: "shock" } : {}) });
+
+    // The cat waits until the last one is down, then goes up for a look.
+    const leaps = ease(t, CLIMBS, 0.4), top = LUNCHES.at(-1)!, high = top.z + 0.46;
+    const [cx, cy] = [3.95 + (top.x + 0.42 - 3.95) * leaps, 5 + (top.y + 0.42 - 5) * leaps];
+    const office = () => cat(s, cx, cy, TABBY, t, {
+      size: 1.25, z: high * leaps + Math.sin(leaps * Math.PI) * 0.7, gaze: t < falls ? -0.3 : leaps < 1 ? 1 : -0.4,
+      ...(leaps > 0 && leaps < 1 ? { walk: t * 12 } : { asleep: t < falls + 0.2, eating: ease(t, 5.95, 0.3) * (0.8 + Math.sin(t * 7) * 0.15) }),
+    });
+    const bump = LUNCHES.reduce((sum, _, i) => sum + Math.abs(jolt(t, LUNCH + i * LANDS_EVERY + LANDS_AFTER, 22)), 0) * 0.008;
+    s.raised(-Math.min(0.04, bump), () => LUNCHES.forEach(({ x, y, z }, i) => s.drop(t, LUNCH + i * LANDS_EVERY, (lift) => {
+      s.box(x, y, z + lift, 0.8, 0.74, 0.44, i % 3 ? CARD : "#d8b27c");
+      s.on("left", x, y + 0.74, z + lift + 0.44, (c) => {
+        const label = i === LUNCHES.length - 1 ? "THURSDAY" : "LUNCH";
+        c.fillStyle = INK; c.textAlign = "center"; c.font = `800 ${label === "LUNCH" ? 4.8 : 3.5}px Archivo, sans-serif`;
+        c.fillText(label, 10.4, 7.4);
+      });
+    })));
+    office();
+    s.say(2.3, 4.9, "How many?", spring(t, falls + 0.5, 0.3) * (1 - ease(t, 5, 0.2)), 2);
+    s.say(3.3, 2.05, "No.", spring(t, 6.1, 0.3), 1.8, 1.15, -12);
+  },
+};
 
 /** The last of them is the one to worry about. */
 const BOARD_VOICES = [185, 150, VOICES.suit] as const;
