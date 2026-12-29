@@ -300,7 +300,7 @@ function vacant(s: Iso) {
 }
 
 /** Where data centres stand, in the sky above the server room. There's room for six, and any more go unseen. */
-const SITES: readonly (readonly [number, number])[] = [[178.5, -9], [225.5, -45], [303.5, -59], [163.5, -52], [283.5, -25], [321.5, 1]];
+const SITES: readonly (readonly [number, number])[] = [[178.5, -9], [225.5, -45], [303.5, -59], [163.5, -52], [278, -29], [314, 4]];
 
 /** A data centre a long way off, on the field it came with. `built` is how much of it is there, from 0 when it's ordered to 1, when its lights come on. */
 function dataCentre(s: Iso, t: number, built: number) {
