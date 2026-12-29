@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
+  centresAtWork, clustersAtWork, orderBetsCompany,
   anotherWouldSave, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, poolLeft, shortfall,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
@@ -1077,6 +1078,173 @@ test("machines still owned at the end add the player's share of what they'd sell
     assert.equal(valuation(after), valuation(without));
   }
   assert.equal(finalScore(apply({ ...withMachines(g, C.quarters - 1), cash: 100 }, end)), 0, "they don't save a company that has failed");
+});
+
+const build = (size: number): Action => ({ type: "build", size });
+const sellCentre: Action = { type: "sellCentre" };
+/** A company with nothing on sale, a starting team that costs $150k a quarter, and this much cash. */
+const builder = (quarter: number, cash = 1e5): Game => ({ ...newGame(1), quarter, cash });
+/** The same game with data centres of these sizes, each arriving in some quarter. */
+const withCentres = (g: Game, ...centres: [size: number, arrives: number][]): Game => ({ ...g, centres: centres.map(([size, arrives]) => ({ size, ordered: arrives - 4 })) });
+
+test("a data centre takes 2 focus and half its price when it's ordered, and the other half as it arrives four quarters later", () => {
+  // $4M for each 1M of compute: $10M, $20M and $40M.
+  for (const [size, half] of [[2500, 5000], [5000, 10000], [10000, 20000]] as const) {
+    const ordered = apply(builder(25), build(size));
+    assert.deepEqual([ordered.cash, ordered.focus], [1e5 - half, 1]);
+    const waiting = play(ordered, end, end, end);
+    // Until it arrives it gives nothing and costs nothing to run.
+    assert.deepEqual([waiting.quarter, waiting.cash, burn(waiting), machineCompute(waiting)], [28, 1e5 - half - 3 * 150, 150, 0]);
+    const arrived = apply(waiting, end);
+    assert.equal(quarterName(arrived.quarter), "Q1 2024");
+    assert.deepEqual([arrived.cash, machineCompute(arrived)], [1e5 - 2 * half - 4 * 150, size]);
+    // $100k a quarter for each 1M, used or not.
+    near(burn(arrived), 150 + size / 10);
+    near(apply(arrived, end).cash, arrived.cash - 150 - size / 10);
+  }
+});
+
+test("each data centre gives 5% less each quarter from its own arrival, and joins the pool beside clusters and renting", () => {
+  let g = play(builder(25, 2e5), build(5000), end, build(2500), end, buy, end, end);
+  const gives: number[] = [];
+  for (let i = 0; i < 3; i++, g = apply(g, end)) gives.push(machineCompute(g));
+  // The cluster is a quarter old when the first one arrives, and the second follows a quarter later.
+  [237.5 + 5000, 225.625 + 4750 + 2500, 214.34375 + 4512.5 + 2375].forEach((expected, i) => near(gives[i]!, expected));
+  near(poolLeft({ ...withCentres(withMachines(newGame(1), 24), [5000, 25]), quarter: 25 }), 8000 + 250 + 5000);
+});
+
+test("an order is refused, with the reason, before 2023, too late to arrive, at another size, or without the focus or the first payment", () => {
+  const why = (g: Game, size = 2500) => blocked(g, build(size));
+  assert.equal(why(builder(24)), "Nobody will build you a data centre until Q1 2023.");
+  assert.equal(why(builder(C.quarters - 4)), null);
+  assert.equal(why({ ...builder(C.quarters - 3), focus: 0 }), "It would arrive after the game ends.");
+  assert.equal(why(builder(25), 3000), "Data centres come in three sizes: 2.50M, 5.00M or 10.00M.");
+  assert.equal(why({ ...builder(25), focus: 1 }), "Needs 2 focus.");
+  assert.equal(why(builder(25, 4999)), "Not enough cash.");
+  assert.equal(why(builder(25, 5000)), null, "the second payment is a problem for later");
+  assert.equal(why({ ...runWith(true), quarter: 25, cash: 1e5 }), "A training run is in progress.");
+});
+
+test("the second payment can't be avoided, and a company that can't cover it goes bankrupt as it arrives", () => {
+  // $150k a quarter for four quarters, and then $5M.
+  const ends = (cash: number) => play({ ...builder(25, cash), focus: 9 }, build(2500), end, end, end, end);
+  const [paid, sunk] = [ends(10600), ends(10599)];
+  assert.deepEqual([paid.outcome, paid.cash, paid.history.at(-1)!.paidOnArrival], [null, 0, 5000]);
+  assert.deepEqual([sunk.outcome, sunk.quarter, sunk.cash, sunk.history.at(-1)!.paidOnArrival, finalScore(sunk)], ["bankrupt", 28, -1, 5000, 0]);
+  assert.equal(paid.history[0]!.paidOnArrival, undefined);
+});
+
+test("runway counts the second payment in the quarter it's due and the upkeep from the next, from the moment it's ordered", () => {
+  // Four quarters at $150k, $5M as the last of them ends, and then $400k a quarter with the upkeep.
+  near(runway(apply(builder(25, 20000), build(2500))), 4 + (15000 - 600 - 5000) / 400);
+  near(runway(apply(builder(25, 10000), build(2500))), 3 + (5000 - 450) / 5150);
+  // It's what happens as each quarter ends.
+  let g = apply(builder(25, 20000), build(2500));
+  for (let left = runway(g); g.quarter < 31; left--, g = apply(g, end)) near(runway(g), left);
+  // Two on their way, each paid for in its own time: $5M in two quarters' time and $10M in three.
+  const two = withCentres(builder(25, 30000), [2500, 27], [5000, 28]);
+  near(runway(two), 3 + (30000 - 150 - 5150 - 10400) / 900);
+  // Sales that cover the costs until it arrives don't save a company that can't pay for it.
+  const selling: Game = { ...withCentres(builder(25, 4000), [2500, 27]), products: [{ id: "api", since: 1, effort: "normal" }], history: [{ quarter: 24, revenue: 400, sales: { api: 400 }, saved: 0, need: 100, usage: 1, cash: 0 }] };
+  // They leave $300k once served, and so $150k a quarter.
+  near(runway(selling), 1 + 4150 / 4850);
+  // Once it's here the machines serve them all, and $400k just covers what everything costs.
+  assert.equal(runway({ ...selling, cash: 4700 }), Infinity);
+});
+
+test("an order bets the company when both payments come to half the cash or more and leave less than two quarters once they're made", () => {
+  const bets = (cash: number, size = 2500) => orderBetsCompany(builder(25, cash), size);
+  // After four quarters at $150k and both payments, it costs $400k a quarter to go on.
+  assert.deepEqual([bets(11399), bets(11401)], [true, false]);
+  assert.deepEqual([bets(10000), bets(5000)], [true, true], "it couldn't even make the second");
+  assert.equal(bets(4999), false, "it can't be ordered at all");
+  // A company this big is losing money faster than any data centre could.
+  assert.equal(orderBetsCompany({ ...builder(25, 30000), researchers: 150 }, 2500), false);
+  // An earlier order still to be paid for counts too: $10M now, two quarters at $150k, $5M, two at $400k, $10M, and then $900k a quarter.
+  const owing = (cash: number) => orderBetsCompany(withCentres(builder(25, cash), [2500, 27]), 5000);
+  const spent = 10000 + 300 + 5000 + 800 + 10000;
+  assert.deepEqual([owing(spent + 1799), owing(spent + 1801)], [true, false]);
+});
+
+test("while a data centre is still to be paid for, a run bets the company if it wouldn't leave enough for that and two quarters more", () => {
+  // Three quarters at $150k and $5M as they end, then two at $400k. In a shortage, so that what can be rented costs enough.
+  const g = withShortage(withCentres(builder(26, 12500), [2500, 29]), 24);
+  const sized = (rent: number) => rent / computePrice(g);
+  assert.deepEqual([betsCompany(g, sized(6251)), betsCompany(g, sized(6249))], [true, false], "from half the cash");
+  const richer = { ...g, cash: 13000 };
+  assert.deepEqual([betsCompany(richer, sized(6749)), betsCompany(richer, sized(6751))], [false, true]);
+  assert.equal(betsCompany({ ...g, centres: [] }, sized(6251)), false);
+});
+
+test("a data centre works on runs and serves customers as clusters do, and jobs take from it once the clusters are used up", () => {
+  const start = { ...withCentres(serving(25, 24, 24), [2500, 25]), focus: 9 };
+  assert.equal(poolLeft(start), 11000);
+  const some = apply(start, experiment(400, true));
+  assert.deepEqual([some.cash, clustersAtWork(some), centresAtWork(some), freeCompute(some)], [start.cash, 2, 0, 2600]);
+  const more = apply(some, experiment(600, true));
+  assert.deepEqual([clustersAtWork(more), centresAtWork(more), freeCompute(more)], [2, 1, 2000]);
+  // The latest job took 100k from the second cluster and the rest from the data centre.
+  assert.deepEqual([clustersAtWork(more, 600), centresAtWork(more, 600)], [1, 1]);
+  // It takes over what serving costs, and runs too big to rent need it.
+  const h = quiet(start);
+  near(h.saved, h.revenue * 0.25);
+  const huge = apply(withCentres({ ...rich(newGame(1)), quarter: 25 }, [10000, 25], [10000, 25], [10000, 25]), experiment(38000, true));
+  assert.deepEqual([huge.evidence.at(-1)!.byMachines, poolLeft(huge)], [30000, 0], "bigger than anything that could be rented");
+  // One still being built is no use to anyone.
+  const coming = withCentres(builder(25), [2500, 26]);
+  assert.equal(blocked(coming, experiment(100, true)), "Your data centre arrives in Q2 2023.");
+  assert.equal(poolLeft(coming), 8000);
+});
+
+test("a data centre that has arrived sells at once and without focus, for 40% of its price in its first quarter and 5% less each quarter after", () => {
+  const fetched = (quarter: number, ...centres: [number, number][]) => {
+    const g = { ...withCentres(builder(quarter), ...centres), focus: 0 };
+    const after = apply(g, sellCentre);
+    assert.deepEqual([after.focus, after.centres.length, burn(after)], [0, centres.length - 1, burn(g) - centres[0]![0] / 10]);
+    return after.cash - g.cash;
+  };
+  near(fetched(29, [2500, 29]), 4000);
+  near(fetched(30, [5000, 29]), 7600);
+  near(fetched(C.quarters, [10000, C.quarters]), 16000);
+  near(fetched(31, [10000, 29], [2500, 30]), 16000 * 0.9025);
+  // The oldest goes first, whatever its size.
+  assert.deepEqual(apply(withCentres(builder(31), [2500, 29], [10000, 30]), sellCentre).centres, [{ size: 10000, ordered: 26 }]);
+});
+
+test("selling a data centre is refused, with the reason, without one, before it arrives, once machines have worked this quarter, or during a run", () => {
+  assert.equal(blocked(builder(25), sellCentre), "You have no data centre to sell.");
+  const ordered = apply(builder(25), build(2500));
+  assert.equal(blocked(ordered, sellCentre), "An order can't be cancelled or sold. Your data centre arrives in Q1 2024.");
+  assert.ok(blocked(ordered, sell), "and it isn't a cluster");
+  const here = withCentres(withMachines(builder(29), 27), [2500, 29]);
+  assert.equal(blocked(here, sellCentre), null);
+  const some = apply(here, experiment(100, true));
+  for (const a of [sell, sellCentre]) assert.match(blocked(some, a)!, /^Some of your machines' compute has worked on a job this quarter/);
+  assert.equal(blocked(apply(some, end), sellCentre), null);
+  assert.equal(blocked(apply({ ...here, seed: 1 }, atSize(400)), sellCentre), "A training run is in progress.");
+});
+
+test("data centres owned at the end add the player's share of what they'd sell for to the final score, and leave the valuation alone", () => {
+  const g = { ...withModel(60), quarter: C.quarters, cash: 1000, stake: 0.5 };
+  const [without, after] = [apply(g, end), apply(withCentres(g, [2500, C.quarters - 1]), end)];
+  // 40% of $10M, a quarter old, less the $250k it cost to run.
+  near(finalScore(after) - finalScore(without), 0.5 * (3800 - 250));
+  assert.equal(valuation(after), valuation(without));
+});
+
+test("with data centres, the same seed and actions still replay, and no state is changed by an action", () => {
+  const script: Action[] = [end, build(2500), end, build(5000), end, end, end, experiment(2000, true), end, sellCentre, experiment(4000, true), end];
+  const start = serving(25, 24), saved = structuredClone(start);
+  const g = play(start, ...script);
+  assert.deepEqual(g, play(serving(25, 24), ...script));
+  assert.equal(g.centres.length, 1);
+  assert.deepEqual(start, saved);
+  let step = start;
+  for (const a of script) {
+    const before = structuredClone(step), next = apply(step, a);
+    assert.deepEqual(step, before, a.type);
+    step = next;
+  }
 });
 
 test("a killed run leaves its last forecast as evidence, sharper the later it ended, and no model", () => {

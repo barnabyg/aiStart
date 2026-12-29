@@ -4,7 +4,7 @@
  * when it's over. Until a quarter ends, everything here goes by the last one.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
+import { arrivedCentres, limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { machinesLine, machinesView } from "./machines.ts";
 import { compute, money, percent, portion, quarterName } from "./format.ts";
@@ -12,7 +12,9 @@ import { compute, money, percent, portion, quarterName } from "./format.ts";
 const rates = C.usageRates.map(percent).join(", ").replace(/, ([^,]*)$/, " or $1");
 const growth = percent(C.rentLimitGrowth);
 const warning = () => `From ${quarterName(C.usageFrom)} you can rent at most ${compute(C.rentLimit)} a quarter, for runs and customers together. That grows ${growth} a quarter. What the same sales need grows faster.`;
-const rule = (g: Game) => `You can rent ${compute(rentLimit(g.quarter))} this quarter, and ${growth} more each quarter. The same sales need ${rates} more. Nobody says which.`;
+/** By the time a data centre has arrived they've had a year to work out which rate is theirs, and what they own needs the room. */
+const rule = (g: Game) => arrivedCentres(g).length ? `You can rent ${compute(rentLimit(g.quarter))}, and ${growth} more each quarter.`
+  : `You can rent ${compute(rentLimit(g.quarter))} this quarter, and ${growth} more each quarter. The same sales need ${rates} more.${g.centres.length ? "" : " Nobody says which."}`;
 
 /** What the customers of everything still on sale needed in the quarter just ended, and how that compares with the one before it if nothing has changed since. */
 function needed(g: Game): string {
@@ -31,10 +33,10 @@ const figure = (name: string, value: string, cls = "") => `<div><dt>${name}</dt>
  * will be, and before that only what the player's own machines give, if they have any. It's brief, as the evidence board
  * below needs the room.
  */
-export function computeView(g: Game, selling = false): string {
+export function computeView(g: Game, selling = false, sellingCentre = false): string {
   if (g.quarter < C.limitNotice) return machinesView(g, selling);
   const sheet = (inside: string) => `<section class="sheet owned compute"><h2>Compute</h2>
-    ${inside} ${machinesLine(g, selling)}</section>`;
+    ${inside} ${machinesLine(g, selling, sellingCentre)}</section>`;
   if (!limited(g)) return sheet(`<p class="quiet">${warning()}</p>`);
   const { share } = shortfall(g);
   const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(poolLeft(g) - needFor(g))}</b>`);

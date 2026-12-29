@@ -50,6 +50,9 @@ export interface BoardOptions {
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
+/** The sizes with a line on the board. What a run on several data centres counts as can take most of them. */
+const DOUBLINGS = Array.from({ length: 17 }, (_, i) => 12.5 * 2 ** i);
+
 /** The evidence board: capability against size, on a doubling scale. */
 export function evidenceBoard(g: Game, { width: W, height: H, modality = "text", plan = null, reveal = false, from = g }: BoardOptions): string {
   const evidence = evidenceOn(g, modality);
@@ -64,7 +67,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const x = (b: number) => L + ((Math.log2(b) - x0) / (x1 - x0)) * (W - L - R);
   const y = (c: number) => H - B - ((c - y0) / (top - y0)) * (H - T - B);
 
-  const ticksX = [12.5, 25, 50, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].filter((b) => b >= xMin && b <= xMax);
+  const ticksX = DOUBLINGS.filter((b) => b >= xMin && b <= xMax);
   const everyX = (W - L - R) / ticksX.length < 40 ? 2 : 1;
   const ticksY = Array.from({ length: Math.floor(top / 10) + 1 }, (_, i) => i * 10);
   const everyY = (H - T - B) / ticksY.length < 18 ? 2 : 1;

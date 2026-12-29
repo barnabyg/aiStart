@@ -3,9 +3,9 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { arrivedClusters, bestModel, clustersAtWork, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
+import { arrivedClusters, bestModel, centresAtWork, clustersAtWork, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
-import { people, score } from "./format.ts";
+import { listed, people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { Live, still } from "./motion.ts";
@@ -333,22 +333,25 @@ function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit
 
 export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind";
 
-/** What's at work on a run: racks for the compute it rents, and as many of the company's own clusters as it takes any from. */
-export interface RunRoom { racks: number; owned: number }
+/** What's at work on a run: racks for the compute it rents, and as many of the company's own clusters and data centres as it takes any from. */
+export interface RunRoom { racks: number; owned: number; centres?: number }
 
 export function roomFor(g: Game): RunRoom {
   const run = g.run!;
   const rented = rentedFor(run);
-  return { racks: rented ? racksFor(rented) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0 };
+  const centres = run.byMachines ? centresAtWork(g, run.byMachines) : 0;
+  return { racks: rented ? racksFor(rented) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(centres && { centres }) };
 }
 
-export const describeRoom = ({ racks, owned }: RunRoom) =>
-  `${!owned ? "Rented racks" : racks ? "Your own machines and rented racks" : "Your own machines"} at work on the run.`;
+export function describeRoom({ racks, owned, centres = 0 }: RunRoom): string {
+  const own = [owned && "machines", centres && `data centre${centres > 1 ? "s" : ""}`].filter((x) => x !== 0);
+  return `${own.length ? `Your own ${listed([...own, ...(racks ? ["rented racks"] : [])])}` : "Rented racks"} at work on the run.`;
+}
 
 /** The machines doing the work, beside the training curve. */
-export function machineRoom({ racks, owned }: RunRoom, mood: () => RunMood): Scene {
-  // The company's own stand in rows of three, in front of any racks. As in the office, there's room for six.
-  const own = Array.from({ length: Math.min(owned, 6) }, (_, i) => ({ x: 0.2 + (i % 3) * 1.15, y: (racks ? 1.65 : 0.6) + Math.floor(i / 3) * 0.95 }));
+export function machineRoom({ racks, owned, centres = 0 }: RunRoom, mood: () => RunMood): Scene {
+  // The company's own stand in rows of three, in front of any racks. As in the office, there's room for six, which a data centre fills by itself.
+  const own = Array.from({ length: Math.min(owned + centres * 6, 6) }, (_, i) => ({ x: 0.2 + (i % 3) * 1.15, y: (racks ? 1.65 : 0.6) + Math.floor(i / 3) * 0.95 }));
   const across = Math.max(racks, Math.min(own.length, 3)), width = across * 1.15 + 1.6;
   return {
     length: 0, night: true, sky: "transparent", centre: [width / 2, 1.6, 0.8], size: [250, 150], alt: "",

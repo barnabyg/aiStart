@@ -18,6 +18,14 @@ export interface Cluster {
   bought: number;
 }
 
+/** A data centre. It arrives a year after it's ordered, and until then gives nothing and costs nothing to run. */
+export interface Centre {
+  /** The compute it gives in its first quarter. */
+  size: number;
+  /** The quarter it was ordered. */
+  ordered: number;
+}
+
 export type Outcome = "finished" | "bankrupt" | "ousted";
 
 export interface Evidence {
@@ -111,6 +119,8 @@ export interface QuarterRecord {
   /** The compute its customers needed, turned away or not, and how much that was for each dollar of what serving them costs. Neither is there if nobody wanted anything. */
   need?: number;
   usage?: number;
+  /** The second payments made on data centres as it ended. Missing if there were none. */
+  paidOnArrival?: number;
   cash: number;
 }
 
@@ -127,6 +137,8 @@ export interface Game {
   arriving: Record<Role, number>;
   /** Every cluster you have paid for, oldest first, including any still on its way. */
   clusters: Cluster[];
+  /** Every data centre you have ordered and not sold, oldest first, including any still on its way. */
+  centres: Centre[];
   /** The last quarter your machines worked on a run or an experiment, or null if they never have. `machinesWorked` says whether that's now. */
   machinesUsed: number | null;
   /** The compute they had left after it, which still served customers. It means nothing once that quarter is over: `freeCompute` says what they have now. */
@@ -202,11 +214,14 @@ export type Action =
   | { type: "buy" }
   // The oldest cluster that has arrived goes first.
   | { type: "sell" }
+  | { type: "build"; size: number }
+  // The oldest data centre that has arrived goes first, too.
+  | { type: "sellCentre" }
   | { type: "raise"; amount: number }
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, raise: 2,
 } as const;
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
@@ -275,6 +290,7 @@ export function newGame(seed: number): Game {
     engineers: C.startEngineers,
     arriving: { researcher: 0, engineer: 0 },
     clusters: [],
+    centres: [],
     machinesUsed: null,
     machinesLeft: 0,
     rented: 0,
@@ -317,12 +333,36 @@ export function frontierAt(quarter: number, modality: Modality = "text"): number
 /** The clusters that have arrived. Any others neither cost nor do anything yet. */
 export const arrivedClusters = (g: Game) => g.clusters.filter((c) => c.bought < g.quarter);
 
-/** The share of its first compute that a cluster still gives. One on its way counts as it will be when it arrives. */
-const ageing = (g: Game, c: Cluster) => (1 - C.clusterAgeing) ** Math.max(0, g.quarter - c.bought - 1);
+/** The share of its first compute that anything still gives if it arrived in some quarter. */
+const agedSince = (g: Game, arrived: number) => (1 - C.clusterAgeing) ** Math.max(0, g.quarter - arrived);
 
-/** The compute all your machines give this quarter. */
-export const machineCompute = (g: Game) =>
-  arrivedClusters(g).reduce((sum, c) => sum + C.clusterCompute * ageing(g, c), 0);
+/** The same for a cluster. One on its way counts as it will be when it arrives. */
+const ageing = (g: Game, c: Cluster) => agedSince(g, c.bought + 1);
+
+/** The quarter a data centre arrives. */
+export const arrivalOf = (c: Centre) => c.ordered + C.centreDelay;
+
+export const arrivedCentres = (g: Game) => g.centres.filter((c) => arrivalOf(c) <= g.quarter);
+
+/** The data centres you've ordered that are still being built. */
+export const comingCentres = (g: Game) => g.centres.filter((c) => arrivalOf(c) > g.quarter);
+
+/** The compute a data centre gives this quarter, once it's here. */
+const centreGives = (g: Game, c: Centre) => c.size * agedSince(g, arrivalOf(c));
+
+export const centrePrice = (size: number) => size * C.centrePrice;
+
+/** Half of that is paid when it's ordered, and the same again when it arrives. */
+export const halfPrice = (size: number) => centrePrice(size) / 2;
+
+/** What each of your machines gives this quarter, clusters and then data centres, oldest first. Jobs use them up in that order. */
+const machinesHere = (g: Game) => [
+  ...arrivedClusters(g).map((c) => ({ kind: "cluster", gives: C.clusterCompute * ageing(g, c) })),
+  ...arrivedCentres(g).map((c) => ({ kind: "centre", gives: centreGives(g, c) })),
+];
+
+/** The compute all your machines give this quarter, in clusters and in data centres. */
+export const machineCompute = (g: Game) => machinesHere(g).reduce((sum, m) => sum + m.gives, 0);
 
 /** What a cluster sells for now, or on arrival if it's still on its way. It falls with its compute, and a shortage makes no difference. */
 export const resalePrice = (g: Game, c: Cluster) => C.clusterPrice * C.resaleShare * ageing(g, c);
@@ -330,8 +370,13 @@ export const resalePrice = (g: Game, c: Cluster) => C.clusterPrice * C.resaleSha
 /** The cluster that would be sold next: the oldest that has arrived. */
 export const nextToSell = (g: Game): Cluster | undefined => arrivedClusters(g)[0];
 
-/** What everything you own would sell for, counting any still on its way at what it will fetch on arrival. */
-export const machinesWorth = (g: Game) => g.clusters.reduce((sum, c) => sum + resalePrice(g, c), 0);
+/** The same two for data centres. */
+export const centreResale = (g: Game, c: Centre) => centrePrice(c.size) * C.resaleShare * agedSince(g, arrivalOf(c));
+export const nextCentreToSell = (g: Game): Centre | undefined => arrivedCentres(g)[0];
+
+/** What everything you own would sell for, counting any cluster still on its way at what it will fetch on arrival. A data centre isn't yours to sell until it's here. */
+export const machinesWorth = (g: Game) =>
+  g.clusters.reduce((sum, c) => sum + resalePrice(g, c), 0) + arrivedCentres(g).reduce((sum, c) => sum + centreResale(g, c), 0);
 
 /** Whether your machines have worked on a run or an experiment this quarter, even if only a little. */
 export const machinesWorked = (g: Game) => g.machinesUsed === g.quarter;
@@ -346,21 +391,32 @@ export const machinesBusy = (g: Game) => machinesWorked(g) && !freeCompute(g);
 export const machinesGave = (g: Game) => machineCompute(g) - freeCompute(g);
 
 /**
- * How many of your clusters the latest of that compute came from, or all of it unless told otherwise.
- * Jobs use up one cluster at a time, oldest first, and any that's only partly used counts.
+ * How many of your clusters or data centres the latest of that compute came from, or all of it unless told otherwise.
+ * Jobs use up one at a time, and any that's only partly used counts.
  */
-export function clustersAtWork(g: Game, compute = machinesGave(g)): number {
+function atWork(g: Game, kind: string, compute = machinesGave(g)): number {
   const to = machinesGave(g);
   let end = 0;
-  return arrivedClusters(g).filter((c) => {
+  return machinesHere(g).filter((m) => {
     const start = end;
-    end += C.clusterCompute * ageing(g, c);
-    return start < to && end > to - compute;
+    end += m.gives;
+    return m.kind === kind && start < to && end > to - compute;
   }).length;
 }
 
+export const clustersAtWork = (g: Game, compute?: number) => atWork(g, "cluster", compute);
+export const centresAtWork = (g: Game, compute?: number) => atWork(g, "centre", compute);
+
+/** What a data centre of this size costs to run each quarter, whether or not it's used and however old it is. */
+export const centreUpkeep = (size: number) => size * C.centreUpkeep;
+
 /** What your machines cost to run this quarter. */
-export const upkeep = (g: Game) => arrivedClusters(g).length * C.clusterUpkeep;
+export const upkeep = (g: Game) =>
+  arrivedClusters(g).length * C.clusterUpkeep + arrivedCentres(g).reduce((sum, c) => sum + centreUpkeep(c.size), 0);
+
+/** The second payments that fall due as this quarter ends, on data centres that arrive in the next. */
+export const dueAtTheEnd = (g: Game) =>
+  comingCentres(g).filter((c) => arrivalOf(c) === g.quarter + 1).reduce((sum, c) => sum + halfPrice(c.size), 0);
 
 /** What a quarter costs before anything is sold: the team, the overhead and any machines. */
 export const burn = (g: Game) =>
@@ -461,7 +517,7 @@ export function anotherWouldSave(g: Game): number {
 
 /** The sales it would add next quarter, by serving customers there'd be no compute for without it. */
 export function anotherWouldServe(g: Game): number {
-  const next = { ...settled(g), clusters: g.clusters, quarter: g.quarter + 1 };
+  const next = { ...g, machinesUsed: null, rented: 0, quarter: g.quarter + 1 };
   return shortfall(next).sales - shortfall({ ...next, clusters: [...g.clusters, { bought: g.quarter }] }).sales;
 }
 
@@ -469,20 +525,26 @@ export function anotherWouldServe(g: Game): number {
 const afterServing = (g: Game, sales: Sales, usage = usageSeen(g)) =>
   overSales(g, sales, (sold, id) => sold * (1 - servingCost(g, id))) * servedShare(g, sales, usage) + savedOnServing(g, sales, usage);
 
-/** The company once everything that runs and experiments have taken is back, and machines on their way have arrived. The rest is as it is now. */
-const settled = (g: Game): Game =>
-  ({ ...g, machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })) });
+/**
+ * The company once everything that runs and experiments have taken is back, clusters on their way have arrived and data
+ * centres on theirs are a quarter closer. The rest is as it is now.
+ */
+const settled = (g: Game): Game => ({
+  ...g, machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })),
+  centres: g.centres.map((c) => (arrivalOf(c) > g.quarter ? { ...c, ordered: c.ordered - 1 } : c)),
+});
 
 /**
  * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
  * The rest of this quarter counts as it is. If machines have worked or are on their way, every quarter after it
  * counts with them all here and back with customers, both for what they cost and for what they save. Customers turned
- * away by a run or an experiment are back in the next quarter too.
+ * away by a run or an experiment are back in the next quarter too. Data centres count from the quarter each arrives, and
+ * the second payment on one in the quarter before, as that ends.
  */
 export function runway(g: Game, cash = g.cash): number {
-  const net = burn(g) - afterServing(g, lastSales(g));
+  const net = burn(g) - afterServing(g, lastSales(g)) + dueAtTheEnd(g);
   if (net > 0 && cash < net) return cash / net;
-  if (machinesWorked(g) || arrivedClusters(g).length < g.clusters.length || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
+  if (machinesWorked(g) || comingCentres(g).length || arrivedClusters(g).length < g.clusters.length || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
 }
 
@@ -560,11 +622,25 @@ export function betterOnRun(g: Game, size: number): boolean {
   return run > customers || rentFor(g, size) > g.cash;
 }
 
+/**
+ * Whether spending this much is a bet: it takes enough of the cash, and leaves the company with too little runway. That's
+ * counted from when its last data centre is paid for, or the money for one would look like money to spare.
+ */
+const isBet = (g: Game, cost: number, after: Game) =>
+  cost >= g.cash * C.betShare && runway(after) < C.betRunway + Math.max(0, ...comingCentres(after).map((c) => arrivalOf(c) - g.quarter));
+
 /** Whether a run the company can pay for could finish it by going wrong. */
 export function betsCompany(g: Game, size: number, machines = false): boolean {
   const rent = rentFor(g, size, machines);
-  return rent > 0 && rent <= g.cash && rent >= g.cash * C.betShare && runway(booked(g, size, machines)) < C.betRunway;
+  return rent > 0 && rent <= g.cash && isBet(g, rent, booked(g, size, machines));
 }
+
+/** The company once it has ordered a data centre of this size and made the first payment. */
+export const ordered = (g: Game, size: number): Game =>
+  ({ ...g, cash: g.cash - halfPrice(size), centres: [...g.centres, { size, ordered: g.quarter }] });
+
+/** The same for ordering a data centre, which counts both payments. */
+export const orderBetsCompany = (g: Game, size: number) => halfPrice(size) <= g.cash && isBet(g, centrePrice(size), ordered(g, size));
 
 export const consultFee = (g: Game) => C.consultFee / 2 ** g.gigs;
 
@@ -866,6 +942,12 @@ export const finalScore = (g: Game) =>
 
 // --- Legality -------------------------------------------------------------------------
 
+/** Why no data centre of any size can be ordered now, or null if one can. */
+export function noBuilding(g: Game): string | null {
+  if (g.quarter < C.centreFrom) return `Nobody will build you a data centre until ${quarterName(C.centreFrom)}.`;
+  return g.quarter + C.centreDelay > C.quarters ? "It would arrive after the game ends." : null;
+}
+
 /** Why investors won't hear of another round yet, whatever the amount, or null if they would. */
 export function roundClosed(g: Game): string | null {
   const last = g.rounds.at(-1);
@@ -893,8 +975,10 @@ export function nothingToScout(g: Game): string | null {
 
 /** Why your machines can't work on a run or an experiment this quarter, or null if they can. */
 export function machinesUnusable(g: Game): string | null {
-  if (!g.clusters.length) return "You have no machines of your own.";
-  if (!arrivedClusters(g).length) return "Your machines arrive next quarter.";
+  if (!machinesHere(g).length) {
+    if (g.clusters.length) return "Your machines arrive next quarter.";
+    return g.centres.length ? centreComing(g) : "You have no machines of your own.";
+  }
   return machinesBusy(g) ? "Your machines are busy until next quarter." : null;
 }
 
@@ -902,6 +986,19 @@ export function machinesUnusable(g: Game): string | null {
 function notForSale(g: Game): string | null {
   if (!g.clusters.length) return "You have no machines to sell.";
   if (!nextToSell(g)) return "Your machines can't be sold until they arrive next quarter.";
+  return soldLater(g);
+}
+
+/** The same for a data centre. */
+function centreNotForSale(g: Game): string | null {
+  if (!g.centres.length) return "You have no data centre to sell.";
+  return nextCentreToSell(g) ? soldLater(g) : `An order can't be cancelled or sold. ${centreComing(g)}`;
+}
+
+const centreComing = (g: Game) => `Your data centre arrives in ${quarterName(arrivalOf(g.centres[0]!))}.`;
+
+/** Why machines that are here have to wait until next quarter to be sold, or null if they don't. */
+function soldLater(g: Game): string | null {
   if (!machinesWorked(g)) return null;
   // Whichever did the work, they all wait. Otherwise it would matter which was which.
   return machinesBusy(g) ? "Your machines have worked on a job this quarter, so they can't be sold until the next."
@@ -933,6 +1030,8 @@ export function blocked(g: Game, a: Action): string | null {
       return onSale(g, a.product) ? null : `${PRODUCTS[a.product].name} isn't on sale.`;
     case "sell":
       return notForSale(g);
+    case "sellCentre":
+      return centreNotForSale(g);
     case "setEffort": {
       const { name } = PRODUCTS[a.product];
       if (!onSale(g, a.product)) return `${name} isn't on sale.`;
@@ -947,6 +1046,7 @@ export function blocked(g: Game, a: Action): string | null {
   // Ahead of focus, as more focus wouldn't change any of these.
   const closed = a.type === "raise" ? roundClosed(g) : a.type === "scout" ? nothingToScout(g)
     : a.type === "buy" ? (g.quarter === C.quarters ? "They'd arrive after the game ends." : null)
+    : a.type === "build" ? noBuilding(g)
     : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") ?? (a.machines ? machinesUnusable(g) : null) : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
@@ -988,6 +1088,9 @@ export function blocked(g: Game, a: Action): string | null {
       return a.role === "engineer" && g.engineers + g.arriving.engineer >= engineerLimit(g) ? "More engineers won't add revenue." : null;
     case "buy":
       return afford(clusterPrice(g));
+    case "build":
+      return C.centreSizes.includes(a.size) ? afford(halfPrice(a.size))
+        : `Data centres come in ${inWords(C.centreSizes.length)} sizes: ${C.centreSizes.map(compute).join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
     case "consult":
       return null;
   }
@@ -1089,10 +1192,19 @@ export function apply(before: Game, a: Action): Game {
       g.cash -= clusterPrice(g);
       g.clusters.push({ bought: g.quarter });
       break;
+    case "build":
+      Object.assign(g, ordered(g, a.size));
+      break;
     case "sell": {
       const sold = nextToSell(g)!;
       g.cash += resalePrice(g, sold);
       g.clusters = g.clusters.filter((c) => c !== sold);
+      break;
+    }
+    case "sellCentre": {
+      const sold = nextCentreToSell(g)!;
+      g.cash += centreResale(g, sold);
+      g.centres = g.centres.filter((c) => c !== sold);
       break;
     }
     case "raise": {
@@ -1125,6 +1237,7 @@ function copy(g: Game): Game {
     ...g,
     arriving: { ...g.arriving },
     clusters: [...g.clusters],
+    centres: [...g.centres],
     evidence: [...g.evidence],
     models: [...g.models],
     projects: [...g.projects],
@@ -1216,10 +1329,12 @@ function endQuarter(g: Game, rng: Rng) {
   // Nothing is said about a market the player isn't in, or scouting would lose its point.
   const selling = MARKETS.filter((m) => g.products.some((p) => PRODUCTS[p.id].market === m));
   g.tookOff.push(...selling.filter((m) => hasTakenOff(g, m) && !g.tookOff.includes(m)));
-  g.cash += afterServing(g, wanted, usage) - burn(g);
+  // A data centre arrives as the next quarter begins, so whatever this one brought in can go towards it.
+  const due = dueAtTheEnd(g);
+  g.cash += afterServing(g, wanted, usage) - burn(g) - due;
   g.history.push({
     quarter: g.quarter, revenue: g.revenue, sales, ...(short && { wanted, turnedAway: 1 - served }), saved: savedOnServing(g, wanted, usage),
-    ...(total(wanted) > 0 && { need: needFor(g, wanted, usage), usage }), cash: g.cash,
+    ...(total(wanted) > 0 && { need: needFor(g, wanted, usage), usage }), ...(due && { paidOnArrival: due }), cash: g.cash,
   });
 
   if (g.board && g.quarter >= g.board.due) {
