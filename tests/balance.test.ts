@@ -1,31 +1,19 @@
+/** Balance checks on the game as it was before 2023: architectures, money, rounds, machines and research. The rest are in balance-late.test.ts, so that both can run at once. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
-import { apply, betsCompany, blocked, centrePrice, comingCentres, finishedTechniques, freeCompute, inShortage, machinesWouldSave, missingFor, modalityOf, newGame, rentFor, sizeOf } from "../src/sim/game.ts";
+import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { apply, betsCompany, finishedTechniques, freeCompute, inShortage, machinesWouldSave, modalityOf, newGame, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { yearOf } from "../src/sim/words.ts";
-import { playAll } from "../src/sim/apart.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player, Summary, Year } from "../src/sim/players.ts";
+import { player, playThrough, resultsOf } from "./scripted.ts";
 
-const player = (name: string) => PLAYERS.find((p) => p.name.endsWith(name))!;
-
-/** Each player's results over 1,000 games, all worked out before the first test, as several need the same ones. */
-const results = await playAll(1000);
-const run = (name: string): Summary => results[PLAYERS.indexOf(player(name))]!;
-const median = (name: string) => run(name).median;
-
-/** Plays one game to the end, showing what each quarter's decisions changed. */
-function playThrough(name: string, seed: number, watch: (before: Game, after: Game) => void = () => {}): Table {
-  const t = new Table(seed, rollBack);
-  while (!t.g.outcome) {
-    const before = t.g;
-    player(name).quarter(t);
-    watch(before, t.g);
-    t.try({ type: "endQuarter" });
-  }
-  return t;
-}
+const { run, median } = await resultsOf([
+  "Only consults", "Ordinary play", "sells in both markets", "Trusts cheap experiments", "Always picks Attention", "Experiments at two sizes", "Knows the answer",
+  "raises only once", "raises a third round", "kills poor runs", "buys machines", "buys machines in 2017", "bets everything when money is short", "only retrains",
+  ...TECHNIQUE_IDS.map((id) => `researches ${TECHNIQUES[id].name.toLowerCase()} first`),
+]);
 
 test("a game played by the same actions is the same to the end of 2024 as when it ended then", () => {
   const usual = CONFIG.quarters;
@@ -105,89 +93,6 @@ test("the careful player can afford a run that matches the frontier in about hal
   // The target is 2-12%. Over many games it's about 6%, and these limits leave room for luck over as few as these.
   assert.ok(ousted + bankrupt > 0.02, `it should never be sure to survive: lost ${ousted + bankrupt}`);
   assert.ok(ousted + bankrupt < 0.08, `careful play should usually survive: lost ${ousted + bankrupt}`);
-});
-
-test("always training and always serving customers first are both reasonable, and weighing the two is no worse than either", () => {
-  const [weighs, trains, serves] = [median("Experiments at two sizes"), median("always trains"), median("always serves customers first")];
-  assert.ok(Math.max(trains, serves) <= 1.25 * Math.min(trains, serves), `medians within 25%: ${trains} and ${serves}`);
-  assert.ok(weighs > serves, `${weighs} against ${serves}`);
-  // The target is higher than both. It beats always training by less than 1%, which is too close to check in this few games.
-  assert.ok(weighs > trains * 0.98, `${weighs} against ${trains}`);
-});
-
-test("the careful player turns customers away at some point in 2025 or 2026 in about half of games or more, and never all the time", () => {
-  const { turnsAway } = run("Experiments at two sizes");
-  // The target is most games, and it's only just met: these limits leave room for luck over as few as these.
-  assert.ok(turnsAway!.some > 0.45, `in ${turnsAway!.some} of games`);
-  assert.ok(turnsAway!.always < 0.02, `in every quarter in ${turnsAway!.always} of games`);
-});
-
-test("building a data centre at a sensible time and never building one are both reasonable", () => {
-  const [never, builds] = [run("Experiments at two sizes"), run("builds when it expects to run short")];
-  assert.ok(Math.max(never.median, builds.median) <= 1.25 * Math.min(never.median, builds.median), `medians within 25%: ${never.median} and ${builds.median}`);
-  assert.ok(builds.centres!.built > 0.6, `built in ${builds.centres!.built} of games`);
-  assert.ok(builds.centres!.sunk < 0.01, `sunk by the second payment in ${builds.centres!.sunk} of games`);
-});
-
-test("building the biggest data centre as soon as there's the money for the first half is a mistake, even once", () => {
-  const lost = (s: Summary) => s.bankrupt + s.ousted;
-  const sensible = run("builds when it expects to run short");
-  for (const name of ["always builds the biggest at once", "builds the biggest at once, but only one"]) {
-    const biggest = run(name);
-    assert.ok(biggest.median < sensible.median, `${name}: median ${biggest.median} against ${sensible.median}`);
-    assert.ok(lost(biggest) > lost(sensible) + 0.15, `${name}: lost ${lost(biggest)} against ${lost(sensible)}`);
-    assert.ok(biggest.centres!.sunk > 0.15, `${name}: it should be the second payment that does it, and that sank ${biggest.centres!.sunk}`);
-  }
-});
-
-test("taking the cloud deal and leaving it are both reasonable", () => {
-  const [leaves, takes] = [median("Experiments at two sizes"), median("takes the cloud deal")];
-  assert.ok(Math.max(leaves, takes) <= 1.25 * Math.min(leaves, takes), `medians within 25%: ${leaves} and ${takes}`);
-});
-
-test("players that build or take the deal do it when they mean to, and the careful player does neither", () => {
-  const games = 50;
-  /** The quarter of each game's first order or deal, and the first in which it could have made one. */
-  const watch = (name: string, act: Action, each: (before: Game, after: Game) => void = () => {}) => {
-    const firsts: { did: number | null; could: number | null }[] = [];
-    for (let seed = 0; seed < games; seed++) {
-      let [did, could]: (number | null)[] = [null, null];
-      class Watched extends Table {
-        override try(a: Action): boolean {
-          const before = this.g, allowed = super.try(a);
-          if (allowed && (a.type === "build" || a.type === "deal")) { did ??= before.quarter; each(before, this.g); }
-          return allowed;
-        }
-      }
-      const t = new Watched(seed, rollBack);
-      while (!t.g.outcome) {
-        if (!blocked(t.g, act)) could ??= t.g.quarter;
-        player(name).quarter(t);
-        t.try({ type: "endQuarter" });
-      }
-      firsts.push({ did, could });
-    }
-    return firsts;
-  };
-  const biggest: Action = { type: "build", size: CONFIG.centreSizes.at(-1)! };
-  assert.ok(watch("Experiments at two sizes", biggest).every(({ did }) => did === null), "the careful player rents everything");
-  for (const [name, act] of [["always builds the biggest at once", biggest], ["takes the cloud deal", { type: "deal" }]] as const) {
-    const seen = watch(name, act).filter(({ could }) => could !== null);
-    assert.ok(seen.length > games * 0.8, `${name}: could in ${seen.length}`);
-    for (const { did, could } of seen) assert.equal(did, could, name);
-  }
-  const sensible = watch("builds when it expects to run short", biggest, (before, after) => {
-    const { size } = after.centres.at(-1)!;
-    assert.ok(before.cash >= centrePrice(size), `it should have both payments in hand: $${before.cash}k for $${centrePrice(size)}k`);
-    assert.equal(comingCentres(before).length, 0, "it should wait for one before it orders another");
-  });
-  assert.ok(sensible.filter(({ did }) => did !== null).length > games * 0.6, "it should usually build");
-});
-
-test("a company that picked a weaker architecture can still do well after 2023, if it tests the others again", () => {
-  const [stays, rethinks] = [run("Experiments at two sizes"), run("tests the others again if it falls behind")];
-  assert.ok(rethinks.medianIfWrong! > 0.75 * rethinks.median, `median ${rethinks.medianIfWrong} against ${rethinks.median}`);
-  assert.ok(stays.medianIfWrong! < 0.5 * stays.median, `staying with it should cost a lot: median ${stays.medianIfWrong} against ${stays.median}`);
 });
 
 test("a second round is for its managers, and a third is a gamble on the market", () => {
@@ -344,34 +249,6 @@ test("research is worth doing, and starting with the wrong technique isn't ruino
   assert.ok(Math.max(...firsts) <= 1.25 * Math.min(...firsts), `medians within 25%: ${firsts}`);
 });
 
-test("going into images and staying with text are both worth doing, and images leave less of the later game empty", () => {
-  const [text, images] = [run("Experiments at two sizes"), run("adds images")];
-  assert.ok(Math.max(text.median, images.median) <= 1.25 * Math.min(text.median, images.median), `medians within 25%: ${text.median} and ${images.median}`);
-  assert.ok(images.noWorkAfterLaunch! < text.noWorkAfterLaunch! - 0.05, `only gigs in ${images.noWorkAfterLaunch} of quarters against ${text.noWorkAfterLaunch}`);
-});
-
-// The target is a lower median, and it's only about 3% lower now: a company that watches its compute gives up the modalities that don't pay, and ends
-// up much like the best focused one. That leaves it with little to do in 2025 and 2026, so this no longer checks that it's busy to the very end.
-test("trying everything keeps a company busy to the end of 2024, but scores less than the best focused one", () => {
-  const everything = run("tries everything");
-  const focused = ["Experiments at two sizes", "adds images", "adds audio", "adds video"].map(run);
-  assert.ok(everything.median < Math.max(...focused.map((s) => s.median)), `median ${everything.median} against ${focused.map((s) => s.median)}`);
-  for (const { year, noWorkAfterLaunch } of everything.years.filter((y) => y.year >= 2021 && y.year <= 2024)) assert.ok(noWorkAfterLaunch! < 0.15, `only gigs in ${noWorkAfterLaunch} of quarters of ${year}`);
-});
-
-test("trying everything is still a way to win", () => {
-  assert.ok(median("tries everything") > median("Experiments at two sizes"), `median ${median("tries everything")}`);
-});
-
-test("going into other modalities is no more dangerous than staying with text", () => {
-  for (const name of ["adds images", "tries everything"]) assert.ok(run(name).ousted + run(name).bankrupt < 0.2, `${name}: lost ${run(name).ousted + run(name).bankrupt}`);
-});
-
-test("a third modality is a matter of taste: it scores about the same as the best company with two", () => {
-  const [two, three] = [median("adds video"), median("adds images and video")];
-  assert.ok(Math.abs(three / two - 1) < 0.1, `${three} against ${two}`);
-});
-
 test("the players that play the whole game use research, products, updates and reasoning effort", () => {
   // Only one of them sells agents.
   const others = PRODUCT_IDS.filter((id) => id !== "agents"), text = others.filter((id) => modalityOf(id) === "text");
@@ -397,23 +274,6 @@ test("the players that play the whole game use research, products, updates and r
     assert.ok(updates > 0, `${name} should update a model`);
     assert.ok(lasted > 40, `${name} should last: ${lasted} of 50`);
   }
-});
-
-test("a player that sells agents launches them in the first quarter it can, in nearly every game that lasts until then", () => {
-  let [reached, sold] = [0, 0];
-  for (let seed = 0; seed < 50; seed++) {
-    let could: number | null = null, did: number | null = null;
-    playThrough("sells agents", seed, (before, after) => {
-      if (before.quarter >= PRODUCTS.agents.opens && !missingFor(before, "agents")) could ??= before.quarter;
-      if (after.products.some((p) => p.id === "agents")) did ??= before.quarter;
-    });
-    if (could === null) continue;
-    reached++;
-    // It may have to wait for an engineer to start.
-    if (did !== null && did <= could + 1) sold++;
-  }
-  assert.ok(reached > 35, `could in ${reached} of 50`);
-  assert.ok(sold > reached * 0.9, `sold them in ${sold} of ${reached}`);
 });
 
 test("the player with a set order of research leaves no technique out of it", () => {
@@ -464,26 +324,6 @@ test("how busy a player is after launch is unknown if they never launch", () => 
   const s = summarise(PLAYERS.find((p) => p.name === "Only consults")!, 5);
   assert.equal(s.focusAfterLaunch, null);
   assert.equal(s.idleAfterLaunch, null);
-});
-
-test("a report says how often the second payment on a data centre sinks a company, and how often one stands partly idle", () => {
-  /** Orders the smallest in Q1 2023 with this much in the bank, and in the quarter it arrives trains on all of it. */
-  const orders = (cash: number): Player => ({
-    name: "Orders one",
-    quarter: (t) => {
-      // It sells nothing, so it's kept going until then.
-      if (t.g.quarter <= 25) t.g = { ...t.g, cash };
-      if (t.g.quarter === 25) assert.ok(t.try({ type: "build", size: 2500 }));
-      if (t.g.quarter === 29) assert.ok(t.try({ type: "train", family: "Attention", size: 2500, machines: true }));
-    },
-  });
-  // It's here from Q1 2024 to Q4 2026, and does nothing in the last 11 of those 12 quarters.
-  const { centres } = summarise(orders(50000), 1);
-  assert.deepEqual([centres!.built, centres!.sunk, centres!.idle], [1, 0, 11 / 12]);
-  assert.ok(centres!.spare! > 0.8 && centres!.spare! < 11 / 12, `${centres!.spare} of its compute went unused, a little less than of its quarters as it was new for the first`);
-  // $5M now leaves $4M, which lasts until the other $5M is due.
-  assert.deepEqual(summarise(orders(9000), 1).centres, { built: 1, sunk: 1, idle: null, spare: null });
-  assert.equal(summarise(player("Only consults"), 1).centres, null, "it never orders one");
 });
 
 test("a player that goes for coding products usually gets to sell them, alongside its first product", () => {
