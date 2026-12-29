@@ -67,7 +67,7 @@ export function promisedFigure(g: Game): string {
   if (!kept.length) return "";
   const each = kept.map((c) => `${c.customer}: ${compute(c.size)} to ${quarterName(lastOfContract(c))}, for ${money(c.fee)} a quarter`).join(". ");
   const until = broken.length ? "" : ` to ${quarterName(Math.max(...kept.map(lastOfContract)))}`;
-  return `<b class="hint" tabindex="0" role="note" aria-label="${each}" data-tip="${each}">${compute(kept.reduce((sum, c) => sum + c.size, 0))}</b>${until}`;
+  return `<b class="hint promised" tabindex="0" role="note" aria-label="${each}" data-tip="${each}">${compute(kept.reduce((sum, c) => sum + c.size, 0))}</b>${until}`;
 }
 
 /** That a promise is about to be broken, for the same place. Empty if none is. */

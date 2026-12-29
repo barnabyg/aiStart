@@ -422,6 +422,8 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .left:has(.owned) { grid-template-rows: clamp(150px, 24vh, 262px) auto minmax(0, 1fr); }
   /* The view of compute is two lines taller than that, and they come off the office too. */
   .left:has(.compute) { grid-template-rows: clamp(130px, 19vh, 262px) auto minmax(0, 1fr); }
+  /* What's promised to big customers takes another line. */
+  .left:has(.promised) { grid-template-rows: clamp(111px, calc(19vh - 19px), 262px) auto minmax(0, 1fr); }
   /* What six techniques do for eight products then only fits with the scale narrower and the lines closer. */
   .left:has(.owned) :is(.techniques .key, .techniques li) { grid-template-columns: 1fr 92px; gap: 8px; }
   .left:has(.owned) .techniques { margin-top: 4px; }
