@@ -346,6 +346,23 @@ function withModel(g: Game, modality: Modality, family: Family, score: number): 
   return { ...next, products: [...g.products, ...opened.map((id) => ({ id, since: g.quarter, effort: "normal" as const }))] };
 }
 
+/**
+ * The modalities to sell in, which is all it has models for unless being spread thin costs more than some of them bring in.
+ * That can mean giving one up for another. It judges by the rest of the game, going by the models it has.
+ */
+function worthSelling(g: Game, ahead?: Outlook[]): Modality[] {
+  const has = openModalities(g).filter((m) => bestModel(g, m));
+  if (!limited(g) || has.length <= C.easyModalities) return has;
+  const quarters = ahead ?? outlooks(g);
+  const sets = has.filter((m) => m !== "text").reduce<Modality[][]>((sets, m) => [...sets, ...sets.map((set) => [...set, m])], [["text"]]);
+  const earns = (set: Modality[]) => {
+    const products = PRODUCT_IDS.filter((id) => set.includes(modalityOf(id)) && (onSale(g, id) || !missingFor(g, id)))
+      .map((id) => g.products.find((p) => p.id === id) ?? { id, since: g.quarter, effort: "normal" as const });
+    return quarters.reduce((sum, o) => sum + makes({ ...g, products }, o, demandFor({ ...g, products }, o)), 0);
+  };
+  return sets.map((set) => ({ set, earns: earns(set) })).reduce((a, b) => (b.earns > a.earns ? b : a)).set;
+}
+
 /** How finely it tells scores apart when it plans ahead. */
 const SCORE_STEP = 1.5;
 
@@ -366,7 +383,12 @@ function weighRun(g: Game, family: Family, modality: Modality, cash: number): { 
   if (!(top > has + 1)) return { size: 0, gain: 0 };
   /** The company as it is, and then with a better and better model. */
   const from = Math.max(has, Math.min(...scores) - SCORE_STEP);
-  const levels = [g, ...Array.from({ length: Math.ceil((top - from) / SCORE_STEP) }, (_, i) => withModel(g, modality, family, from + (i + 1) * SCORE_STEP))];
+  // A good enough model may be worth giving up another modality for.
+  const sells = worthSelling(withModel(g, modality, family, top), quarters);
+  const levels = [g, ...Array.from({ length: Math.ceil((top - from) / SCORE_STEP) }, (_, i) => {
+    const then = withModel(g, modality, family, from + (i + 1) * SCORE_STEP);
+    return { ...then, products: then.products.filter((p) => sells.includes(modalityOf(p.id))) };
+  })];
   const levelOf = (score: number) => Math.max(0, Math.min(levels.length - 1, Math.round((score - from) / SCORE_STEP)));
   const could = runs.map((run) => run.could.map((o) => ({ level: levelOf(o.score), chance: o.chance })));
   const income = Math.max(0, makes(g, quarters[0]!, demandFor(g, quarters[0]!)));
@@ -603,24 +625,13 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     return PRODUCT_IDS
       .filter((id) => !onSale(g, id) && !missingFor(g, id) && (!plan.oneMarket || PRODUCTS[id].market === market))
       .filter((id) => plan.rush || last || income(g, id) >= 0)
-      .filter((id) => !plan.drops || !limited(g) || earnsToEnd({ ...g, products: [...g.products, { id, since: g.quarter, effort: "normal" }] }) > earnsToEnd(g))
+      .filter((id) => !plan.drops || worthSelling(g).includes(modalityOf(id)))
       .sort((a, b) => value(b) - value(a));
   }
 
-  function earnsToEnd(g: Game) {
-    return outlooks(t.g).reduce((sum, o) => sum + makes(g, o, demandFor(g, o)), 0);
-  }
-
   function drop() {
-    const { g } = t;
-    const { easyModalities } = C;
-    const sold = [...new Set(g.products.map((p) => modalityOf(p.id)))];
-    if (!limited(g) || sold.length <= easyModalities) return;
-    const without = (m: Modality) => earnsToEnd({ ...g, products: g.products.filter((p) => modalityOf(p.id) !== m) });
-    const worst = sold.filter((m) => m !== "text").map((m) => ({ m, gain: without(m) - earnsToEnd(g) })).sort((a, b) => b.gain - a.gain)[0];
-    if (!worst || worst.gain <= 0) return;
-    for (const { id } of g.products) if (modalityOf(id) === worst.m) t.try({ type: "retire", product: id });
-    drop();
+    const keeps = worthSelling(t.g);
+    for (const { id } of t.g.products) if (!keeps.includes(modalityOf(id))) t.try({ type: "retire", product: id });
   }
 
   function launch() {
