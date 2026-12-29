@@ -2,21 +2,23 @@ import "./styles.css";
 import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
-  apply, arrivedClusters, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, consultFee, consultIncome, effectiveSize, engineerBoost, everSold, finalScore,
-  FOCUS_COST, frontierAt, fullShare, isFinished, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
+  apply, arrivedCentres, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, comingCentres, consultFee, consultIncome, dealOnOffer, effectiveSize, engineerBoost, everSold, finalScore,
+  FOCUS_COST, frontierAt, fullShare, isFinished, machineCompute, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
   projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
 import type { Action, Effort, Game, Job, Model, Product, Role } from "../sim/game.ts";
 import { inWords, yearOf } from "../sim/words.ts";
+import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLabel, orderedNews, paidLine, soldCentreNews, whatOrderingLeaves } from "./centres.ts";
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
-import { boughtNews, buyLine, machinesInScore, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
+import { boughtNews, buyLine, machinesInScore, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
+import { dealOver, offerLine, signedNews } from "./deal.ts";
 import { count, Live, still } from "./motion.ts";
 import { describeRoom, machineRoom, Office, officeFor, roomFor } from "./office.ts";
 import { biggestRaise, optionsAfterRun, sizesFor } from "./options.ts";
@@ -26,7 +28,7 @@ import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shor
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { companyNote, dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
-import { computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "./usage.ts";
+import { appetiteLine, computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "./usage.ts";
 
 type Pick = keyof typeof FOCUS_COST;
 
@@ -40,8 +42,13 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
   { id: "buy", name: "Buy", blurb: "Own machines to train or serve" },
+  { id: "build", name: "Build", blurb: "A data centre, a year from now" },
+  { id: "deal", name: "Cloud deal", blurb: "Compute for part of the company" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
 ];
+
+/** The actions there are to choose from now. Most are always there, but an offer is only while it lasts. */
+const actionsNow = () => ACTIONS.filter(({ id }) => (id === "deal" ? dealOnOffer(game) : id === "build" ? canBuild(game) : true));
 
 document.title = `AI Start: ${yearOf(1)}–${lastYear()}`;
 
@@ -82,6 +89,10 @@ let ui: {
   managing: ProductId | null;
   /** Whether the control that sells machines is open, waiting for a yes. */
   selling: boolean;
+  /** The same for the one that sells data centres. Only one of these two is open at a time. */
+  sellingCentre: boolean;
+  /** The size of data centre to order. */
+  centre: number;
   role: Role;
   raise: number;
   /** What the evidence board shows. */
@@ -104,7 +115,7 @@ function start(seed: number) {
   seen = new Set();
   queue = [];
   waiting = [];
-  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, machines: {}, technique: "feedback", product: "api", retiring: null, tuning: null, managing: null, selling: false, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "", pinned: false };
+  ui = { open: null, modality: "text", family: "Recurrent", test: 50, train: 400, machines: {}, technique: "feedback", product: "api", retiring: null, tuning: null, managing: null, selling: false, sellingCentre: false, centre: C.centreSizes[0]!, role: "engineer", raise: 1000, board: "architectures", table: false, past: false, notice: "", pinned: false };
   render();
 }
 
@@ -138,6 +149,7 @@ function chosenAction(id: Pick): Action {
     case "launch": return { type: id, product: chosenProduct() };
     case "hire": return { type: id, role: ui.role };
     case "raise": return { type: id, amount: chosenRaise() };
+    case "build": return { type: id, size: ui.centre };
     default: return { type: id };
   }
 }
@@ -163,7 +175,8 @@ function spoken(kind: Job, size: number) {
 /** The choice of what the player's machines do, with what each would save. It needs only a line, and isn't there for anyone without machines. */
 function machineChoice(kind: Job) {
   if (machinesUnusable(game)) return whyBusy(game) && `<p class="quiet">${whyBusy(game)}</p>`;
-  const size = chosenSize(kind);
+  const size = chosenSize(kind), moot = noNeed(game, size);
+  if (moot) return `<p class="quiet">${moot}</p>`;
   return `<div role="radiogroup" aria-label="Your machines">${radios("job", ["run", "customers"], usesMachines(kind) ? "run" : "customers", (job) => savingOn(game, size, job === "run"))}</div>`;
 }
 
@@ -205,7 +218,7 @@ function consequence(id: Pick): string {
       const [now, then] = [engineerBoost(spare), engineerBoost(spare - 1)];
       const less = game.products.length && spare > 0 && then < now ? ` Using a spare engineer cuts the boost to all your revenue from ${percent(now)} to ${percent(then)}.` : "";
       const needs = NEEDS[chosenProduct()];
-      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} ${spreadWarning(game, chosenProduct())} Better ${modelWord(game, modalityOf(chosenProduct()))}s you train later go live automatically${needs ? `, as long as they have ${TECHNIQUES[needs.technique].name.toLowerCase()} too` : ""}.`;
+      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} ${spreadWarning(game, chosenProduct())} ${appetiteLine(chosenProduct())} Better ${modelWord(game, modalityOf(chosenProduct()))}s go live automatically${needs ? `, if they have ${techniqueNames([...needs.techniques])} too` : ""}.`;
     }
     case "scout": return nothingToScout(game) ?? `Costs ${money(C.scoutCost)}. Says which market takes off first, and is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
@@ -213,6 +226,8 @@ function consequence(id: Pick): string {
       ? `${money(C.researcherSalary)} a quarter. Makes the compute for every experiment and run go ${percent(C.researcherBoost)} further.${researcherUse()}`
       : `${money(C.engineerSalary)} a quarter. ${engineerUse()}`;
     case "buy": return `${buyLine(game)} ${whatBuyingLeaves(game)}`;
+    case "build": return `${buildLine(game, ui.centre)} ${whatOrderingLeaves(game, ui.centre)}`;
+    case "deal": return offerLine(game);
     case "raise": {
       if (roundClosed(game)) {
         const past = listed(game.rounds.map((r) => `${money(r.amount)} in ${quarterName(r.quarter)}`));
@@ -286,18 +301,19 @@ function controls(id: Pick, from: Game): string {
     case "test": case "train": {
       const kinds = choices(game);
       // Anyone with machines has read the advice by now, and the choice of what they do needs its room.
-      return (id === "test" && !arrivedClusters(game).length ? `<p class="quiet">${experimentAdvice(game)}</p>` : "") + (kinds.length ? radios("modality", kinds, ui.modality, (m) => MODALITIES[m as Modality].name) : "") + radios("family", FAMILIES, ui.family, familyLabel) + sizeSlider(id);
+      return (id === "test" && !machineCompute(game) ? `<p class="quiet">${experimentAdvice(game)}</p>` : "") + (kinds.length ? radios("modality", kinds, ui.modality, (m) => MODALITIES[m as Modality].name) : "") + radios("family", FAMILIES, ui.family, familyLabel) + sizeSlider(id);
     }
     case "launch": return (unsold(game).length ? radios("product", unsold(game), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote(game)}</p>` + scoutNotes();
     case "research": return `<p class="quiet"><span class="deal">${dealLine()} </span>Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
       + radios("technique", TECHNIQUE_IDS, ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
-      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
+      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(game, ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
     case "scout": return scoutFinding(from) + scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
     case "buy": {
       const note = clusterPriceNote(game);
       return note && `<p class="quiet">${note}</p>`;
     }
+    case "build": return `<div role="radiogroup" aria-label="Compute a quarter">${radios("centre", C.centreSizes.map(String), String(ui.centre), centreLabel)}</div>`;
     case "raise": {
       return roundClosed(game) ? "" : `<label class="slider"><span>Amount</span><input type="range" id="raise" data-slider="raise" min="250" max="${biggestRaise(game)}" step="50" value="${chosenRaise()}" aria-valuetext="${money(chosenRaise())}"/><output id="amount">${money(chosenRaise())}</output></label>`;
     }
@@ -329,6 +345,8 @@ function confirmLabel(id: Pick): string {
     case "consult": return `Consult for ${money(consultFee(game))}`;
     case "hire": return `Hire ${ui.role === "engineer" ? "an engineer" : "a researcher"}`;
     case "buy": return `Buy a cluster for ${money(clusterPrice(game))}`;
+    case "build": return buildLabel(game, ui.centre);
+    case "deal": return `Sign for ${percent(C.dealShare)} of the company`;
     case "raise": return `Raise ${money(chosenRaise())}`;
   }
 }
@@ -351,11 +369,12 @@ function act(a: Action) {
   const before = advance(a);
   ui.notice = describe(a, before);
   ui.retiring = ui.tuning = null;
-  ui.selling = false;
+  ui.selling = ui.sellingCentre = false;
   // With the last machines gone, so is the control that sold them.
-  place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products", sell: game.clusters.length ? "sell" : "act-buy" }[a.type as string] ?? `act-${a.type}`;
+  // A signed deal is off the list of actions and into the view of compute.
+  place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products", deal: "compute", sell: game.clusters.length ? "sell" : "act-buy", sellCentre: arrivedCentres(game).length ? "sell-centre" : canBuild(game) ? "act-build" : "act-buy" }[a.type as string] ?? `act-${a.type}`;
   // Scouting has nowhere else to show its answer, so it stays open even when the focus is gone.
-  if (a.type === "endQuarter" || (!game.focus && a.type !== "scout")) ui.open = null;
+  if (a.type === "endQuarter" || a.type === "deal" || (!game.focus && a.type !== "scout")) ui.open = null;
   if (a.type === "endQuarter") {
     ui.managing = null;
     ui.machines = {};
@@ -408,6 +427,9 @@ function describe(a: Action, before: Game): string {
     case "hire": return `Your new ${a.role} starts next quarter.`;
     case "buy": return boughtNews(game);
     case "sell": return soldNews(before);
+    case "build": return orderedNews(game);
+    case "sellCentre": return soldCentreNews(before);
+    case "deal": return signedNews(game);
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
     case "kill": return runNews();
     case "endQuarter": {
@@ -417,18 +439,23 @@ function describe(a: Action, before: Game): string {
       const takeoff = news && ` <b class="takeoff">${news}</b>`;
       const opening = openingNews(before, game);
       const opened = opening && ` <b class="takeoff">${opening}</b>`;
+      const arrived = game.outcome ? "" : arrivedNews(game);
       const managers = quarterFocus(game) > quarterFocus(before) ? ` Your managers have started, so you now get ${inWords(quarterFocus(game))} focus a quarter.` : "";
-      const net = h.cash - before.cash + burn(before);
+      const over = dealOver(before, game);
+      const deal = over && ` <b>${over}</b>`;
+      const net = h.cash + (h.paidOnArrival ?? 0) - before.cash + burn(before);
       const gigs = consultIncome(before);
       // Running costs only: experiments, training, launches and scouting are one-off spending.
       // What machines saved is in `net` already, and shown on its own.
       const profit = net + gigs - burn(before);
       return `<b>${quarterName(h.quarter)} closed.</b> <span class="ledger"><span class="down">${signed(-burn(before))} costs</span>
-        ${h.revenue ? `<span class="up">${signed(net - h.saved)} net sales</span>` : ""}
+        ${h.revenue ? `<span class="up">${signed(net - h.saved - (h.savedByDeal ?? 0))} net sales</span>` : ""}
+        ${h.savedByDeal ? `<span class="up">${signed(h.savedByDeal)} saved by the cloud deal</span>` : ""}
         ${h.saved ? `<span class="up">${signed(h.saved)} saved by machines</span>` : ""}
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
-        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${turnedAwayNews(game)}${takeoff}${opened}${managers}${board}`;
+        ${paidLine(game)}
+        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${turnedAwayNews(game)}${arrived && ` <b class="takeoff">${arrived}</b>`}${takeoff}${opened}${deal}${managers}${board}`;
     }
     default: return "";
   }
@@ -449,7 +476,7 @@ function header(from: Game) {
       <div class="ticks" aria-label="Quarter ${game.quarter} of ${C.quarters}">${Array.from({ length: C.quarters }, (_, i) => `<i class="${i + 1 < game.quarter ? "past" : i + 1 === game.quarter ? "now" : ""}"></i>`).join("")}</div></div>
     <dl>
       <div class="stat"><dt>Cash</dt><dd><span class="counter"><span id="cash">${money(game.cash)}</span></span></dd><small>Costs ${money(burn(game))} a quarter</small></div>
-      <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : retiredSales ? "Without what you retired" : starved ? "If you'd served everyone" : "At last quarter's revenue"}</small></div>
+      <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : comingCentres(game).length ? "Data centre still to pay for" : retiredSales ? "Without what you retired" : starved ? "If you'd served everyone" : "At last quarter's revenue"}</small></div>
       <div class="stat"><dt>You own</dt><dd>${percent(game.stake)}</dd><small>Company worth ${money(valuation(game))}</small></div>
       ${board}
       <div class="stat"><dt>Team</dt><dd>${game.researchers + game.engineers}${game.arriving.researcher + game.arriving.engineer ? `<small>+${game.arriving.researcher + game.arriving.engineer} joining</small>` : ""}</dd><small>${people(game.researchers, "researcher")}, ${people(game.engineers, "engineer")}</small></div>
@@ -492,7 +519,8 @@ function actions(from: Game) {
     const dim = game.focus < cost
       || (id === "launch" && unsold(game).every((product) => blocked(game, { type: "launch", product })))
       || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
-      || ((id === "update" || id === "buy" || id === "raise") && blocked(game, chosenAction(id)));
+      || ((id === "update" || id === "buy" || id === "deal" || id === "raise") && blocked(game, chosenAction(id)))
+      || (id === "build" && C.centreSizes.every((size) => blocked(game, { type: "build", size })));
     const done = id !== "test" && pastItsUse(game, id);
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
@@ -500,11 +528,12 @@ function actions(from: Game) {
       ${open ? `<div class="detail">${id === "test" || id === "train" ? `<div class="board inline" data-board="inline"></div>` : ""}${controls(id, from)}<p id="consequence">${consequence(id)}</p>
         ${done || nothingToSell || (id === "research" && isFinished(game, ui.technique)) ? "" : `<button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why && !(id === "launch" && why === missingFor(game, chosenProduct())) ? `<p class="why">${why}</p>` : ""}`}</div>` : ""}</li>`;
   };
-  const past = ACTIONS.filter(({ id }) => pastItsUse(game, id));
+  const now = actionsNow();
+  const past = now.filter(({ id }) => pastItsUse(game, id));
   const group = !past.length ? "" : `<li class="past">
     <button class="row" id="past" data-toggle="past" aria-expanded="${ui.past}"><b>Less useful now</b><span>${past.map((a) => a.name).join(", ")}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
     ${ui.past ? `<ul>${past.map(row).join("")}</ul>` : ""}</li>`;
-  const rows = ACTIONS.filter((a) => !past.includes(a)).map(row).join("") + group;
+  const rows = now.filter((a) => !past.includes(a)).map(row).join("") + group;
   const notice = `<div class="notice ${ui.notice ? "news-flash" : ""} ${from === game ? "" : "new"}" role="status"><p>${ui.notice || "Spend your focus, then end the quarter."}</p></div>`;
   return `<section class="sheet actions"><div class="head"><h2>This quarter</h2><span class="focus">${pips(game.focus, quarterFocus(game), from.focus)} ${game.focus} focus left</span></div>
     ${ui.pinned ? notice : ""}
@@ -576,9 +605,10 @@ const servingNote = () => {
 
 function products() {
   if (!game.products.length) return `<p class="quiet">Nothing on sale${everSold(game) ? "" : " yet"}.</p>`;
-  const spare = spareEngineers(game);
-  // With a product's effort open, its own serving cost is on show and the room is needed.
-  const serving = ui.tuning ? "" : servingNote();
+  const spare = spareEngineers(game), full = game.products.length > ROOMY;
+  // With a product's effort open, its own serving cost is on show and the room is needed. A long list needs all of it.
+  if (ui.tuning && full) return productList();
+  const serving = ui.tuning || (ui.retiring && full) ? "" : servingNote();
   return `${productList()}
     <p class="quiet">${spreadLine(game)} ${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${serving}</p>`;
 }
@@ -609,7 +639,7 @@ function side(from: Game) {
       <p class="quiet">${several ? `<b>${MODALITIES[modality].name}:</b> rival ${growth}. ` : ""}${several && crowded && lifts ? "" : about}${lifts && ` ${lifts}`}</p></section>
     <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
-      ${everSold(game) && !(choosing && full) ? revenueChart(game, from, crowded ? 50 : undefined) : ""}
+      ${everSold(game) && !(choosing && full) ? revenueChart(game, from, selling === PRODUCT_IDS.length ? 44 : crowded ? 50 : undefined) : ""}
       ${choosing || full || (crowded && !waiting) ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }
@@ -622,7 +652,7 @@ function render() {
   const scrolls = [".news ol", ".list"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
-    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${computeView(game, ui.selling)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
+    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${computeView(game, ui.selling, ui.sellingCentre)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
   app.querySelector(".office")!.append(office!.live.canvas);
   for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
   drawBoards(from);
@@ -638,10 +668,11 @@ function render() {
   else if (game.outcome) openEnding();
 }
 
-/** Runs the cash figure through what happened to it: at the end of a quarter, costs and then sales. */
+/** Runs the cash figure through what happened to it: at the end of a quarter, costs, then sales, then any second payment on a data centre. */
 function countCash(from: Game) {
   const closed = game.history.length > from.history.length && game.revenue > 0;
-  const stops = [from.cash, ...(closed ? [from.cash - burn(from)] : []), game.cash];
+  const paid = game.history.at(-1)?.paidOnArrival;
+  const stops = [from.cash, ...(closed ? [from.cash - burn(from)] : []), ...(closed && paid ? [game.cash + paid] : []), game.cash];
   const el = app.querySelector<HTMLElement>("#cash")!;
   if (from.cash === game.cash || still()) return;
   count(el, stops, money);
@@ -801,7 +832,7 @@ function openEnding() {
   const total = finalScore(game);
   const summary = {
     finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>.${machinesInScore(game)} For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
-    bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have. Your share is worth nothing.`,
+    bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have.${centreInClosing(game)} Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];
   // The keyboard starts at the title. Starting at the button would scroll past the score to reach it.
@@ -852,14 +883,16 @@ document.addEventListener("click", (e) => {
   } else if (d.do === "end") act({ type: "endQuarter" });
   else if (d.do === "retire") act({ type: "retire", product: d.product as ProductId });
   else if (d.do === "effort") act({ type: "setEffort", product: d.product as ProductId, effort: d.effort as Effort });
-  else if (d.do === "sell") act({ type: "sell" });
+  else if (d.do === "sell" || d.do === "sellCentre") act({ type: d.do });
   else if (d.do) act(chosenAction(d.do as Pick));
   else if (d.toggle) {
     if (d.toggle === "scenes") setScenes(!scenesOn);
     else if (d.toggle === "past") {
       ui.past = !ui.past;
       if (ui.open && pastItsUse(game, ui.open)) ui.open = null;
-    } else if (d.toggle === "sell") ui.selling = !ui.selling;
+    } else if (d.toggle === "sell" || d.toggle === "sell-centre") {
+      [ui.selling, ui.sellingCentre] = [d.toggle === "sell" && !ui.selling, d.toggle === "sell-centre" && !ui.sellingCentre];
+    }
     else ui.table = !ui.table;
     render();
     if (d.toggle === "past") app.querySelector(".past")?.scrollIntoView({ block: "nearest" });
@@ -891,6 +924,7 @@ app.addEventListener("change", (e) => {
   const el = e.target as HTMLInputElement;
   if (el.type !== "radio") return;
   if (el.name === "job") ui.machines[ui.open as Job] = el.value === "run";
+  else if (el.name === "centre") ui.centre = Number(el.value);
   else Object.assign(ui, { [el.name]: el.value });
   render();
   // A choice can make the panel taller.

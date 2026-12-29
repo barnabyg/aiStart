@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
-  anotherWouldSave, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, poolLeft, shortfall,
-  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  centresAtWork, clustersAtWork, orderBetsCompany,
+  anotherWouldSave, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, poolLeft, shortfall,
+  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
-import { adoptionHeadline, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
+import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
 import type { Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Evidence, Game } from "../src/sim/game.ts";
@@ -613,6 +614,181 @@ test("until the end of 2022 a game is the same whatever the limit will be", () =
   assert.deepEqual(played(1), played(8000));
 });
 
+const sign: Action = { type: "deal" };
+
+test("from Q1 2024 a cloud giant offers compute for 8% of the company, once, for 2 focus and no money", () => {
+  const g: Game = { ...serving(29), focus: 3, stake: 0.5 };
+  assert.equal(dealOnOffer(g), true);
+  assert.equal(stakeAfterDeal(g), 0.46);
+  const signed = apply(g, sign);
+  assert.deepEqual([signed.focus, signed.cash, signed.stake, signed.rounds, signed.board], [1, g.cash, 0.46, [], null]);
+  assert.equal(dealOnOffer(signed), false);
+  assert.equal(blocked({ ...signed, focus: 9 }, sign), "You've already signed the only deal on offer.");
+  assert.equal(blocked(apply(signed, end), sign), "You've already signed the only deal on offer.");
+});
+
+test("the deal is refused, with the reason, too early, too late, without the focus or during a run", () => {
+  for (const [change, why] of [
+    [{ quarter: 28 }, "Nobody has offered you a deal yet."], [{ focus: 1 }, "Needs 2 focus."], [{ quarter: C.quarters }, "Its compute would start after the game ends."],
+  ] as const) assert.equal(blocked({ ...serving(29), ...change }, sign), why);
+  assert.deepEqual([28, 29, 39, 40].map((quarter) => dealOnOffer({ ...newGame(1), quarter })), [false, true, true, false]);
+  assert.equal(blocked(apply({ ...rich(newGame(calmSeed())), quarter: 29 }, atSize(400)), sign), "A training run is in progress.");
+});
+
+test("a deal signed late is cut short by the end of the game", () => {
+  assert.deepEqual([29, 34, 35, 39].map((signed) => Object.values(dealDates(signed))), [[30, 35, 6], [35, 40, 6], [36, 40, 5], [40, 40, 1]]);
+});
+
+test("the deal isn't a round: it leaves the board, its target and the next round as they were", () => {
+  const g: Game = { ...serving(29), focus: 9, revenue: 5000, rounds: [{ amount: 500, quarter: 20 }], board: { target: 4000, due: 24, confidence: 2 } };
+  const signed = apply(g, sign);
+  assert.deepEqual([signed.board, signed.rounds, roundClosed(signed), maxRaise(signed), boardTargetIfRaised(signed)], [g.board, g.rounds, roundClosed(g), maxRaise(g), boardTargetIfRaised(g)]);
+});
+
+/** The same company with the cloud deal signed in some quarter. */
+const withDeal = (g: Game, signed: number): Game => ({ ...g, deal: { signed, used: null, left: 0 } });
+
+test("the deal's compute joins the pool for exactly six quarters, starting with the next, and what's left over is lost", () => {
+  let g = apply({ ...rich(newGame(1)), quarter: 29, products: [] }, sign);
+  const added = [];
+  for (; g.quarter <= 37; g = apply(g, end)) added.push(Math.round(poolLeft(g) - poolLeft({ ...g, deal: null })));
+  assert.deepEqual(added, [0, 4000, 4000, 4000, 4000, 4000, 4000, 0, 0], "Q1 2024 to Q1 2026");
+});
+
+test("a run or an experiment takes the deal's compute first, then any machines it may use, and rents only the rest", () => {
+  const g: Game = withDeal({ ...withMachines(rich(newGame(1)), 29, 29), quarter: 30 }, 29);
+  for (const [size, machines, byDeal, byMachines, rented] of [
+    [1000, false, 1000, undefined, 0], [1000, true, 1000, undefined, 0], [4300, true, 4000, 300, 0], [5000, true, 4000, 500, 500], [5000, false, 4000, undefined, 1000],
+  ] as const) {
+    const after = apply(g, experiment(size, machines)), e = after.evidence.at(-1)!;
+    assert.deepEqual([e.byDeal, e.byMachines], [byDeal, byMachines], `${size}`);
+    near(e.cost, rented * computePrice(g));
+    near(g.cash - after.cash, e.cost);
+    near(poolLeft(g) - poolLeft(after), size);
+  }
+  // Too big for the deal and all there is to rent, so it needs machines whatever the player would rather.
+  const most = apply(g, experiment(poolLeft(g) - 200));
+  near(most.evidence.at(-1)!.byMachines!, 300);
+  near(freeCompute(most), 200);
+  near(sizeFor(g, 1000), 4000 + 1000 / computePrice(g));
+  near(sizeFor(g, 1000, true), 4500 + 1000 / computePrice(g));
+  near(sizeFor(g, 1e5), poolLeft(g));
+});
+
+test("what one job leaves of the deal's compute can go to another that quarter, and it's all there again in the next", () => {
+  const g: Game = withDeal({ ...rich(newGame(calmSeed())), quarter: 30 }, 29);
+  const two = play(g, experiment(3000), experiment(1500));
+  assert.deepEqual(two.evidence.map((e) => e.byDeal), [3000, 1000]);
+  near(two.evidence[1]!.cost, 500 * computePrice(g));
+  assert.equal(apply(apply(two, end), experiment(4000)).evidence.at(-1)!.cost, 0);
+  const killed = play(g, atSize(3000), { type: "kill" });
+  assert.deepEqual([killed.lastRun!.run.byDeal, killed.evidence.at(-1)!.byDeal, killed.lastRun!.refund, killed.cash], [3000, 3000, 0, g.cash]);
+  near(poolLeft(killed), poolLeft(g) - 3000);
+});
+
+test("machines that a job didn't need, because the deal did it all, haven't worked and can still be sold", () => {
+  const g = withDeal({ ...withMachines(rich(newGame(1)), 29), quarter: 30 }, 29);
+  const after = apply(g, experiment(4000, true));
+  assert.deepEqual([freeCompute(after), blocked(after, sell)], [250, null]);
+  assert.match(blocked(apply(g, experiment(4001, true)), sell)!, /can't be sold|can be sold until the next/);
+});
+
+test("on customers the deal saves the serving bill as machines do, before them, and what a run took can't", () => {
+  // By Q2 2024, usage has grown 10% five times.
+  const g = withDeal(withUsage(serving(30, 29), 0.1), 29);
+  const bill = (after: Game) => after.history.at(-1)!.revenue * 0.25;
+  const all = apply(g, end);
+  near(all.history.at(-1)!.savedByDeal!, bill(all));
+  assert.equal(all.history.at(-1)!.saved, 0, "it leaves the machines nothing to do");
+  near(kept(g, all), all.revenue);
+  // An experiment leaves 100k of it, and the machines carry on from there.
+  const busy = apply(g, experiment(3900)), after = apply(busy, end);
+  near(after.history.at(-1)!.savedByDeal!, 100 / 1.61051);
+  near(after.history.at(-1)!.saved, 250 / 1.61051);
+  near(kept(busy, after), after.revenue - bill(after) + 350 / 1.61051);
+  assert.equal(quiet(withDeal(g, 23)).savedByDeal, undefined, "it's over");
+  assert.equal(quiet(withDeal(g, 30)).savedByDeal, undefined, "it hasn't begun");
+});
+
+test("the deal serves customers there'd be no compute for without it", () => {
+  const g = withUsage(serving(30), 0.1);
+  const { need } = quiet(g);
+  const taken = 8000 * 1.03 ** 5 - need! / 2;
+  near(quiet(apply(g, experiment(taken))).turnedAway!, 0.5);
+  assert.equal(quiet(apply(withDeal(g, 29), experiment(taken))).turnedAway, undefined);
+  // It makes no difference which of the compute the job took.
+  near(quiet(apply(withDeal(g, 29), experiment(taken + 4000))).turnedAway!, 0.5);
+  const next = apply(g, end);
+  assert.deepEqual([shortfall(withDeal(next, 29), taken).share, shortfall(next, taken).share > 0], [0, true], "and what a job would turn away says so first");
+});
+
+test("runway counts what the deal saves only while it lasts", () => {
+  // Serving cost $5M last quarter. It loses $1,040k a quarter while the deal pays for $4M of that, and $5,040k otherwise.
+  const g = (signed: number, researchers = 444, cash = 10000): Game => ({
+    ...newGame(1), quarter: 30, cash, researchers, products: [{ id: "api", since: 1, effort: "normal" }], deal: { signed, used: null, left: 0 },
+    history: [{ quarter: 29, revenue: 20000, sales: { api: 20000 }, saved: 0, need: 5000, usage: 1, cash: 0 }],
+  });
+  near(runway(g(29)), 6 + (10000 - 6 * 1040) / 5040);
+  near(runway(g(26)), 3 + (10000 - 3 * 1040) / 5040);
+  near(runway(g(24)), 1 + (10000 - 1040) / 5040);
+  near(runway(g(23)), 10000 / 5040);
+  near(runway(g(30)), 1 + (10000 - 5040) / 1040);
+  // A job that takes it all puts the bill back for this quarter only.
+  near(runway(apply(g(29), experiment(4000))), 1 + 4960 / 1040);
+  // A company it makes profitable has to look past its end.
+  near(runway(g(29, 400, 1000)), 6 + (1000 + 6 * 940) / 3060);
+  assert.equal(runway(g(29, 300)), Infinity);
+});
+
+test("runway counts the end of the deal, the second payment on a data centre and its arrival, each in its own quarter", () => {
+  // Serving cost $5M last quarter. The deal pays for $4M of that until Q4 2024, and the data centre for all of it from Q1 2025, for $500k.
+  const g = (cash: number): Game => ({
+    ...newGame(1), quarter: 30, cash, researchers: 444, products: [{ id: "api", since: 1, effort: "normal" }], deal: { signed: 26, used: null, left: 0 }, centres: [{ size: 5000, ordered: 29 }],
+    history: [{ quarter: 29, revenue: 20000, sales: { api: 20000 }, saved: 0, need: 5000, usage: 1, cash: 0 }],
+  });
+  near(runway(g(15000)), 3 + (15000 - 3 * 1040 - 10000) / 540);
+  near(runway(g(13000)), 2 + (13000 - 2 * 1040) / 11040);
+  // A gap of a quarter between the two costs the full bill.
+  near(runway({ ...g(20000), deal: { signed: 25, used: null, left: 0 } }), 3 + (20000 - 2 * 1040 - 15040) / 540);
+});
+
+test("what machines and another cluster would save counts only what the deal doesn't", () => {
+  // Customers cost $4.4M to serve and take as much compute, and the deal covers 4M of it.
+  const g: Game = {
+    ...withMachines(newGame(1), 29), quarter: 30, cash: 1e5, products: [{ id: "api", since: 1, effort: "normal" }], deal: { signed: 29, used: null, left: 0 },
+    history: [{ quarter: 29, revenue: 17600, sales: { api: 17600 }, saved: 0, need: 4400, usage: 1, cash: 0 }],
+  };
+  // Next quarter the first gives 237.5 of the 400 that are left.
+  near(anotherWouldSave(g), 162.5);
+  // A job the deal can do needs no machines. A bigger one leaves nothing of the deal for customers either way.
+  const small = machinesWouldSave(g, 1000);
+  near(small.run, small.customers);
+  const big = machinesWouldSave(g, 4100);
+  near(big.run, 100 * computePrice(g) + 150);
+  near(big.customers, 250);
+  assert.equal(betterOnRun(g, 1000), false);
+});
+
+test("the deal adds nothing to the final score but the share it cost", () => {
+  const g: Game = { ...serving(C.quarters), stake: 0.5, products: [] };
+  near(finalScore(apply(withDeal(g, 36), end)), finalScore(apply(g, end)));
+});
+
+test("a game with the deal replays from the same seed and actions, no state is changed by an action, and nothing shown gives away how fast usage grows", () => {
+  const script: Action[] = [sign, end, experiment(3000), experiment(3000, true), end, atSize(9000), { type: "kill" }, end, sell, ...wait(5)];
+  const start: Game = { ...serving(29, 28), focus: 3 };
+  let step = start;
+  for (const a of script) {
+    const before = structuredClone(step), next = apply(step, a);
+    assert.deepEqual(step, before, a.type);
+    const [slow, fast] = [0.06, 0.14].map((rate) => shownOfServing(withUsage(next, rate)));
+    assert.deepEqual(slow, fast);
+    step = next;
+  }
+  assert.deepEqual(step, play({ ...serving(29, 28), focus: 3 }, ...script));
+  assert.equal(step.quarter, 37);
+});
+
 test("the same size shows the same thing whatever it costs, and only the rent follows the price", () => {
   const now = { ...newGame(calmSeed()), cash: 1100 }, later = { ...now, quarter: 5 };
   const probe: Action = { type: "test", family: "Recurrent", size: 100 };
@@ -1077,6 +1253,173 @@ test("machines still owned at the end add the player's share of what they'd sell
     assert.equal(valuation(after), valuation(without));
   }
   assert.equal(finalScore(apply({ ...withMachines(g, C.quarters - 1), cash: 100 }, end)), 0, "they don't save a company that has failed");
+});
+
+const build = (size: number): Action => ({ type: "build", size });
+const sellCentre: Action = { type: "sellCentre" };
+/** A company with nothing on sale, a starting team that costs $150k a quarter, and this much cash. */
+const builder = (quarter: number, cash = 1e5): Game => ({ ...newGame(1), quarter, cash });
+/** The same game with data centres of these sizes, each arriving in some quarter. */
+const withCentres = (g: Game, ...centres: [size: number, arrives: number][]): Game => ({ ...g, centres: centres.map(([size, arrives]) => ({ size, ordered: arrives - 4 })) });
+
+test("a data centre takes 2 focus and half its price when it's ordered, and the other half as it arrives four quarters later", () => {
+  // $4M for each 1M of compute: $10M, $20M and $40M.
+  for (const [size, half] of [[2500, 5000], [5000, 10000], [10000, 20000]] as const) {
+    const ordered = apply(builder(25), build(size));
+    assert.deepEqual([ordered.cash, ordered.focus], [1e5 - half, 1]);
+    const waiting = play(ordered, end, end, end);
+    // Until it arrives it gives nothing and costs nothing to run.
+    assert.deepEqual([waiting.quarter, waiting.cash, burn(waiting), machineCompute(waiting)], [28, 1e5 - half - 3 * 150, 150, 0]);
+    const arrived = apply(waiting, end);
+    assert.equal(quarterName(arrived.quarter), "Q1 2024");
+    assert.deepEqual([arrived.cash, machineCompute(arrived)], [1e5 - 2 * half - 4 * 150, size]);
+    // $100k a quarter for each 1M, used or not.
+    near(burn(arrived), 150 + size / 10);
+    near(apply(arrived, end).cash, arrived.cash - 150 - size / 10);
+  }
+});
+
+test("each data centre gives 5% less each quarter from its own arrival, and joins the pool beside clusters and renting", () => {
+  let g = play(builder(25, 2e5), build(5000), end, build(2500), end, buy, end, end);
+  const gives: number[] = [];
+  for (let i = 0; i < 3; i++, g = apply(g, end)) gives.push(machineCompute(g));
+  // The cluster is a quarter old when the first one arrives, and the second follows a quarter later.
+  [237.5 + 5000, 225.625 + 4750 + 2500, 214.34375 + 4512.5 + 2375].forEach((expected, i) => near(gives[i]!, expected));
+  near(poolLeft({ ...withCentres(withMachines(newGame(1), 24), [5000, 25]), quarter: 25 }), 8000 + 250 + 5000);
+});
+
+test("an order is refused, with the reason, before 2023, too late to arrive, at another size, or without the focus or the first payment", () => {
+  const why = (g: Game, size = 2500) => blocked(g, build(size));
+  assert.equal(why(builder(24)), "Nobody will build you a data centre until Q1 2023.");
+  assert.equal(why(builder(C.quarters - 4)), null);
+  assert.equal(why({ ...builder(C.quarters - 3), focus: 0 }), "It would arrive after the game ends.");
+  assert.equal(why(builder(25), 3000), "Data centres come in three sizes: 2.50M, 5.00M or 10.00M.");
+  assert.equal(why({ ...builder(25), focus: 1 }), "Needs 2 focus.");
+  assert.equal(why(builder(25, 4999)), "Not enough cash.");
+  assert.equal(why(builder(25, 5000)), null, "the second payment is a problem for later");
+  assert.equal(why({ ...runWith(true), quarter: 25, cash: 1e5 }), "A training run is in progress.");
+});
+
+test("the second payment can't be avoided, and a company that can't cover it goes bankrupt as it arrives", () => {
+  // $150k a quarter for four quarters, and then $5M.
+  const ends = (cash: number) => play({ ...builder(25, cash), focus: 9 }, build(2500), end, end, end, end);
+  const [paid, sunk] = [ends(10600), ends(10599)];
+  assert.deepEqual([paid.outcome, paid.cash, paid.history.at(-1)!.paidOnArrival], [null, 0, 5000]);
+  assert.deepEqual([sunk.outcome, sunk.quarter, sunk.cash, sunk.history.at(-1)!.paidOnArrival, finalScore(sunk)], ["bankrupt", 28, -1, 5000, 0]);
+  assert.equal(paid.history[0]!.paidOnArrival, undefined);
+});
+
+test("runway counts the second payment in the quarter it's due and the upkeep from the next, from the moment it's ordered", () => {
+  // Four quarters at $150k, $5M as the last of them ends, and then $400k a quarter with the upkeep.
+  near(runway(apply(builder(25, 20000), build(2500))), 4 + (15000 - 600 - 5000) / 400);
+  near(runway(apply(builder(25, 10000), build(2500))), 3 + (5000 - 450) / 5150);
+  // It's what happens as each quarter ends.
+  let g = apply(builder(25, 20000), build(2500));
+  for (let left = runway(g); g.quarter < 31; left--, g = apply(g, end)) near(runway(g), left);
+  // Two on their way, each paid for in its own time: $5M in two quarters' time and $10M in three.
+  const two = withCentres(builder(25, 30000), [2500, 27], [5000, 28]);
+  near(runway(two), 3 + (30000 - 150 - 5150 - 10400) / 900);
+  // Sales that cover the costs until it arrives don't save a company that can't pay for it.
+  const selling: Game = { ...withCentres(builder(25, 4000), [2500, 27]), products: [{ id: "api", since: 1, effort: "normal" }], history: [{ quarter: 24, revenue: 400, sales: { api: 400 }, saved: 0, need: 100, usage: 1, cash: 0 }] };
+  // They leave $300k once served, and so $150k a quarter.
+  near(runway(selling), 1 + 4150 / 4850);
+  // Once it's here the machines serve them all, and $400k just covers what everything costs.
+  assert.equal(runway({ ...selling, cash: 4700 }), Infinity);
+});
+
+test("an order bets the company when both payments come to half the cash or more and leave less than two quarters once they're made", () => {
+  const bets = (cash: number, size = 2500) => orderBetsCompany(builder(25, cash), size);
+  // After four quarters at $150k and both payments, it costs $400k a quarter to go on.
+  assert.deepEqual([bets(11399), bets(11401)], [true, false]);
+  assert.deepEqual([bets(10000), bets(5000)], [true, true], "it couldn't even make the second");
+  assert.equal(bets(4999), false, "it can't be ordered at all");
+  // A company this big is losing money faster than any data centre could.
+  assert.equal(orderBetsCompany({ ...builder(25, 30000), researchers: 150 }, 2500), false);
+  // An earlier order still to be paid for counts too: $10M now, two quarters at $150k, $5M, two at $400k, $10M, and then $900k a quarter.
+  const owing = (cash: number) => orderBetsCompany(withCentres(builder(25, cash), [2500, 27]), 5000);
+  const spent = 10000 + 300 + 5000 + 800 + 10000;
+  assert.deepEqual([owing(spent + 1799), owing(spent + 1801)], [true, false]);
+});
+
+test("while a data centre is still to be paid for, a run bets the company if it wouldn't leave enough for that and two quarters more", () => {
+  // Three quarters at $150k and $5M as they end, then two at $400k. In a shortage, so that what can be rented costs enough.
+  const g = withShortage(withCentres(builder(26, 12500), [2500, 29]), 24);
+  const sized = (rent: number) => rent / computePrice(g);
+  assert.deepEqual([betsCompany(g, sized(6251)), betsCompany(g, sized(6249))], [true, false], "from half the cash");
+  const richer = { ...g, cash: 13000 };
+  assert.deepEqual([betsCompany(richer, sized(6749)), betsCompany(richer, sized(6751))], [false, true]);
+  assert.equal(betsCompany({ ...g, centres: [] }, sized(6251)), false);
+});
+
+test("a data centre works on runs and serves customers as clusters do, and jobs take from it once the clusters are used up", () => {
+  const start = { ...withCentres(serving(25, 24, 24), [2500, 25]), focus: 9 };
+  assert.equal(poolLeft(start), 11000);
+  const some = apply(start, experiment(400, true));
+  assert.deepEqual([some.cash, clustersAtWork(some), centresAtWork(some), freeCompute(some)], [start.cash, 2, 0, 2600]);
+  const more = apply(some, experiment(600, true));
+  assert.deepEqual([clustersAtWork(more), centresAtWork(more), freeCompute(more)], [2, 1, 2000]);
+  // The latest job took 100k from the second cluster and the rest from the data centre.
+  assert.deepEqual([clustersAtWork(more, 600), centresAtWork(more, 600)], [1, 1]);
+  // It takes over what serving costs, and runs too big to rent need it.
+  const h = quiet(start);
+  near(h.saved, h.revenue * 0.25);
+  const huge = apply(withCentres({ ...rich(newGame(1)), quarter: 25 }, [10000, 25], [10000, 25], [10000, 25]), experiment(38000, true));
+  assert.deepEqual([huge.evidence.at(-1)!.byMachines, poolLeft(huge)], [30000, 0], "bigger than anything that could be rented");
+  // One still being built is no use to anyone.
+  const coming = withCentres(builder(25), [2500, 26]);
+  assert.equal(blocked(coming, experiment(100, true)), "Your data centre arrives in Q2 2023.");
+  assert.equal(poolLeft(coming), 8000);
+});
+
+test("a data centre that has arrived sells at once and without focus, for 40% of its price in its first quarter and 5% less each quarter after", () => {
+  const fetched = (quarter: number, ...centres: [number, number][]) => {
+    const g = { ...withCentres(builder(quarter), ...centres), focus: 0 };
+    const after = apply(g, sellCentre);
+    assert.deepEqual([after.focus, after.centres.length, burn(after)], [0, centres.length - 1, burn(g) - centres[0]![0] / 10]);
+    return after.cash - g.cash;
+  };
+  near(fetched(29, [2500, 29]), 4000);
+  near(fetched(30, [5000, 29]), 7600);
+  near(fetched(C.quarters, [10000, C.quarters]), 16000);
+  near(fetched(31, [10000, 29], [2500, 30]), 16000 * 0.9025);
+  // The oldest goes first, whatever its size.
+  assert.deepEqual(apply(withCentres(builder(31), [2500, 29], [10000, 30]), sellCentre).centres, [{ size: 10000, ordered: 26 }]);
+});
+
+test("selling a data centre is refused, with the reason, without one, before it arrives, once machines have worked this quarter, or during a run", () => {
+  assert.equal(blocked(builder(25), sellCentre), "You have no data centre to sell.");
+  const ordered = apply(builder(25), build(2500));
+  assert.equal(blocked(ordered, sellCentre), "An order can't be cancelled or sold. Your data centre arrives in Q1 2024.");
+  assert.ok(blocked(ordered, sell), "and it isn't a cluster");
+  const here = withCentres(withMachines(builder(29), 27), [2500, 29]);
+  assert.equal(blocked(here, sellCentre), null);
+  const some = apply(here, experiment(100, true));
+  for (const a of [sell, sellCentre]) assert.match(blocked(some, a)!, /^Some of your machines' compute has worked on a job this quarter/);
+  assert.equal(blocked(apply(some, end), sellCentre), null);
+  assert.equal(blocked(apply({ ...here, seed: 1 }, atSize(400)), sellCentre), "A training run is in progress.");
+});
+
+test("data centres owned at the end add the player's share of what they'd sell for to the final score, and leave the valuation alone", () => {
+  const g = { ...withModel(60), quarter: C.quarters, cash: 1000, stake: 0.5 };
+  const [without, after] = [apply(g, end), apply(withCentres(g, [2500, C.quarters - 1]), end)];
+  // 40% of $10M, a quarter old, less the $250k it cost to run.
+  near(finalScore(after) - finalScore(without), 0.5 * (3800 - 250));
+  assert.equal(valuation(after), valuation(without));
+});
+
+test("with data centres, the same seed and actions still replay, and no state is changed by an action", () => {
+  const script: Action[] = [end, build(2500), end, build(5000), end, end, end, experiment(2000, true), end, sellCentre, experiment(4000, true), end];
+  const start = serving(25, 24), saved = structuredClone(start);
+  const g = play(start, ...script);
+  assert.deepEqual(g, play(serving(25, 24), ...script));
+  assert.equal(g.centres.length, 1);
+  assert.deepEqual(start, saved);
+  let step = start;
+  for (const a of script) {
+    const before = structuredClone(step), next = apply(step, a);
+    assert.deepEqual(step, before, a.type);
+    step = next;
+  }
 });
 
 test("a killed run leaves its last forecast as evidence, sharper the later it ended, and no model", () => {
@@ -1894,8 +2237,8 @@ test("no headline is told twice in a game, whichever lab it's about and however 
     while (!g.outcome) g = apply(g, end);
     const told = g.headlines.map((h) => RIVALS.reduce((text, r) => text.replace(r, "A lab"), h.text));
     const openings = Object.values(MODALITIES).filter((m) => m.opens > 1).length;
-    // The last three are the start and the end of the shortage, and the limit on renting.
-    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length + openings + 3);
+    // The last four are the start and the end of the shortage, the limit on renting and the arrival of agents.
+    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length + openings + 4);
     assert.equal(new Set(told).size, told.length, `seed ${seed}, ${quarters} quarters`);
   });
 });
@@ -2389,10 +2732,10 @@ test("the image generator needs an image model and an engineer, and sells to Con
 test("an image model adds 3 points to Chat and GUI coding while it's level with the best image rival or better, and only then", () => {
   const rival = frontierAt(OPENS, "image");
   const gain = (g: Game) => MODALITIES.text.products.map((id) => quality(g, id)! - quality(withImages(null, g.quarter), id)!);
-  assert.deepEqual(gain(withImages(rival - 0.1)), [0, 0, 0, 0]);
-  assert.deepEqual(gain(withImages(rival)), [0, 3, 0, 3], "Chat and GUI coding");
-  assert.deepEqual(gain(withImages(rival, OPENS + 1)), [0, 0, 0, 0], "gone once rivals pull ahead");
-  assert.deepEqual(gain(withImages(rival + 3, OPENS + 1)), [0, 3, 0, 3], "and back with a better model");
+  assert.deepEqual(gain(withImages(rival - 0.1)), [0, 0, 0, 0, 0]);
+  assert.deepEqual(gain(withImages(rival)), [0, 3, 0, 3, 0], "Chat and GUI coding");
+  assert.deepEqual(gain(withImages(rival, OPENS + 1)), [0, 0, 0, 0, 0], "gone once rivals pull ahead");
+  assert.deepEqual(gain(withImages(rival + 3, OPENS + 1)), [0, 3, 0, 3, 0], "and back with a better model");
   assert.equal(quality(withImages(rival), "image"), rival, "it does nothing for its own product");
 });
 
@@ -2551,10 +2894,10 @@ test("an audio model that keeps up with its rivals adds 3 points to Chat on top 
   const gain = (scores: Partial<Record<Modality, number>>) =>
     MODALITIES.text.products.map((id) => quality(withKinds(VIDEO, scores), id)! - quality(withKinds(VIDEO, {}), id)!);
   const level = (m: Modality) => frontierAt(VIDEO, m);
-  assert.deepEqual(gain({ audio: level("audio") }), [0, 3, 0, 0]);
-  assert.deepEqual(gain({ audio: level("audio") - 0.1 }), [0, 0, 0, 0]);
-  assert.deepEqual(gain({ audio: level("audio"), image: level("image") }), [0, 6, 0, 3]);
-  assert.deepEqual(gain({ video: 90 }), [0, 0, 0, 0]);
+  assert.deepEqual(gain({ audio: level("audio") }), [0, 3, 0, 0, 0]);
+  assert.deepEqual(gain({ audio: level("audio") - 0.1 }), [0, 0, 0, 0, 0]);
+  assert.deepEqual(gain({ audio: level("audio"), image: level("image") }), [0, 6, 0, 3, 0]);
+  assert.deepEqual(gain({ video: 90 }), [0, 0, 0, 0, 0]);
 });
 
 test("selling in two modalities is easy, and each one past that takes 6 points off everything, on screen and in what sells", () => {
@@ -2672,4 +3015,141 @@ test("the likely score is the same whatever the hidden truth is, given the same 
   const seen = (seed: number) => likely({ ...g, secret: newGame(seed).secret }, 1000);
   assert.ok(new Set([1, 2, 3, 4, 5, 6].map((seed) => newGame(seed).secret.profiles.text.Attention)).size > 1, "they differ");
   for (const seed of [2, 3, 4, 5, 6]) assert.deepEqual(seen(seed), seen(1));
+});
+
+// --- Agents ------------------------------------------------------------------------------
+
+const AGENTS: number = PRODUCTS.agents.opens;
+
+/** A company in Q1 2024 with a model that scores this much and has these techniques. */
+const withAgents = (score = 60, techniques: TechniqueId[] = ["tools", "reasoning"], quarter = AGENTS): Game =>
+  ({ ...withModels([score, ...techniques]), quarter, engineers: 12, focus: 20, cash: 1e5 });
+
+test("agents need one model with tool use, reasoning effort and a score of 55, and say which of those is missing", () => {
+  const why = (...models: Parameters<typeof withModels>) => blocked({ ...withModels(...models), quarter: AGENTS }, launch("agents"));
+  assert.equal(why([55, "tools", "reasoning"]), null);
+  assert.equal(why([54.9, "tools", "reasoning"]), "Needs a score of at least 55 from a model that has tool use and reasoning effort.");
+  assert.equal(why([60, "tools"]), "Needs a model that has reasoning effort as well as tool use. Your score is high enough.");
+  assert.equal(why([60, "reasoning"]), "Needs a model that has tool use as well as reasoning effort. Your score is high enough.");
+  assert.equal(why([60, "feedback"]), "Needs a model that has tool use and reasoning effort. Your score is high enough.");
+  assert.equal(why([40, "tools"]), "Needs a model that has reasoning effort as well as tool use, and scores at least 55.");
+  assert.equal(why([40]), "Needs a model that has tool use and reasoning effort, and scores at least 55.");
+  assert.equal(why(), "Needs a model that has tool use and reasoning effort, and scores at least 55.");
+  assert.equal(why([60], [40, "tools", "reasoning"]), "Needs one model that has tool use and reasoning effort, and scores at least 55. Yours each do only part of that.");
+  assert.equal(why([60, "tools"], [40, "reasoning"]), "Needs one model that has tool use and reasoning effort, and scores at least 55. Yours each do only part of that.");
+  assert.equal(why([40, "tools"], [40, "reasoning"]), "Needs one model that has tool use and reasoning effort, and scores at least 55. Yours each do only part of that.");
+});
+
+test("nobody can sell agents before Q1 2024, and until then they aren't among the things left to launch", () => {
+  assert.equal(quarterName(AGENTS), "Q1 2024");
+  const early = withAgents(60, ["tools", "reasoning"], AGENTS - 1);
+  assert.equal(blocked(early, launch("agents")), "Nobody can make agents yet.");
+  assert.equal(unsold(early).includes("agents"), false);
+  assert.deepEqual([unsold(apply(early, end)).includes("agents"), blocked(apply(early, end), launch("agents"))], [true, null]);
+  // A new model that's no use for anything but agents isn't put to use until then.
+  const trained = (quarter: number) => {
+    const g = withAgents(99, ["tools", "feedback", "context"], quarter);
+    g.projects = (["tools", "reasoning"] as const).map((technique) => ({ technique, steps: 3, readings: [], worked: 1 }));
+    g.secret = { ...g.secret, profiles: { ...g.secret.profiles, text: { Recurrent: "plateau", Convolutional: "steady", Attention: "scaler" } } };
+    return trainOut(g, 8000).lastRun!;
+  };
+  assert.ok(trained(AGENTS).score! >= 55);
+  assert.deepEqual([AGENTS - 1, AGENTS].map((quarter) => trained(quarter).adopted), [false, true]);
+});
+
+test("a headline in Q1 2024 says that agents have arrived, once, and uses none of the game's dice", () => {
+  let g: Game = { ...newGame(3), cash: 1e6 };
+  while (!g.outcome) g = apply(g, end);
+  const said = g.headlines.filter((h) => h.text === AGENTS_ARRIVE);
+  assert.deepEqual(said.map((h) => h.quarter), [AGENTS]);
+  assert.doesNotMatch(AGENTS_ARRIVE, new RegExp([...FAMILIES, "Enterprise", "Consumer"].join("|"), "i"));
+  // Recorded before there were agents.
+  assert.equal(g.rng, -135458691);
+});
+
+test("agents take three times the compute of anything else for the same sales, and no more money", () => {
+  const g = withUsage(apply(withAgents(), launch("agents")), 0.1);
+  const sold = apply(g, end), { revenue, need } = sold.history.at(-1)!;
+  assert.ok(revenue > 0);
+  near(need!, revenue * 0.25 * 3 * 1.1 ** 4);
+  near(sold.cash - g.cash, revenue * 0.75 - burn(g));
+  // Beside the API, they take three times as much for each dollar.
+  const both = apply(apply(g, launch("api")), end).history.at(-1)!;
+  near(both.need!, (both.sales.api! + both.sales.agents! * 3) * 0.25 * 1.1 ** 4);
+});
+
+test("agents lose the same share of their sales as everything else when there isn't enough compute, and dropping them brings the rest back", () => {
+  const g = withUsage(play(withAgents(), launch("api"), launch("chat"), launch("agents")), 0.1);
+  const wanted = apply(g, end).history.at(-1)!;
+  const short = apply(apply(g, experiment(poolLeft(g) - wanted.need! / 2)), end).history.at(-1)!;
+  near(short.turnedAway!, 0.5);
+  for (const id of ["api", "chat", "agents"] as const) near(short.sales[id]!, wanted.sales[id]! / 2);
+  // What the player is told before that goes by the same rule.
+  const seen = { ...apply(g, end), focus: 9 };
+  near(shortfall(seen, poolLeft(seen) - needFor(seen) / 2).share, 0.5);
+  const without = apply(seen, { type: "retire", product: "agents" });
+  near(needFor(seen) - needFor(without), seen.history.at(-1)!.sales.agents! * 0.25 * 3 * 1.1 ** 4);
+});
+
+test("your own machines cover the share of agents' bill that they cover of the compute agents take", () => {
+  const g = withUsage(apply(withMachines(withAgents(), AGENTS - 1), launch("agents")), 0.1);
+  const { need, saved, revenue } = apply(g, end).history.at(-1)!;
+  assert.ok(need! > 250, "more than the machines can serve");
+  near(saved, revenue * 0.25 * (250 / need!));
+  const plenty = withMachines(g, ...Array<number>(29).fill(AGENTS - 1));
+  near(apply(plenty, end).history.at(-1)!.saved, revenue * 0.25);
+});
+
+test("agents sell to Enterprise with 1.2 of the API's demand, and take a takeoff and spare engineers as any product does", () => {
+  assert.equal(PRODUCTS.agents.market, "Enterprise");
+  // Tool use is all they get by themselves, so with a dead end this is level with a rival that has nothing.
+  const level = withStrengths(withAgents(frontierAt(AGENTS)), { tools: "deadEnd" });
+  level.secret = { ...level.secret, capabilities: [frontierAt(AGENTS) - 1] };
+  for (const [takeoff, times] of [[AGENTS + 1, 1], [AGENTS, 3]] as const) for (const [engineers, boost] of [[1, 1], [2, 1.25], [3, 1.5], [9, 1.5]] as const) {
+    const g = apply({ ...level, engineers }, launch("agents"));
+    near(quarterRevenue({ ...g, secret: { ...g.secret, hotMarket: "Enterprise", takeoff } }), 350 * 1.05 ** (AGENTS - 1) * times * 1.2 * 0.25 * boost);
+  }
+  assert.ok(blocked({ ...level, engineers: 0 }, launch("agents"))!.startsWith("Every product needs an engineer"));
+});
+
+test("agents get all of tool use, and half of longer context and of reasoning effort at high effort, and rivals half of each", () => {
+  const g = apply(withAgents(60, ["tools", "reasoning"]), launch("agents"));
+  // Without a reading each counts as solid, which is 5 points.
+  assert.equal(quality(g, "agents"), 65);
+  assert.equal(quality(apply(g, effort("agents", "high")), "agents"), 67.5);
+  assert.equal(quality(apply(withAgents(60, ["tools", "reasoning", "context", "feedback"]), launch("agents")), "agents"), 67.5);
+  const rivals = (...rivalTechniques: TechniqueId[]) => rivalQuality({ ...g, rivalTechniques }, "agents") - frontierAt(AGENTS);
+  assert.deepEqual([rivals("tools"), rivals("context"), rivals("reasoning"), rivals("feedback"), rivals("serving")], [2.5, 1.25, 1.25, 0, 0]);
+  const sells = (strength: Strength, change: (g: Game) => Game = (g) => g) => quarterRevenue(change(withStrengths(g, { tools: strength, reasoning: strength })));
+  assert.ok(sells("breakthrough") > sells("deadEnd"));
+  assert.ok(sells("solid", (g) => apply(g, effort("agents", "high"))) > sells("solid"));
+  assert.ok(sells("solid", (g) => ({ ...g, rivalTechniques: ["tools"] })) < sells("solid"));
+});
+
+test("agents belong to text, so selling them beside one other modality spreads nobody thin", () => {
+  const g = play({ ...withKinds(AGENTS, { image: 90, audio: 90, video: 90 }), models: withKinds(AGENTS, { image: 90, audio: 90, video: 90 }).models.map((m, i) => (i ? m : { ...m, techniques: ["tools", "reasoning"] })) }, launch("agents"));
+  assert.equal(spreadThin(apply(play(g, launch("api")), launch("image"))), 0);
+  // Every other kind of model is well ahead here, and none of them does anything for agents.
+  assert.equal(quality(g, "agents"), 65);
+});
+
+test("the same seed and actions still replay with agents on sale, and no action changes the state it was given", () => {
+  const script: Action[] = [launch("agents"), launch("api"), effort("agents", "high"), end, experiment(9000), end, { type: "retire", product: "agents" }, end];
+  const start = withAgents(), saved = structuredClone(start);
+  let g = start;
+  for (const a of script) {
+    const before = structuredClone(g), next = apply(g, a);
+    assert.deepEqual(g, before, a.type);
+    g = next;
+  }
+  assert.deepEqual(start, saved);
+  assert.deepEqual(g, play(withAgents(), ...script));
+});
+
+test("until a quarter ends, nothing a player can see depends on how much compute agents will use", () => {
+  const start = play({ ...withMachines(withAgents(), AGENTS - 2), focus: 9 }, launch("agents"));
+  for (const g of [start, { ...apply({ ...start, secret: { ...start.secret } }, end), focus: 9 }]) {
+    const [slow, fast] = [0.06, 0.14].map((rate) => shownOfServing(withUsage(g, rate)));
+    assert.deepEqual(slow, fast, quarterName(g.quarter));
+  }
 });

@@ -4,7 +4,7 @@ You run an AI start-up from a garage in 2017 to the end of 2026. You decide what
 
 Money is in thousands of dollars unless stated. So is compute, but in what a dollar rented in Q1 2017, and without the dollar sign: see [size and price](#size-and-price).
 
-**Status:** everything here is built and covers 2017–2026: all of Stage A and Stage B of the [plan](plan.md), the training runs and compute that came after them, and the two years after 2024 with [a limit on compute](#the-limit-on-compute). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave three things to watch: a company that stays with text has little to do after 2022, video is worth more than any other choice after text, and going into several modalities [now loses more often than it should](#playing-on-to-2026).
+**Status:** everything here is built and covers 2017–2026: all of Stage A and Stage B of the [plan](plan.md), the training runs and compute that came after them, and the two years after 2024 with [a limit on compute](#the-limit-on-compute) and [data centres](#data-centres). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave three things to watch: a company that stays with text has little to do after 2022, video is worth more than any other choice after text, and going into several modalities [now loses more often than it should](#playing-on-to-2026).
 
 ## The questions the game asks
 
@@ -20,10 +20,10 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 |---|---|---|
 | **Time** | 40 quarters, 2017–2026 | |
 | **Research** | Experiments with architectures; six techniques, and Update | Data, open source |
-| **Products** | The API, Chat, command line coding, GUI coding, an image generator, a voice assistant and a video studio, side by side | Pricing |
+| **Products** | The API, Chat, command line coding, GUI coding, agents, an image generator, a voice assistant and a video studio, side by side | Pricing |
 | **Modalities** | Text, images, audio and video | Robotics |
 | **Rivals** | A steadily rising frontier in each modality; rivals that adopt techniques | Named rivals that act on their own |
-| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers or train on, and to sell when money is short; customers who need more compute every quarter from 2023, when there's only so much to rent | |
+| **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers or train on, and to sell when money is short; customers who need more compute every quarter from 2023, when there's only so much to rent; data centres to get round that; a cloud deal that swaps a share of the company for compute | |
 | **Team** | Researchers and engineers, who both limit how much you can run at once | Named staff, founder backgrounds |
 | **World** | Headlines, including about techniques, new modalities and a compute shortage | Events, safety and trust, regulation |
 | **App** | Cut-scenes with sound, live office | Saving, sound outside the cut-scenes |
@@ -38,7 +38,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 - You start with $1,000k, 2 researchers, 1 engineer and 100% ownership.
 - You have **3 focus** per quarter: the founder's attention, and the limit on what you can do. A second funding round pays for managers, who add a fourth from the quarter after it.
 - The game ends after Q4 2026, at bankruptcy (cash below zero), or when the board ousts you.
-- Final score: your ownership share × (company valuation + cash + what [your machines](#selling-them) would sell for).
+- Final score: your ownership share × (company valuation + cash + what [your machines](#selling-them) and [data centres](#data-centres) would sell for).
 
 ## Hidden truths
 
@@ -134,6 +134,8 @@ The player is told the rule and the three rates in the view of compute, but not 
 | **Hire** | 1 | Salary | Researcher ($45k a quarter) or engineer ($40k); starts next quarter |
 | **Buy** | 1 | $1,000k, or $2,000k in a shortage | A cluster of machines, which arrives next quarter and serves your customers or works on your runs; see [below](#owning-machines) |
 | **Sell** | – | Brings in up to $400k | Sells one cluster of your machines for good; see [below](#selling-them) |
+| **Build** | 2 | $10M, $20M or $40M, half now and half when it arrives | From Q1 2023: a data centre, which arrives a year later; see [below](#data-centres). It can be sold as a cluster can |
+| **Cloud deal** | 2 | None; 8% of the company | Six quarters of compute from a cloud giant, once a game and from Q1 2024; see [below](#the-cloud-deal) |
 | **Raise** | 2 | Up to 50% of valuation | Up to three rounds; each dilutes you and sets a board target; see [below](#funding-and-the-board) |
 
 A **product** is something you sell in a market. You can sell several at once.
@@ -144,11 +146,12 @@ A **product** is something you sell in a market. You can sell several at once.
 | **Chat** | Consumer | – | 1.0 |
 | **Command line coding** | Enterprise | A score of at least 25, and tool use | 0.4 |
 | **GUI coding** | Consumer | A score of at least 30, and tool use | 0.4 |
+| **Agents**, from Q1 2024 | Enterprise | A score of at least 55, tool use and reasoning effort | 1.2 |
 
 GUI coding is aimed at people who would rather describe an app than open a terminal, which is why it sits in the Consumer market.
 
-- **The coding products are locked** until a single model meets their needs, and Launch says what's missing. The score is the benchmark score you can see, never true capability. Tool use is needed however weak it turns out to be.
-- A coding product runs only on models that meet its needs. Models never lose a technique or a score, so one on sale always has a model.
+- **The coding products and agents are locked** until a single model meets their needs, and Launch says each thing that's missing. The score is the benchmark score you can see, never true capability. A technique is needed however weak it turns out to be.
+- A product with needs runs only on models that meet them. Models never lose a technique or a score, so one on sale always has a model.
 
 - Each researcher beyond the second makes compute go 10% further, in experiments and in training.
 - **Every product needs an engineer** who has already started. Each engineer beyond that adds 25% to the revenue of all products, up to 50%.
@@ -157,18 +160,32 @@ GUI coding is aimed at people who would rather describe an app than open a termi
 - The board and investors look at total revenue.
 - Fixed overhead is $20k a quarter, so the starting team burns $150k. Each cluster of machines adds $50k.
 
+### Agents
+
+Agents do whole jobs by themselves. They're the biggest text product, and the hungriest.
+
+- **Nobody can make them before Q1 2024.** A headline says when they can. Until then neither Launch nor anything about techniques mentions them. The headline uses no dice, so a seed keeps everything else it had.
+- **The same sales take three times the compute of other products.** That counts in [what customers need](#what-customers-need), so once compute is short, selling agents turns away customers of everything else too. Agents lose the same share of sales as the rest.
+- **They cost no more money to serve.** The bill is the same share of revenue as for any product, more at high effort and less with efficient serving. Launch says both before you commit.
+- They need reasoning effort in the model, but can be sold at normal effort like anything else.
+- They belong to text, so they don't count as another modality. Images, audio and video add nothing to them.
+- Rivals' techniques, spare engineers and takeoffs affect them as they do any other product.
+- Taking them off sale before a big run and bringing them back afterwards costs a focus and $60k each time.
+
+A product's needs are in `NEEDS`, as a score and a list of techniques. When it opens and how much compute it takes are `opens` and `compute` in `PRODUCTS`. In the rules, `openProducts` lists what anyone can sell by now, and `appetite` says how many times the usual compute a product's customers take.
+
 ## Research
 
 Research gives you a way to compete besides a bigger training run. A **technique** is know-how that makes your models better at some products, cheaper to run or cheaper to train.
 
-| Technique | API | Chat | Command line coding | GUI coding | Also |
-|---|---|---|---|---|---|
-| **Learning from feedback** | Half | Full | – | Half | |
-| **Longer context** | Half | – | Full | Half | |
-| **Reasoning effort** | Half | Half | Full | Half | Only at high effort, which costs more to serve |
-| **Tool use** | – | – | Half | Full | Both coding products need it, even if it's a dead end |
-| **Efficient serving** | – | – | – | – | Cuts serving cost for everything you sell |
-| **Efficient training** | – | – | – | – | Makes every experiment and run go further |
+| Technique | API | Chat | Command line coding | GUI coding | Agents | Also |
+|---|---|---|---|---|---|---|
+| **Learning from feedback** | Half | Full | – | Half | – | |
+| **Longer context** | Half | – | Full | Half | Half | |
+| **Reasoning effort** | Half | Half | Full | Half | Half | Only at high effort, which costs more to serve. Agents need it, even if it's a dead end |
+| **Tool use** | – | – | Half | Full | Full | Both coding products and agents need it, even if it's a dead end |
+| **Efficient serving** | – | – | – | – | – | Cuts serving cost for everything you sell |
+| **Efficient training** | – | – | – | – | – | Makes every experiment and run go further |
 
 - A project takes three steps, with at most one step per project each quarter.
 - Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two.
@@ -308,7 +325,7 @@ The settings are `spikeChance`, `safeLeap`, `spikeChanceMost` and `wildLeap` in 
 
 A run **bets the company** when it takes at least half your cash and would leave less than two quarters of runway. The button then reads "Bet the company", and Train says how long what's left would last if the run failed. Nothing else changes: there's no extra step, and you may spend everything you have. $1M from the last $1.1M leaves the starting team 0.7 quarters.
 
-With [your own machines](#using-them-on-a-run) on the run, only the rent you pay counts, and a run that costs none never bets the company. Runway then counts this quarter without whatever that takes from what they'd have saved on serving. The upkeep of machines on their way counts from next quarter, so having just bought some can turn a run into a bet.
+With [your own machines](#using-them-on-a-run) on the run, only the rent you pay counts, and a run that costs none never bets the company. Runway then counts this quarter without whatever that takes from what they'd have saved on serving. The upkeep of machines on their way counts from next quarter, so having just bought some can turn a run into a bet. So can a [data centre](#data-centres) that's still to be paid for.
 
 Runway counts what's still selling, so a company whose sales cover its costs never sees this. The settings are `betShare` and `betRunway` in `CONFIG`.
 
@@ -323,7 +340,7 @@ Serving customers takes compute as well as money. **A dollar of serving cost tak
 | At 14% | 1.00 | 1.48 | 2.50 | 4.23 | 7.14 |
 
 - **The bill in money doesn't grow with it.** Serving stays a share of revenue. So a company that owns no machines gets the same results whatever its rate, until it runs into [the limit](#the-limit-on-compute).
-- What's on sale, high effort and efficient serving change what customers need exactly as they change what serving costs.
+- What's on sale, high effort and efficient serving change what customers need exactly as they change what serving costs. The one exception is [agents](#agents), whose customers take three times the compute for the same money.
 - **Your own machines cover the share of the bill that they cover of the need.** If customers need 500k of compute and your machines give 250k, they pay for half of what serving costs. Until Q1 2023 that comes to a dollar for each unit, as it always did.
 - From Q1 2023 the [view of compute](#screen) shows what customers needed last quarter and how that has changed. It counts only what's still on sale, at the effort it's sold at now.
 
@@ -337,7 +354,7 @@ Until the end of 2022 there's as much compute to rent as you can pay for. **From
 |---|---|---|---|---|---|
 | The most you can rent | 8.00M | 8.74M | 9.84M | 11.07M | 12.46M |
 
-- **The pool is what you can rent and what your machines give.** What customers need grows faster than the limit at any of the three rates, so sooner or later a company that keeps selling runs short.
+- **The pool is what you can rent, what your machines and [data centres](#data-centres) give and what [the cloud deal](#the-cloud-deal) gives.** What customers need grows faster than the limit at any of the three rates, so sooner or later a company that keeps selling runs short.
 - **Runs and experiments take theirs first**, and customers get what's left when the quarter ends. A run may take all of it. One that needs more than what's left is refused, and the reason says how much there is.
 - What a run has taken is gone for the quarter, even if it's killed.
 - **Whether machines work on a run or stay on customers decides which bill they save, not how much compute there is.** The one exception is a run too big to rent. That has to use as many of your machines as it takes, wherever you'd rather have them, and the choice says so.
@@ -357,7 +374,7 @@ Until the end of 2022 there's as much compute to rent as you can pay for. **From
 - Buy says what sales another cluster would win back, if there'd be customers to turn away next quarter without it.
 - The summary of the quarter says how many were turned away and what that cost. The end screen adds it up over the game.
 
-The settings are `rentLimit`, `rentLimitGrowth` and `limitNotice` in `CONFIG`. The limit starts with growing usage, at `usageFrom`. In the rules, `limited` says whether there's a limit yet, `rentLimit` what it is in a quarter, and `poolLeft` how much compute is left to get. `shortfall` is what a run of some size would do to customers, `sources` how much of a run comes from your machines and how much is rented, and `turnedAwayInAll` the total for the end screen. A quarter's record keeps what customers wanted only if some were turned away.
+The settings are `rentLimit`, `rentLimitGrowth` and `limitNotice` in `CONFIG`. The limit starts with growing usage, at `usageFrom`. In the rules, `limited` says whether there's a limit yet, `rentLimit` what it is in a quarter, and `poolLeft` how much compute is left to get. `shortfall` is what a run of some size would do to customers, `sources` how much of a run comes from the cloud deal, from your machines and from renting, and `turnedAwayInAll` the total for the end screen. A quarter's record keeps what customers wanted only if some were turned away.
 
 ## Owning machines
 
@@ -415,6 +432,63 @@ Selling is a way to fund one last run, and it hurts. You can sell a cluster at a
 
 The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgeing` and `resaleShare` in `CONFIG`. In the rules, `machineCompute` says how much compute your machines give this quarter, and `savedOnServing` what they save. `freeCompute` says what they still have to give, `machinesGave` what jobs have taken, `machinesWorked` whether any have worked this quarter and `machinesBusy` whether it's all used. `clustersAtWork` counts the clusters a job used, `machinesWouldSave` says what each choice would save and `betterOnRun` which to start on. `booked` is the company as a run would leave it. `resalePrice` is what a cluster sells for, wherever that's needed, `nextToSell` the one that would go, and `machinesWorth` what they'd all fetch. Scripted players that buy them are in the [balance check](#what-owning-machines-is-worth).
 
+## Data centres
+
+From Q1 2023 you can build your way out of [the limit on renting](#the-limit-on-compute). A data centre takes a year to arrive, so you're betting on how much compute you'll need by then. Too small and you turn customers away. Too big and it can sink the company.
+
+| | |
+|---|---|
+| Sizes | 2.5M, 5M or 10M of compute in its first quarter |
+| Price | $4M for each 1M of compute: $10M, $20M or $40M. [The shortage](#5-when-compute-runs-short) doesn't change it |
+| Paid | Half when it's ordered, half when it arrives |
+| Focus to order | 2 |
+| Can be ordered | From Q1 2023 to Q4 2025. Any later and it would arrive after the end |
+| Arrives | Four quarters later |
+| Ageing | It gives 5% less each quarter after its first, as a cluster does |
+| Upkeep | $100k a quarter for each 1M it was built to give, from when it arrives, used or not |
+| Sells for | 40% of its price in its first quarter, so $4M, $8M or $16M, then 5% less each quarter |
+
+**The price isn't the one in the spec**, which was $3M for each 1M. [The trial](https://github.com/barnabyg/aiStart/issues/59) found that at $3M, a scripted player that ordered one of the biggest at once did as well as one that built sensibly: 1.02 times its median score. At $4M it had 0.87 times on one set of 5,000 games and 0.36 on another, and lost 42% of them instead of 27%. Guessing too big has to be a real mistake.
+
+- **The second payment is taken as the quarter before it arrives comes to an end**, once that quarter's sales are in. It can't be put off, and an order can't be cancelled or sold. A company that can't cover it has run out of cash, and the usual rule closes it. The end screen then says what the payment took, or what had gone into a data centre that never arrived.
+- **[Runway](#owning-machines) counts both what's still to pay and the upkeep to come**, each in its own quarter, from the moment you order. While there's something to pay, the top of the page says so.
+- **An order bets the company by the same test as [a run](#betting-the-company), counting both payments**: they come to half the cash or more, and once they're made there's less than two quarters of runway. The button then says "Bet the company". It allows for what sales bring in over the year, going by last quarter's.
+- **While one is still to be paid for, a run is judged the same way.** Its two quarters are counted from after the last payment. Otherwise money put by for a data centre would look like money to spare.
+- **Once it's here it does all that clusters do**: it joins the pool, works on runs, and saves what serving customers costs. Jobs use up clusters first and then data centres, oldest first, which makes no difference to what anything costs.
+- You can own as many as you like, each ageing from its own arrival, and clusters can still be bought.
+- **Selling one works as it does for [a cluster](#selling-them)**, with the same second step, which also says if you'd have to turn customers away without it. The oldest goes first, whatever its size, as there's only room for one button.
+- The final score counts them at what they'd sell for. The valuation doesn't.
+- **Runs can be bigger than 32M once there's room for them.** The listed sizes go on to 100M, and the last step is always all that's left.
+- Build says what it costs now and later, when it arrives, what it gives next to what your customers needed last quarter, and what it leaves. It says so in red if the money left wouldn't stretch to the second payment. It joins the list of actions in Q1 2023 and goes once it's too late to order one.
+
+**They were left out before on purpose.** The spec for training runs and compute, [issue 43](https://github.com/barnabyg/aiStart/issues/43), ruled them out along with chip brands and power supply. Back then you could rent any amount, so they would only have been a bigger cluster. Now there's a limit to escape, and a stretch of the game that needs a bigger bet.
+
+The settings are `centreSizes`, `centrePrice`, `centreUpkeep`, `centreFrom` and `centreDelay` in `CONFIG`, with `clusterAgeing` and `resaleShare` shared with clusters. In the rules, `arrivalOf` says when one arrives, `arrivedCentres` and `comingCentres` which are here and which aren't, and `dueAtTheEnd` what falls due as this quarter ends. `machinesHere` lists everything that gives compute, in the order jobs use it up. `isBet` is the test for runs and orders alike. No scripted player builds one yet.
+
+## The cloud deal
+
+From Q1 2024 a cloud giant offers compute now for a slice of the company. It's a way through for a company that can't wait, and it buys time without solving anything.
+
+| | |
+|---|---|
+| Offered | Once, from Q1 2024 to Q3 2026 |
+| Focus | 2 |
+| Compute | 4M a quarter for six quarters, starting with the next |
+| Price | 8% of the company: whatever share you had, you keep 92% of it |
+
+- **It costs no rent, and what isn't used in a quarter is lost.** It joins [the pool](#the-limit-on-compute) like any other compute.
+- **It goes in first, ahead of your own machines and of renting, on runs and on customers alike.** Your bills come to the same whichever of the first two leads. The deal does because it can't be sold or ended. So what your machines are said to save is what you'd really lose by selling them, and any that a job leaves idle can still be sold that quarter.
+- On customers it covers the serving bill as [machines](#owning-machines) do: the share of the bill that it covers of the need. The quarter's summary shows what it saved on a line of its own.
+- **It isn't a funding round.** It brings no money, no board and no new target, and makes no difference to when you can raise next.
+- It adds nothing to the final score. You end with a smaller share of whatever the company is worth.
+- **Runway counts it a quarter at a time**, and counts the full bill again once it's over.
+- **The offer says how many quarters it would really last.** Signed after Q2 2026 it can't give all six before the game ends, and it says so in red. In the last quarter it's gone, as nothing would arrive in time.
+- When the deal can do a whole run or experiment, there's no choice of what your machines do. They stay on customers.
+- Killing a run doesn't bring the deal's compute back that quarter.
+- The offer leaves the list of actions once it's taken. The view of compute then says how much it gives, how much of that is in use and when it ends, and the summary of its last quarter says that it's over.
+
+The settings are `dealFrom`, `dealCompute`, `dealQuarters` and `dealShare` in `CONFIG`, all still first guesses. In the rules, `dealCompute` says what it gives this quarter and `dealGave` what jobs have taken. `unrented` is the one place that puts the deal and your machines in order. `savedByDeal` is what it saves on customers, `dealDates` the quarters it covers and `stakeAfterDeal` what you'd still own. No scripted player takes it yet.
+
 ## Rivals and revenue
 
 - The **frontier** is the best rival model. It starts at 16 and rises 1.5 each quarter, reaching 62.5 by Q4 2024 and 74.5 by the end. With the best architecture, matching those takes a run that counts as 4.2M and one that counts as 10.6M. [Efficient training](#research) and extra researchers get there with less.
@@ -448,6 +522,7 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 - **… and buys machines in 2017** also buys a cluster straight after its first raise, in Q3 2017, and asks for $1.1M instead of $550k to pay for it.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. The last two never raise money, which suits them best, so they never get the fourth focus.
 - **… and adds images** starts on images as soon as they open: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. **Adds audio** and **adds video** do the same with those, aiming 30 points ahead. **Adds images and video** does both, and **tries everything** does all three. Every other player sticks to text.
+- **… and sells agents** launches them in the first quarter it can, unless the compute they take would earn more from everything else. It takes them off sale when that comes to more than a launch costs. Every other player leaves them alone.
 - **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run, takes no notice of a shortage and doesn't plan for the end.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
@@ -473,6 +548,7 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 |   … and adds video | 1% | 7% | 195,405 | 275,175 | 74% | 3.7 | 1.4 | 0% | 28% |
 |   … and adds images and video | 1% | 37% | 110,043 | 235,131 | 74% | 3.7 | 1.9 | 0% | 16% |
 |   … and tries everything | 2% | 46% | 17,729 | 183,273 | 74% | 3.7 | 2.3 | 0% | 9% |
+|   … and sells agents | 1% | 5% | 176,582 | 248,102 | 74% | 3.7 | 1.1 | 0% | 35% |
 |   … and launches everything at once | 1% | 5% | 163,739 | 207,408 | 74% | 3.7 | 1.1 | 0% | 36% |
 |   … and researches learning from feedback first | 1% | 4% | 166,229 | 208,923 | 74% | 3.7 | 1.0 | 0% | 39% |
 |   … and researches longer context first | 1% | 5% | 163,959 | 207,837 | 74% | 3.7 | 1.1 | 0% | 39% |
@@ -601,6 +677,20 @@ These are the targets for the limit on compute, on two sets of 5,000 games. No p
 - **The last three have one cause: the players take no notice of their customers when they train.** They were written when compute never ran out, so once they have the cash they take all there is. In the first 2,000 games, about 99% of the boards that lost patience with them from 2023 on did so after a quarter that turned nearly everyone away. Each modality wants a run of its own, and three of those in a row is all a board will stand.
 - **The careful player's rare bankruptcies are the same mistake.** It's bankrupt in just under 1% of games, three quarters of those since 2023. All of these came in the quarter of a run that left too little cash to pay the bills without the sales it gave up, having counted on 60% of them. Train would have said "Bet the company" every time. So the rules warned of it, and nobody was listening.
 - **2025 and 2026 are as empty as 2024.** The careful player has nothing but gigs in 92% of the quarters of each.
+
+### Selling agents
+
+Measured with the player that sells them, against the careful player it's based on, on two sets of 5,000 games. How it sells them comes from the first 1,000 of each. The figures are where the tuning starts.
+
+| Check | Target | Measured | |
+|---|---|---|---|
+| Selling agents compared with leaving them alone, careful player | Higher median, by no more than 1.5 times | 1.07–1.08 times: 174,100–176,600 against 163,300–164,200 | Met |
+| Lost | No target was set | 5.7–5.8%, the same as without them | |
+| Launches them as soon as it can * | In nearly every game that lasts until then | In every one of the 79–80% of games in which it could, within a quarter. Nine in ten of those launch in Q1 2024 | Met |
+
+- **They fill the pool.** The player turns customers away in 23–25% of the quarters of 2025 and 48–53% of those of 2026. Without agents it's 8–9% and 18–19%.
+- **It matters when to stop.** A player that never takes them off sale has a lower median than one that never sells them: 153,400 against 164,500, on 1,000 games.
+- **Nobody switched them off and on around runs.** The player launched them once a game and never brought them back. It took them off sale in about four games in ten, nearly always in 2026 and three times in four in the very last quarter. It doesn't look for the trick, though, so this doesn't show that the trick isn't worth it.
 
 ### The last $1M
 
@@ -784,11 +874,11 @@ One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
 - **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Machines of your own are low cabinets in the company's orange, in front of the tall dark racks you rent, with the cat asleep on the first of them. Only compute you really rented counts towards the racks. It shows what you own now: one cabinet for each cluster up to six, with amber lights once it has worked on a job this quarter, and tape on the floor for any on their way. Like the cut-scenes, it shows only what the player already knows.
-- **Left, between them:** until 2023, your machines, once you've bought some: how many clusters, the compute they give and how much of it jobs have taken this quarter, what they cost, what they saved on serving last quarter, any on their way, and a button to [sell one](#selling-them) that says what it would fetch. That's two lines at 1280×720, and two more while the button is open, which the evidence board gives up. Until you've bought some it takes no room. **From Q1 2022 it becomes the view of compute**, which everyone sees. For a year it gives the rule for [the limit](#the-limit-on-compute). From Q1 2023 it has three figures, and never more: the pool, what customers needed last quarter with how that compares with the quarter before, and what that leaves, or the share of customers being turned away. They change as you train, retire or turn down effort. Then come the rules for how the limit and usage grow, and all of the above for anyone with machines. That's three lines at 1280×720, or four with machines. The office gives up some height for it there, and its type is narrower, so that all six techniques still fit on the evidence board.
+- **Left, between them:** until 2023, your machines, once you've bought some: how many clusters, the compute they give and how much of it jobs have taken this quarter, what they cost, what they saved on serving last quarter, any on their way, and a button to [sell one](#selling-them) that says what it would fetch. That's two lines at 1280×720, and two more while the button is open, which the evidence board gives up. Until you've bought some it takes no room. **From Q1 2022 it becomes the view of compute**, which everyone sees. For a year it gives the rule for [the limit](#the-limit-on-compute). From Q1 2023 it has three figures, and never more: the pool, what customers needed last quarter with how that compares with the quarter before, and what that leaves, or the share of customers being turned away. They change as you train, retire or turn down effort. Then come the rules for how the limit and usage grow, [the cloud deal](#the-cloud-deal) while it lasts, and all of the above for anyone with machines. Data centres on their way are listed with when each arrives and what's to pay then. To make room, a company with a deal or a data centre sees the rules for growth, with the three usage rates, by hovering over or tabbing to "How needs grow", and one with both clusters and data centres here isn't told what they saved, which the quarter's summary has too. That's three lines at 1280×720, or four with machines. It takes a fifth with a deal, clusters, a data centre here and more than one thing on its way. The office gives up some height for it there, its type is narrower, and the lines on the board of techniques are closer together, so that all six still fit.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The axis is size, or what each size counts as for video and once efficient training is finished. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. A finished technique says so in place of its progress. Opening an action turns the board to the view that bears on it. On short screens Research leaves it to that view to say how strengths are dealt.
 - **Centre:** available actions and remaining focus. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Experiment leaves that out once you have machines, to make room for the choice of [what they do](#using-them-on-a-run), which sits under the slider in both. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, or from 2023 to all the compute that's left, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. From 2023 the line after that says how many [customers the size would turn away](#turning-customers-away), in red if it's any. Train also shows the [likely score](#the-likely-score) and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
-- **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open.
-- **Overlay:** the training run. Beside the curve are the machines doing it, drawn as in the office: tall dark racks for what's rented, orange cabinets for as many of your own clusters as it uses, or both.
+- **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all eight products at 1280×720. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open. So does the note about spare engineers and serving costs while you're setting its effort. Agents join the list, here and under Launch, once anyone can sell them.
+- **Overlay:** the training run. Beside the curve are the machines doing it, drawn as in the office: tall dark racks for what's rented, orange cabinets for as many of your own clusters as it uses, or both. A data centre fills all six places for cabinets by itself.
 - **The end:** opens at the top, with the score and what was true all along, including how fast usage grew and how many customers were turned away, and the keyboard starts at its title. The button that starts another company is at the bottom.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
@@ -817,6 +907,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | First finished technique | The last step of the first technique; names it, but looks the same however strong it is |
 | First launch | First launch; offices or homes light up, depending on the market |
 | First coding product | First launch of either; the customer goes to sleep while it fixes a bug or builds an app |
+| First agents | First launch of agents; asked for lunch, they order ten years of it, and the cat starts on Thursday |
 | A market takes off | The first time the player is told that a market they sell in has taken off; the queue is made of that market's customers |
 | In the black | The first quarter in which sales, after serving costs, cover the running costs; consulting doesn't count |
 | The board arrives | The first raise; the pile of money matches the amount |
@@ -824,6 +915,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | First new hire | The quarter they start |
 | First machines | The quarter the first machines the player bought arrive; other people's cats find out how warm they are |
 | First waiting list | The first quarter in which customers are turned away; the hatch comes down, everyone takes a number, and the cat is served first |
+| The cloud giant signs | The cloud deal is signed; a giant leans over the wall for one slice of a cake, and the cat sees to the rest |
 | Endings | Finished (a headquarters that's taller the higher the final score, up to 20 floors), bankrupt or ousted |
 
 No action is followed by more than two scenes. Only the end of a quarter can earn more, and the ones left over play when a later quarter ends, after anything newer. An ending always plays alone, so anything still waiting then is dropped. The first machines come second at the latest, so their scene never has to wait and can't play after they've gone.

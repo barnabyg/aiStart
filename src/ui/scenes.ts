@@ -4,7 +4,7 @@
  */
 import type { Cue } from "./milestones.ts";
 import type { Scene } from "./props.ts";
-import { board, coding, hire, launch, managers, profit, takeoff, waitlist } from "./scenes-company.ts";
+import { agents, board, coding, deal, hire, launch, managers, profit, takeoff, waitlist } from "./scenes-company.ts";
 import { bankrupt, finished, ousted } from "./scenes-endings.ts";
 import { ahead, garage, lost, machines, picture, rack, technique, training, words } from "./scenes-lab.ts";
 import { film, voice } from "./scenes-media.ts";
@@ -23,6 +23,7 @@ export function sceneFor(cue: Cue): Scene {
     case "technique": return technique(cue.technique);
     case "launch": return launch(cue.product);
     case "coding": return coding(cue.product);
+    case "agents": return agents;
     case "takeoff": return takeoff(cue.market);
     case "profit": return profit;
     case "board": return board(cue.amount);
@@ -30,6 +31,7 @@ export function sceneFor(cue: Cue): Scene {
     case "hire": return hire(cue.role);
     case "machines": return machines;
     case "waitlist": return waitlist;
+    case "deal": return deal;
     case "finished": return finished(cue.worth);
     case "bankrupt": return bankrupt;
     case "ousted": return ousted;

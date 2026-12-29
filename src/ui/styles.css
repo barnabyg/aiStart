@@ -85,9 +85,11 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 /* The figures share the heading's line for as long as they fit. */
 .compute { font-stretch: 86%; }
 .compute dl, .compute dt, .compute dd { display: inline; }
-.compute dl div { display: inline-block; margin-right: 7px; }
+.compute dl div { display: inline-block; margin-right: 5px; }
 .compute dl::after { content: "\A"; white-space: pre; }
 .owned .link { padding: 0; font-size: inherit; line-height: inherit; }
+.hint { border-bottom: 1px dotted; cursor: help; }
+.owned .link + .link { margin-left: 8px; }
 .owned .detail { grid-template-columns: 1fr auto; align-items: center; margin-top: 5px; padding: 5px 8px; background: var(--wash); }
 .owned .detail p { display: block; font-size: 13px; }
 .owned .primary { padding: 6px 12px; font-size: 14px; }
@@ -406,7 +408,7 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .detail { gap: 7px; }
   /* The choice of what machines do comes on top of everything else Train has to say. */
   .detail:has(.job) { gap: 4px; }
-  .detail:has(.job) p { line-height: 1.3; }
+  .detail:has(.job, .radios.product) p { line-height: 1.3; }
   .detail:has(.job) :is(.modality, .family) span { padding-block: 4px; }
   .sheet { padding-block: 10px; }
   /* Six techniques need the room, and once there are machines on show the office gives some up for them. */
@@ -418,6 +420,12 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .left:has(.owned) { grid-template-rows: clamp(150px, 24vh, 262px) auto minmax(0, 1fr); }
   /* The view of compute is two lines taller than that, and they come off the office too. */
   .left:has(.compute) { grid-template-rows: clamp(130px, 19vh, 262px) auto minmax(0, 1fr); }
+  /* What six techniques do for eight products then only fits with the scale narrower and the lines closer. */
+  .left:has(.owned) :is(.techniques .key, .techniques li) { grid-template-columns: 1fr 92px; gap: 8px; }
+  .left:has(.owned) .techniques { margin-top: 4px; }
+  .left:has(.owned) .techniques .key { padding-bottom: 2px; }
+  .left:has(.owned) .about { padding: 0; line-height: 1.18; }
+  .left:has(.owned) .about small { font-stretch: 80%; }
   .truths.brief > div { padding-block: 1px; }
   .side { grid-template-rows: auto auto minmax(90px, 1fr); }
   .side h2 { margin-bottom: 4px; }
@@ -426,6 +434,10 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
   .side:has(.crowded) > .sheet { padding-block: 6px; }
   .side:has(.crowded) > .sheet:first-child { padding-top: 10px; }
   .side:has(.crowded) h2 { margin-bottom: 2px; }
+  /* All eight at once need the rest. */
+  .product.line { padding: 0; line-height: 19px; }
+  .market { margin-top: 1px; line-height: 17px; }
+  .side:has(.crowded .open) { gap: 10px; }
   .news ol { min-height: 44px; }
   .news time { display: inline; margin-right: 6px; }
   /* What a disappointing run has to say takes most of the height. */

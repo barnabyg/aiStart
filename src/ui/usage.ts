@@ -4,15 +4,28 @@
  * when it's over. Until a quarter ends, everything here goes by the last one.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
+import type { ProductId } from "../sim/config.ts";
+import { appetite, dealGave, limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
+import { inWords } from "../sim/words.ts";
+import { dealView } from "./deal.ts";
 import { machinesLine, machinesView } from "./machines.ts";
 import { compute, money, percent, portion, quarterName } from "./format.ts";
 
 const rates = C.usageRates.map(percent).join(", ").replace(/, ([^,]*)$/, " or $1");
 const growth = percent(C.rentLimitGrowth);
 const warning = () => `From ${quarterName(C.usageFrom)} you can rent at most ${compute(C.rentLimit)} a quarter, for runs and customers together. That grows ${growth} a quarter. What the same sales need grows faster.`;
-const rule = (g: Game) => `You can rent ${compute(rentLimit(g.quarter))} this quarter, and ${growth} more each quarter. The same sales need ${rates} more. Nobody says which.`;
+const usageRule = `The same sales need ${rates} more. Nobody says which.`;
+/**
+ * The rules for how the limit and usage grow. The cloud deal and data centres need the room, so with either of those on
+ * show the rules are a hover or a tab away. They're read out in full to a screen reader.
+ */
+function rule(g: Game): string {
+  const most = `You can rent ${compute(rentLimit(g.quarter))}`;
+  if (!dealView(g) && !g.centres.length) return `${most} this quarter, and ${growth} more each quarter. ${usageRule}`;
+  const all = `You can rent ${growth} more each quarter. ${usageRule}`;
+  return `${most}. <span class="hint" tabindex="0" role="note" aria-label="${all}" data-tip="${all}">How needs grow</span>.`;
+}
 
 /** What the customers of everything still on sale needed in the quarter just ended, and how that compares with the one before it if nothing has changed since. */
 function needed(g: Game): string {
@@ -31,16 +44,20 @@ const figure = (name: string, value: string, cls = "") => `<div><dt>${name}</dt>
  * will be, and before that only what the player's own machines give, if they have any. It's brief, as the evidence board
  * below needs the room.
  */
-export function computeView(g: Game, selling = false): string {
+export function computeView(g: Game, selling = false, sellingCentre = false): string {
   if (g.quarter < C.limitNotice) return machinesView(g, selling);
-  const sheet = (inside: string) => `<section class="sheet owned compute"><h2>Compute</h2>
-    ${inside} ${machinesLine(g, selling)}</section>`;
+  const sheet = (inside: string) => `<section class="sheet owned compute"><h2 id="compute" tabindex="-1">Compute</h2>
+    ${[inside, dealView(g), machinesLine(g, selling, sellingCentre)].filter(Boolean).join(" ")}</section>`;
   if (!limited(g)) return sheet(`<p class="quiet">${warning()}</p>`);
   const { share } = shortfall(g);
   const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(poolLeft(g) - needFor(g))}</b>`);
-  return sheet(`<dl>${figure(g.rented || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${figure("Customers needed", needed(g))} ${left}</dl>
+  return sheet(`<dl>${figure(g.rented || dealGave(g) || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${figure("Customers needed", needed(g))} ${left}</dl>
     <p class="quiet">${rule(g)}</p>`);
 }
+
+/** What to know about a product whose customers take more compute than others, before launching it. Empty for any that don't. */
+export const appetiteLine = (id: ProductId) => (appetite(id) === 1 ? ""
+  : `The same sales take ${inWords(appetite(id))} times the compute of other products, but cost no more.`);
 
 /** What an experiment or a run of this size would do to customers, and any trouble that would bring. Empty until compute is limited, or with nobody to serve. */
 export function turnsAway(g: Game, size: number): string {
