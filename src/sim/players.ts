@@ -364,14 +364,14 @@ function outcomes(g: Game, family: Family, size: number, modality: Modality): { 
   });
 }
 
-/** Whether it would sell a product if it could. Only some players mean to sell agents. */
-const wants = (id: ProductId, agents = false) => agents || id !== "agents";
+/** Whether a player would sell a product if it could. */
+type Wants = (id: ProductId) => boolean;
 
 /** The company with a new model of some score, selling whatever that opens up. */
-function withModel(g: Game, modality: Modality, family: Family, score: number, agents?: boolean): Game {
+function withModel(g: Game, modality: Modality, family: Family, score: number, wants: Wants): Game {
   const model: Model = { modality, family, score, margin: C.finalMargin, quarter: g.quarter, techniques: modelTechniques(g, modality) };
   const next = { ...g, models: [...g.models, model] };
-  const opened = PRODUCT_IDS.filter((id) => modalityOf(id) === modality && wants(id, agents) && !onSale(g, id) && !missingFor(next, id));
+  const opened = PRODUCT_IDS.filter((id) => modalityOf(id) === modality && wants(id) && !onSale(g, id) && !missingFor(next, id));
   return { ...next, products: [...g.products, ...opened.map((id) => ({ id, since: g.quarter, effort: "normal" as const }))] };
 }
 
@@ -379,13 +379,13 @@ function withModel(g: Game, modality: Modality, family: Family, score: number, a
  * The modalities to sell in, which is all it has models for unless being spread thin costs more than some of them bring in.
  * That can mean giving one up for another. It judges by the rest of the game, going by the models it has.
  */
-function worthSelling(g: Game, agents?: boolean, ahead = outlooks): Modality[] {
+function worthSelling(g: Game, wants: Wants, ahead = outlooks): Modality[] {
   const has = openModalities(g).filter((m) => bestModel(g, m));
   if (!limited(g) || has.length <= C.easyModalities) return has;
   const quarters = ahead(g);
   const sets = has.filter((m) => m !== "text").reduce<Modality[][]>((sets, m) => [...sets, ...sets.map((set) => [...set, m])], [["text"]]);
   const earns = (set: Modality[]) => {
-    const products = PRODUCT_IDS.filter((id) => set.includes(modalityOf(id)) && (onSale(g, id) || (wants(id, agents) && !missingFor(g, id))))
+    const products = PRODUCT_IDS.filter((id) => set.includes(modalityOf(id)) && (onSale(g, id) || (wants(id) && !missingFor(g, id))))
       .map((id) => g.products.find((p) => p.id === id) ?? { id, since: g.quarter, effort: "normal" as const });
     return makesOver({ ...g, products }, quarters);
   };
@@ -400,7 +400,7 @@ const SCORE_STEP = 1.5;
  * and how much better it is than that. It works back from the last quarter to what having a model of each score would be worth from
  * then on, with whatever it should train to replace it. Each quarter it sets what a run could add against its rent and the customers turned away.
  */
-function weighRun(g: Game, family: Family, modality: Modality, cash: number, agents?: boolean): { size: number; gain: number } {
+function weighRun(g: Game, family: Family, modality: Modality, cash: number, wants: Wants): { size: number; gain: number } {
   const quarters = outlooks(g);
   // From the most there is down to the smallest run, in steps small enough to find about the best, and the most it can do now.
   const sizes = [sizeFor(g, Math.max(0, cash))];
@@ -413,9 +413,9 @@ function weighRun(g: Game, family: Family, modality: Modality, cash: number, age
   /** The company as it is, and then with a better and better model. */
   const from = Math.max(has, Math.min(...scores) - SCORE_STEP);
   // A good enough model may be worth giving up another modality for.
-  const sells = worthSelling(withModel(g, modality, family, top, agents), agents, () => quarters);
+  const sells = worthSelling(withModel(g, modality, family, top, wants), wants, () => quarters);
   const levels = [g, ...Array.from({ length: Math.ceil((top - from) / SCORE_STEP) }, (_, i) => {
-    const then = withModel(g, modality, family, from + (i + 1) * SCORE_STEP, agents);
+    const then = withModel(g, modality, family, from + (i + 1) * SCORE_STEP, wants);
     return { ...then, products: then.products.filter((p) => sells.includes(modalityOf(p.id))) };
   })];
   const levelOf = (score: number) => Math.max(0, Math.min(levels.length - 1, Math.round((score - from) / SCORE_STEP)));
@@ -512,6 +512,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   const last = t.g.quarter === C.quarters;
   /** The modalities worth selling in, going by the models it has now. */
   let sells: Modality[] = [];
+  /** Only some plans mean to sell agents, and one in one market keeps to the one it's in. */
+  const wants: Wants = (id) => (plan.agents || id !== "agents") && (!plan.oneMarket || !t.g.products.length || PRODUCTS[id].market === PRODUCTS[t.g.products[0]!.id].market);
   /** Takes an action if there would still be this many quarters of cash. */
   const afford = (a: Action, cost: number, quarters: number) =>
     runway(t.g, t.g.cash - cost) >= Math.min(quarters, C.quarters + 1 - t.g.quarter) && t.try(a);
@@ -615,7 +617,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       const family = t.family[modality], model = bestModel(g, modality);
       // Its first text model is for `train`, and a better one of any kind can wait until compute is back to its usual price.
       if (!family || (model ? inShortage(g) : modality === "text")) continue;
-      const run = weighRun(g, family, modality, cash, plan.agents);
+      const run = weighRun(g, family, modality, cash, wants);
       if (run.gain > best.gain) best = { modality, ...run };
     }
     return !!best.size && trainLimited(best.modality, best.size, cash);
@@ -689,10 +691,9 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   function waiting(): ProductId[] {
     const { g } = t;
     if (!g.products.length) return [];
-    const { market } = PRODUCTS[g.products[0]!.id];
     const value = (id: ProductId) => PRODUCTS[id].demand * promise(g, PRODUCTS[id].market);
     return PRODUCT_IDS
-      .filter((id) => !onSale(g, id) && !missingFor(g, id) && wants(id, plan.agents) && (id !== "agents" || agentsAdd(g) >= C.launchCost) && (!plan.oneMarket || PRODUCTS[id].market === market))
+      .filter((id) => !onSale(g, id) && !missingFor(g, id) && wants(id) && (id !== "agents" || agentsAdd(g) >= C.launchCost))
       .filter((id) => plan.rush || last || income(g, id) >= 0)
       .filter((id) => sells.includes(modalityOf(id)))
       .sort((a, b) => value(b) - value(a));
@@ -700,7 +701,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
 
   /** Gives up any modality that's no longer worth selling in. */
   function drop() {
-    sells = worthSelling(t.g, plan.agents);
+    sells = worthSelling(t.g, wants);
     for (const { id } of t.g.products) if (!sells.includes(modalityOf(id))) t.try({ type: "retire", product: id });
   }
 
