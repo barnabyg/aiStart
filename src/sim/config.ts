@@ -306,7 +306,7 @@ export const SCORES_TO_BEAT = {
   /** "Only consults" */
   safe: 3400,
   /** "Experiments at two sizes" */
-  careful: 164161,
+  careful: 179652,
   /** "Knows the answer" */
-  knowing: 229939,
+  knowing: 242768,
 };

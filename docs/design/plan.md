@@ -129,19 +129,19 @@ Then a rollback was made to cost half the run instead of 40%, and the board's mi
 
 ## Scripted checks
 
-These were set for Stage A, apart from the one about modalities, and still apply over 32 quarters. Five are missed now, against two when the game ended in 2020. The figures and how they were measured are in the design's [balance check](game-design.md#balance-check), with the checks added since.
+These were set for Stage A, apart from the one about modalities, and still apply over 40 quarters. Six are missed now, against two when the game ended in 2020. The figures and how they were measured are in the design's [balance check](game-design.md#balance-check), with the checks added since.
 
 | Check | Target | When the game ended in 2020 | Now |
 |---|---|---|---|
-| Focus used per quarter after launch without gigs, careful player | At least 2 | **Missed**, narrowly: 1.9 | **Missed**: 1.36. It's 1.5 to 2.5 a year up to 2020, then falls away |
-| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 0–1% | **Missed**: 20%, nearly all of it after 2022 |
-| The same, player who knows the best architecture | 10% or less | 0% | **Missed**: 28% |
-| Selling in both markets and in one are both worth doing | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: 1.5 times | **Missed** by both: 4.9–5.1 times in ordinary play, 2.3 times for the careful player |
-| Researching beats only retraining | Higher median score | 44–45% higher | 69–70% higher |
+| Focus used per quarter after launch without gigs, careful player | At least 2 | **Missed**, narrowly: 1.9 | **Missed**: 1.1. It's 1.5 to 2.5 a year up to 2020, then falls away |
+| Quarters after launch with nothing but gigs or no action, careful player | 5% or less | 0–1% | **Missed**: 37%, nearly all of it after 2022 |
+| The same, player who knows the best architecture | 10% or less | 0% | **Missed**: 42% |
+| Selling in both markets and in one are both worth doing | Within 25% on median score | Within 3% in ordinary play. **Missed** by the careful player: 1.5 times | **Missed** by both: 3.9–4.0 times in ordinary play, 2.1–2.2 times for the careful player |
+| Researching beats only retraining | Higher median score | 44–45% higher | 2.2 times |
 | Starting with the wrong technique isn't ruinous | Best and worst within 25% on median score | Within 5% | Within 2% |
-| Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.5–0.9% lower, so they are level |
-| Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | 0.3–0.5% lower, only just met |
-| Trying every modality isn't best | Lower median score than the best focused strategy | n/a | 10–11% lower |
+| Following the readings beats any fixed order | Higher median score | 0.7–1.4% higher | **Missed**: 0.2–0.8% lower, so they are level |
+| Launching everything as soon as possible isn't best | Lower median score than the careful player | 0.4–1.4% lower | **Missed**: from 1.2% lower to 0.1% higher, so they are level |
+| Trying every modality isn't best | Lower median score than the best focused strategy | n/a | 2.5–3.0% lower |
 | Part 1's claims about experimenting still hold | `tests/balance.test.ts` passes | Pass | Pass |
 
 A scripted player only does what it's told, so these can show that the game offers choices, not that they're fun.
@@ -149,8 +149,8 @@ A scripted player only does what it's told, so these can show that the game offe
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
-- **An empty last two years.** There's little left to do from 2023 for a company that stays with text. One that adds a single modality still has nothing but gigs in 8–14% of the quarters of 2023 and about half of those of 2024. Only one that goes into three or four stays busy. If people find that dull, shorten the game or give late techniques.
-- **Video is the obvious choice.** It scores about 40% more than staying with text, where images and audio score 12–16% more. If people all go for it, lower the video studio's demand first: at 1 instead of 1.5 it's worth about 24% more than text, and at 0.75 about the same as images.
+- **An empty last two years.** There's little left to do from 2023 for a company that stays with text. One that adds a single modality has nothing but gigs in 1–11% of the quarters of 2023, but about two thirds of those of 2024. Nobody has much to do in 2025 and 2026: even one that tries everything has nothing but gigs in 64% and 86% of the quarters. If people find that dull, shorten the game or give late techniques.
+- **Video is the obvious choice.** It scores about 35% more than staying with text, where images and audio score 11–15% more. If people all go for it, lower the video studio's demand first: when the game ended in 2024, at 1 instead of 1.5 it was worth about 24% more than text, and at 0.75 about the same as images.
 - **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.
 - **The training bet gets lost.** If techniques outweigh training, the heart of the game goes. A breakthrough is worth about as much as doubling the size of a run with the best architecture, and should never be worth much more.

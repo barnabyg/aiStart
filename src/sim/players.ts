@@ -237,7 +237,7 @@ interface Plan {
 
 type Favours = "training" | "serving";
 
-/** How far ahead of the best rival a model has to be before a player that favours one side leaves it alone, and the fewest quarters between its runs. The best of 72 settings between the two. */
+/** How far ahead of the best rival a model has to be before a player that favours one side leaves it alone, and the fewest quarters between its runs. The best of 36 settings for each. */
 const FAVOURS: Record<Favours, { content: number; gap: number }> = { training: { content: 3, gap: 2 }, serving: { content: 14, gap: 2 } };
 
 const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, rounds: 2, raiseUpTo: 550, study: byReadings };
