@@ -20,7 +20,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 |---|---|---|
 | **Time** | 40 quarters, 2017–2026 | |
 | **Research** | Experiments with architectures; six techniques, and Update | Data, open source |
-| **Products** | The API, Chat, command line coding, GUI coding, an image generator, a voice assistant and a video studio, side by side | Pricing |
+| **Products** | The API, Chat, command line coding, GUI coding, agents, an image generator, a voice assistant and a video studio, side by side | Pricing |
 | **Modalities** | Text, images, audio and video | Robotics |
 | **Rivals** | A steadily rising frontier in each modality; rivals that adopt techniques | Named rivals that act on their own |
 | **Money** | Up to three funding rounds; compute that gets cheaper to rent, but for one shortage; machines of your own to serve customers or train on, and to sell when money is short; customers who need more compute every quarter from 2023, when there's only so much to rent | |
@@ -144,11 +144,12 @@ A **product** is something you sell in a market. You can sell several at once.
 | **Chat** | Consumer | – | 1.0 |
 | **Command line coding** | Enterprise | A score of at least 25, and tool use | 0.4 |
 | **GUI coding** | Consumer | A score of at least 30, and tool use | 0.4 |
+| **Agents**, from Q1 2024 | Enterprise | A score of at least 55, tool use and reasoning effort | 1.2 |
 
 GUI coding is aimed at people who would rather describe an app than open a terminal, which is why it sits in the Consumer market.
 
-- **The coding products are locked** until a single model meets their needs, and Launch says what's missing. The score is the benchmark score you can see, never true capability. Tool use is needed however weak it turns out to be.
-- A coding product runs only on models that meet its needs. Models never lose a technique or a score, so one on sale always has a model.
+- **The coding products and agents are locked** until a single model meets their needs, and Launch says each thing that's missing. The score is the benchmark score you can see, never true capability. A technique is needed however weak it turns out to be.
+- A product with needs runs only on models that meet them. Models never lose a technique or a score, so one on sale always has a model.
 
 - Each researcher beyond the second makes compute go 10% further, in experiments and in training.
 - **Every product needs an engineer** who has already started. Each engineer beyond that adds 25% to the revenue of all products, up to 50%.
@@ -157,18 +158,32 @@ GUI coding is aimed at people who would rather describe an app than open a termi
 - The board and investors look at total revenue.
 - Fixed overhead is $20k a quarter, so the starting team burns $150k. Each cluster of machines adds $50k.
 
+### Agents
+
+Agents do whole jobs by themselves. They're the biggest text product, and the hungriest.
+
+- **Nobody can make them before Q1 2024.** A headline says when they can. Until then neither Launch nor anything about techniques mentions them. The headline uses no dice, so a seed keeps everything else it had.
+- **The same sales take three times the compute of other products.** That counts in [what customers need](#what-customers-need), so once compute is short, selling agents turns away customers of everything else too. Agents lose the same share of sales as the rest.
+- **They cost no more money to serve.** The bill is the same share of revenue as for any product, more at high effort and less with efficient serving. Launch says both before you commit.
+- They need reasoning effort in the model, but can be sold at normal effort like anything else.
+- They belong to text, so they don't count as another modality. Images, audio and video add nothing to them.
+- Rivals' techniques, spare engineers and takeoffs affect them as they do any other product.
+- Taking them off sale before a big run and bringing them back afterwards costs a focus and $60k each time.
+
+A product's needs are in `NEEDS`, as a score and a list of techniques. When it opens and how much compute it takes are `opens` and `compute` in `PRODUCTS`. In the rules, `openProducts` lists what anyone can sell by now, and `appetite` says how many times the usual compute a product's customers take.
+
 ## Research
 
 Research gives you a way to compete besides a bigger training run. A **technique** is know-how that makes your models better at some products, cheaper to run or cheaper to train.
 
-| Technique | API | Chat | Command line coding | GUI coding | Also |
-|---|---|---|---|---|---|
-| **Learning from feedback** | Half | Full | – | Half | |
-| **Longer context** | Half | – | Full | Half | |
-| **Reasoning effort** | Half | Half | Full | Half | Only at high effort, which costs more to serve |
-| **Tool use** | – | – | Half | Full | Both coding products need it, even if it's a dead end |
-| **Efficient serving** | – | – | – | – | Cuts serving cost for everything you sell |
-| **Efficient training** | – | – | – | – | Makes every experiment and run go further |
+| Technique | API | Chat | Command line coding | GUI coding | Agents | Also |
+|---|---|---|---|---|---|---|
+| **Learning from feedback** | Half | Full | – | Half | – | |
+| **Longer context** | Half | – | Full | Half | Half | |
+| **Reasoning effort** | Half | Half | Full | Half | Half | Only at high effort, which costs more to serve. Agents need it, even if it's a dead end |
+| **Tool use** | – | – | Half | Full | Full | Both coding products and agents need it, even if it's a dead end |
+| **Efficient serving** | – | – | – | – | – | Cuts serving cost for everything you sell |
+| **Efficient training** | – | – | – | – | – | Makes every experiment and run go further |
 
 - A project takes three steps, with at most one step per project each quarter.
 - Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two.
@@ -323,7 +338,7 @@ Serving customers takes compute as well as money. **A dollar of serving cost tak
 | At 14% | 1.00 | 1.48 | 2.50 | 4.23 | 7.14 |
 
 - **The bill in money doesn't grow with it.** Serving stays a share of revenue. So a company that owns no machines gets the same results whatever its rate, until it runs into [the limit](#the-limit-on-compute).
-- What's on sale, high effort and efficient serving change what customers need exactly as they change what serving costs.
+- What's on sale, high effort and efficient serving change what customers need exactly as they change what serving costs. The one exception is [agents](#agents), whose customers take three times the compute for the same money.
 - **Your own machines cover the share of the bill that they cover of the need.** If customers need 500k of compute and your machines give 250k, they pay for half of what serving costs. Until Q1 2023 that comes to a dollar for each unit, as it always did.
 - From Q1 2023 the [view of compute](#screen) shows what customers needed last quarter and how that has changed. It counts only what's still on sale, at the effort it's sold at now.
 
@@ -448,6 +463,7 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 - **… and buys machines in 2017** also buys a cluster straight after its first raise, in Q3 2017, and asks for $1.1M instead of $550k to pay for it.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. The last two never raise money, which suits them best, so they never get the fourth focus.
 - **… and adds images** starts on images as soon as they open: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. **Adds audio** and **adds video** do the same with those, aiming 30 points ahead. **Adds images and video** does both, and **tries everything** does all three. Every other player sticks to text.
+- **… and sells agents** launches them in the first quarter it can, unless the compute they take would earn more from everything else. It takes them off sale when that comes to more than a launch costs. Every other player leaves them alone.
 - **Ordinary play** is closer to someone's first few games. It experiments as carefully, but never researches, sells only what any model can run, takes no notice of a shortage and doesn't plan for the end.
 
 | Strategy | Bankrupt | Ousted | Median score | Top 10% score | Found the scaler | Focus used per quarter after launch | Without gigs | Quarters after launch with no action | Or nothing but gigs |
@@ -473,6 +489,7 @@ The settings are `clusterPrice`, `clusterUpkeep`, `clusterCompute`, `clusterAgei
 |   … and adds video | 1% | 7% | 195,405 | 275,175 | 74% | 3.7 | 1.4 | 0% | 28% |
 |   … and adds images and video | 1% | 37% | 110,043 | 235,131 | 74% | 3.7 | 1.9 | 0% | 16% |
 |   … and tries everything | 2% | 46% | 17,729 | 183,273 | 74% | 3.7 | 2.3 | 0% | 9% |
+|   … and sells agents | 1% | 5% | 176,582 | 248,102 | 74% | 3.7 | 1.1 | 0% | 35% |
 |   … and launches everything at once | 1% | 5% | 163,739 | 207,408 | 74% | 3.7 | 1.1 | 0% | 36% |
 |   … and researches learning from feedback first | 1% | 4% | 166,229 | 208,923 | 74% | 3.7 | 1.0 | 0% | 39% |
 |   … and researches longer context first | 1% | 5% | 163,959 | 207,837 | 74% | 3.7 | 1.1 | 0% | 39% |
@@ -601,6 +618,20 @@ These are the targets for the limit on compute, on two sets of 5,000 games. No p
 - **The last three have one cause: the players take no notice of their customers when they train.** They were written when compute never ran out, so once they have the cash they take all there is. In the first 2,000 games, about 99% of the boards that lost patience with them from 2023 on did so after a quarter that turned nearly everyone away. Each modality wants a run of its own, and three of those in a row is all a board will stand.
 - **The careful player's rare bankruptcies are the same mistake.** It's bankrupt in just under 1% of games, three quarters of those since 2023. All of these came in the quarter of a run that left too little cash to pay the bills without the sales it gave up, having counted on 60% of them. Train would have said "Bet the company" every time. So the rules warned of it, and nobody was listening.
 - **2025 and 2026 are as empty as 2024.** The careful player has nothing but gigs in 92% of the quarters of each.
+
+### Selling agents
+
+Measured with the player that sells them, against the careful player it's based on, on two sets of 5,000 games. How it sells them comes from the first 1,000 of each. The figures are where the tuning starts.
+
+| Check | Target | Measured | |
+|---|---|---|---|
+| Selling agents compared with leaving them alone, careful player | Higher median, by no more than 1.5 times | 1.07–1.08 times: 174,100–176,600 against 163,300–164,200 | Met |
+| Lost | No target was set | 5.7–5.8%, the same as without them | |
+| Launches them as soon as it can * | In nearly every game | In 79–80% of all games. Nine in ten of those launch in Q1 2024 | Met |
+
+- **They fill the pool.** The player turns customers away in 23–25% of the quarters of 2025 and 48–53% of those of 2026. Without agents it's 8–9% and 18–19%.
+- **It matters when to stop.** A player that never takes them off sale has a lower median than one that never sells them: 153,400 against 164,500, on 1,000 games.
+- **Nobody switched them off and on around runs.** The player launched them once a game and never brought them back. It took them off sale in about four games in ten, nearly always in 2026 and three times in four in the very last quarter. It doesn't look for the trick, though, so this doesn't show that the trick isn't worth it.
 
 ### The last $1M
 
@@ -787,7 +818,7 @@ One page, no scrolling between decisions:
 - **Left, between them:** until 2023, your machines, once you've bought some: how many clusters, the compute they give and how much of it jobs have taken this quarter, what they cost, what they saved on serving last quarter, any on their way, and a button to [sell one](#selling-them) that says what it would fetch. That's two lines at 1280×720, and two more while the button is open, which the evidence board gives up. Until you've bought some it takes no room. **From Q1 2022 it becomes the view of compute**, which everyone sees. For a year it gives the rule for [the limit](#the-limit-on-compute). From Q1 2023 it has three figures, and never more: the pool, what customers needed last quarter with how that compares with the quarter before, and what that leaves, or the share of customers being turned away. They change as you train, retire or turn down effort. Then come the rules for how the limit and usage grow, and all of the above for anyone with machines. That's three lines at 1280×720, or four with machines. The office gives up some height for it there, and its type is narrower, so that all six techniques still fit on the evidence board.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, and the player judges the slopes by eye. It shows one modality at a time, and once images open there's a button for each. The axis is size, or what each size counts as for video and once efficient training is finished. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. A finished technique says so in place of its progress. Opening an action turns the board to the view that bears on it. On short screens Research leaves it to that view to say how strengths are dealt.
 - **Centre:** available actions and remaining focus. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Experiment leaves that out once you have machines, to make room for the choice of [what they do](#using-them-on-a-run), which sits under the slider in both. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, or from 2023 to all the compute that's left, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. From 2023 the line after that says how many [customers the size would turn away](#turning-customers-away), in red if it's any. Train also shows the [likely score](#the-likely-score) and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
-- **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all seven products at 1366×768. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open.
+- **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all eight products at 1280×720. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open. So does the note about spare engineers and serving costs while you're setting its effort. Agents join the list, here and under Launch, once anyone can sell them.
 - **Overlay:** the training run. Beside the curve are the machines doing it, drawn as in the office: tall dark racks for what's rented, orange cabinets for as many of your own clusters as it uses, or both.
 - **The end:** opens at the top, with the score and what was true all along, including how fast usage grew and how many customers were turned away, and the keyboard starts at its title. The button that starts another company is at the bottom.
 
@@ -817,6 +848,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | First finished technique | The last step of the first technique; names it, but looks the same however strong it is |
 | First launch | First launch; offices or homes light up, depending on the market |
 | First coding product | First launch of either; the customer goes to sleep while it fixes a bug or builds an app |
+| First agents | First launch of agents; asked for lunch, they order ten years of it, and the cat starts on Thursday |
 | A market takes off | The first time the player is told that a market they sell in has taken off; the queue is made of that market's customers |
 | In the black | The first quarter in which sales, after serving costs, cover the running costs; consulting doesn't count |
 | The board arrives | The first raise; the pile of money matches the amount |
