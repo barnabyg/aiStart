@@ -15,20 +15,17 @@ export function offerLine(g: Game): string {
   return `A cloud giant offers ${amount()} of compute a quarter for ${dates}, with no rent to pay. It wants ${percent(C.dealShare)} of the company, which would take your share from ${percent(g.stake)} to ${percent(stakeAfterDeal(g))}. Runs take it before anything you rent, and customers get the rest. What's left over each quarter is lost. You can't sell the deal or end it early.${short}`;
 }
 
-/** When a deal that's been signed gives its compute: all of it before it starts, and then only how long is left. */
-function when(g: Game): string {
-  const { first, last } = dealDates(g.deal!.signed);
-  return `${g.quarter < first ? `from ${quarterName(first)} ` : ""}to the end of ${quarterName(last)}`;
-}
+/** The first and last quarters in which a deal that's been signed gives its compute. */
+const datesOf = (g: Game) => dealDates(g.deal!.signed);
 
 /** What to say once it's signed. */
-export const signedNews = (g: Game) => `You've signed, and own ${percent(g.stake)}. The cloud deal gives ${amount()} of compute a quarter ${when(g)}.`;
+export const signedNews = (g: Game) => `You've signed, and own ${percent(g.stake)}. The cloud deal gives ${amount()} of compute a quarter from ${quarterName(datesOf(g).first)} to the end of ${quarterName(datesOf(g).last)}.`;
 
 /** What the view of compute says of it, in a few words, as there's no room there for another line. Empty without a deal, or once it's over. */
 export function dealView(g: Game): string {
   if (!g.deal || g.quarter > dealDates(g.deal.signed).last) return "";
-  const used = dealGave(g);
-  return `<p>Cloud deal: <b>${amount()}</b>${used ? `, ${compute(used)} in use,` : ""} ${when(g)}.</p>`;
+  const used = dealGave(g), { first, last } = datesOf(g);
+  return `<p>Cloud deal: <b>${amount()}</b>${used ? `, ${compute(used)} in use,` : ""} ${g.quarter < first ? `${quarterName(first)} ` : ""}to ${quarterName(last)}.</p>`;
 }
 
 /** What to say when a quarter that was the deal's last has ended. Otherwise empty. */

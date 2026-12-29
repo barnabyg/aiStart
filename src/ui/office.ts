@@ -3,9 +3,9 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { arrivedClusters, bestModel, clustersAtWork, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
+import { arrivedClusters, bestModel, centresAtWork, clustersAtWork, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
-import { people, score } from "./format.ts";
+import { listed, people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { Live, still } from "./motion.ts";
@@ -333,26 +333,30 @@ function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit
 
 export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind";
 
-/** What's at work on a run: racks for the compute it rents, and as many of the company's own clusters as it takes any from. */
-/** `deal` says that some of the racks are the cloud giant's. */
-export interface RunRoom { racks: number; owned: number; deal?: boolean }
+/**
+ * What's at work on a run: racks for the compute it rents, and as many of the company's own clusters and data centres as it
+ * takes any from. `deal` says that some of the racks are the cloud giant's.
+ */
+export interface RunRoom { racks: number; owned: number; centres?: number; deal?: boolean }
 
 export function roomFor(g: Game): RunRoom {
   const run = g.run!;
   // The cloud deal's racks look like any others that aren't the player's own.
   const others = rentedFor(run) + (run.byDeal ?? 0);
-  return { racks: others ? racksFor(others) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(run.byDeal && { deal: true }) };
+  const centres = run.byMachines ? centresAtWork(g, run.byMachines) : 0;
+  return { racks: others ? racksFor(others) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(centres && { centres }), ...(run.byDeal && { deal: true }) };
 }
 
-export const describeRoom = ({ racks, owned, deal }: RunRoom) => {
+export function describeRoom({ racks, owned, centres = 0, deal }: RunRoom): string {
+  const own = [owned && "machines", centres && `data centre${centres > 1 ? "s" : ""}`].filter((x) => x !== 0);
   const others = deal ? "the cloud giant's racks" : "rented racks";
-  return `${!owned ? others[0]!.toUpperCase() + others.slice(1) : racks ? `Your own machines and ${others}` : "Your own machines"} at work on the run.`;
-};
+  return `${own.length ? `Your own ${listed([...own, ...(racks ? [others] : [])])}` : others[0]!.toUpperCase() + others.slice(1)} at work on the run.`;
+}
 
 /** The machines doing the work, beside the training curve. */
-export function machineRoom({ racks, owned }: RunRoom, mood: () => RunMood): Scene {
-  // The company's own stand in rows of three, in front of any racks. As in the office, there's room for six.
-  const own = Array.from({ length: Math.min(owned, 6) }, (_, i) => ({ x: 0.2 + (i % 3) * 1.15, y: (racks ? 1.65 : 0.6) + Math.floor(i / 3) * 0.95 }));
+export function machineRoom({ racks, owned, centres = 0 }: RunRoom, mood: () => RunMood): Scene {
+  // The company's own stand in rows of three, in front of any racks. As in the office, there's room for six, which a data centre fills by itself.
+  const own = Array.from({ length: Math.min(owned + centres * 6, 6) }, (_, i) => ({ x: 0.2 + (i % 3) * 1.15, y: (racks ? 1.65 : 0.6) + Math.floor(i / 3) * 0.95 }));
   const across = Math.max(racks, Math.min(own.length, 3)), width = across * 1.15 + 1.6;
   return {
     length: 0, night: true, sky: "transparent", centre: [width / 2, 1.6, 0.8], size: [250, 150], alt: "",

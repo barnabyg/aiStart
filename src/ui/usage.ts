@@ -13,8 +13,17 @@ import { compute, money, percent, portion, quarterName } from "./format.ts";
 const rates = C.usageRates.map(percent).join(", ").replace(/, ([^,]*)$/, " or $1");
 const growth = percent(C.rentLimitGrowth);
 const warning = () => `From ${quarterName(C.usageFrom)} you can rent at most ${compute(C.rentLimit)} a quarter, for runs and customers together. That grows ${growth} a quarter. What the same sales need grows faster.`;
-/** The last remark makes way for the cloud deal, so that both fit in the lines there are. */
-const rule = (g: Game) => `You can rent ${compute(rentLimit(g.quarter))} this quarter, and ${growth} more each quarter. The same sales need ${rates} more.${dealView(g) ? "" : " Nobody says which."}`;
+const usageRule = `The same sales need ${rates} more. Nobody says which.`;
+/**
+ * The rules for how the limit and usage grow. The cloud deal and data centres need the room, so with either of those on
+ * show the rules are a hover or a tab away. They're read out in full to a screen reader.
+ */
+function rule(g: Game): string {
+  const most = `You can rent ${compute(rentLimit(g.quarter))}`;
+  if (!dealView(g) && !g.centres.length) return `${most} this quarter, and ${growth} more each quarter. ${usageRule}`;
+  const all = `You can rent ${growth} more each quarter. ${usageRule}`;
+  return `${most}. <span class="hint" tabindex="0" role="note" aria-label="${all}" data-tip="${all}">How needs grow</span>.`;
+}
 
 /** What the customers of everything still on sale needed in the quarter just ended, and how that compares with the one before it if nothing has changed since. */
 function needed(g: Game): string {
@@ -33,10 +42,10 @@ const figure = (name: string, value: string, cls = "") => `<div><dt>${name}</dt>
  * will be, and before that only what the player's own machines give, if they have any. It's brief, as the evidence board
  * below needs the room.
  */
-export function computeView(g: Game, selling = false): string {
+export function computeView(g: Game, selling = false, sellingCentre = false): string {
   if (g.quarter < C.limitNotice) return machinesView(g, selling);
   const sheet = (inside: string) => `<section class="sheet owned compute"><h2 id="compute" tabindex="-1">Compute</h2>
-    ${[inside, dealView(g), machinesLine(g, selling)].filter(Boolean).join(" ")}</section>`;
+    ${[inside, dealView(g), machinesLine(g, selling, sellingCentre)].filter(Boolean).join(" ")}</section>`;
   if (!limited(g)) return sheet(`<p class="quiet">${warning()}</p>`);
   const { share } = shortfall(g);
   const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(poolLeft(g) - needFor(g))}</b>`);

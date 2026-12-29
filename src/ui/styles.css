@@ -85,9 +85,11 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 /* The figures share the heading's line for as long as they fit. */
 .compute { font-stretch: 86%; }
 .compute dl, .compute dt, .compute dd { display: inline; }
-.compute dl div { display: inline-block; margin-right: 7px; }
+.compute dl div { display: inline-block; margin-right: 5px; }
 .compute dl::after { content: "\A"; white-space: pre; }
 .owned .link { padding: 0; font-size: inherit; line-height: inherit; }
+.hint { border-bottom: 1px dotted; cursor: help; }
+.owned .link + .link { margin-left: 8px; }
 .owned .detail { grid-template-columns: 1fr auto; align-items: center; margin-top: 5px; padding: 5px 8px; background: var(--wash); }
 .owned .detail p { display: block; font-size: 13px; }
 .owned .primary { padding: 6px 12px; font-size: 14px; }
