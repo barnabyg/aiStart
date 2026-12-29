@@ -213,7 +213,7 @@ export const CONFIG = {
   /** The sizes a data centre comes in, which is the compute it gives in its first quarter. It ages as a cluster does, and sells for the same share of its price. */
   centreSizes: [2500, 5000, 10000],
   /** What each unit of that costs to build, half when it's ordered and half when it arrives, and to run each quarter from then on. */
-  centrePrice: 4,
+  centrePrice: 4.5,
   centreUpkeep: 0.1,
   /** The first quarter in which one can be ordered, Q1 2023, and how many quarters it takes to arrive. */
   centreFrom: 25,

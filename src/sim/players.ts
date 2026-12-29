@@ -5,9 +5,9 @@
 import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
-  apply, appetite, arrivedCentres, baseServingCost, bestModel, betterOnRun, blocked, burn, centrePrice, clusterPrice, comingCentres, computePrice, consultFee, dealCompute, dealGave, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, fullShare,
-  halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextToSell, onSale, openModalities, poolLeft, projectLimit, projectOf, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
-  shareAt, shortfall, sizeFor, spareEngineers, spareNextQuarter, spikeChance, stepCost, trueCapability,
+  apply, appetite, arrivedCentres, baseServingCost, bestModel, betterOnRun, blocked, boardSales, burn, centrePrice, centreResale, centreUpkeep, clusterPrice, comingCentres, computePrice, consultFee, contractsIn, dealCompute, dealGave, effectiveSize, engineerBoost, everSold, feesPaid, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, fullShare,
+  halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextToSell, noSigning, offerNow, onSale, openModalities, poolLeft, projectLimit, projectOf, promised, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
+  shareAt, shortfall, signingMakes, sizeFor, spareEngineers, spareNextQuarter, spikeChance, stepCost, trueCapability, wouldBreak,
 } from "./game.ts";
 import type { Action, Cluster, Game, Model, TrainingRun } from "./game.ts";
 import { Rng } from "./rng.ts";
@@ -230,12 +230,15 @@ interface Plan {
    */
   owns?: "when it pays" | "from 2017";
   /**
-   * Builds data centres: one at a time, once it expects to need more compute than it can get and has the money for both payments. Or
-   * the biggest there is whenever it can make the first payment, again and again or only once. Without this it never builds.
+   * Builds data centres: one at a time, and only with the money for both payments, either once it expects to need more compute than it can get
+   * or when one should bring in more than it costs. Or the biggest there is whenever it can make the first payment, again and again or only once.
+   * Without this it never builds.
    */
-  builds?: "when short" | "biggest" | "biggest, once";
+  builds?: "when short" | "when it pays" | "biggest" | "biggest, once";
   /** Takes the cloud deal as soon as it's offered. Without this it never does. */
   deals?: boolean;
+  /** Signs big customers' contracts: those it should be better off with once everything they cost is counted, or every one it can. Without this it signs none. */
+  signs?: "what pays" | "everything";
   /** Who gets the compute once there's only so much of it, whatever that costs the other. Without this it weighs the two. */
   favours?: Favours;
   /** Tests the other architectures again once there's only so much compute, if its own can't keep up with the best rival. */
@@ -308,14 +311,24 @@ function computeIn(g: Game, quarter: number): Compute {
   return { rent, own: now ? (limited(g) ? poolLeft(g) - rent : 0) : machineCompute(then) + dealCompute(then) };
 }
 
-/** What there should be to sell in some quarter: the size of each product's market, its best rival, and the compute a dollar of serving takes. */
-interface Outlook { quarter: number; market: Record<ProductId, number>; rival: Record<ProductId, number>; usage: number; compute: Compute }
+/** What nobody has been promised of the compute still to be had this quarter. Everyone here who signs contracts means to keep them. */
+const unpromised = (g: Game) => Math.max(0, poolLeft(g) - promised(g));
+
+/** What contracts signed so far should leave in some quarter: what they pay less the rent, and the compute they don't take. They have the company's own first. */
+function promisesIn(g: Game, quarter: number, { rent, own }: Compute): { pay: number; left: Compute } {
+  const then = { ...g, quarter }, size = promised(then), owned = Math.min(size, own), rented = Math.min(size - owned, rent);
+  return { pay: contractsIn(then).reduce((sum, c) => sum + c.fee, 0) - rented * computePrice(then), left: { rent: rent - rented, own: own - owned } };
+}
+
+/** What there should be to sell in some quarter: the size of each product's market, its best rival, the compute a dollar of serving takes, and what contracts pay and the compute they leave. */
+interface Outlook { quarter: number; market: Record<ProductId, number>; rival: Record<ProductId, number>; usage: number; pay: number; compute: Compute }
 
 function outlookFor(g: Game, quarter: number): Outlook {
   const then = { ...g, quarter };
   const each = (of: (id: ProductId) => number) => Object.fromEntries(PRODUCT_IDS.map((id) => [id, of(id)])) as Record<ProductId, number>;
+  const { pay, left } = promisesIn(g, quarter, computeIn(g, quarter));
   return {
-    quarter, usage: usageIn(g, quarter), compute: computeIn(g, quarter),
+    quarter, usage: usageIn(g, quarter), pay, compute: left,
     market: each((id) => marketSize(then, id, false) * timesSize(g, PRODUCTS[id].market, quarter)), rival: each((id) => rivalQuality(then, id)),
   };
 }
@@ -350,15 +363,15 @@ function demandOver(g: Game, quarters: Outlook[]): Demand[][] {
   });
 }
 
-/** What the better of those should make after serving, with this much compute left for customers. In the last quarter it counts what investors make of it too. */
-function makes(g: Game, { quarter, compute }: Outlook, demand: Demand[], { rent, own } = compute): number {
+/** What the better of those should make after serving, and contracts with them, with this much compute left for customers. In the last quarter it counts what investors make of it too. */
+function makes(g: Game, { quarter, pay, compute }: Outlook, demand: Demand[], { rent, own } = compute): number {
   const last = quarter === C.quarters;
   let most = -Infinity;
   for (const { wanted, bill, need } of demand) {
     const served = need > rent + own ? (rent + own) / need : 1;
     most = Math.max(most, (wanted - bill) * served + bill * Math.min(served, need ? own / need : 0) + (last ? C.valuationPerRevenue * wanted * served : 0));
   }
-  return most + (last ? C.valuationPerLead * Math.max(0, (bestModel(g)?.score ?? 0) - frontierAt(quarter) + C.leadOffset) : 0);
+  return most + pay + (last ? C.valuationPerLead * Math.max(0, (bestModel(g)?.score ?? 0) - frontierAt(quarter) + C.leadOffset) : 0);
 }
 
 /** The same over all of those quarters. */
@@ -402,24 +415,29 @@ function worthSelling(g: Game, wants: Wants, ahead = outlooks): Modality[] {
   return sets.map((set) => ({ set, earns: earns(set) })).reduce((a, b) => (b.earns > a.earns ? b : a)).set;
 }
 
+/** Whether it could start a run of some kind now. A better model than it has can wait until compute is back to its usual price, and its first text model isn't one to weigh. */
+const canTrain = (g: Game, modality: Modality) => g.quarter < C.quarters && g.focus >= FOCUS_COST.train && (bestModel(g, modality) ? !inShortage(g) : modality !== "text");
+
 /** How finely it tells scores apart when it plans ahead. */
 const SCORE_STEP = 1.5;
 
 /**
  * The size of run that should do most for the company if it starts now, or 0 if it should do better without one this quarter,
- * and how much better it is than that. It works back from the last quarter to what having a model of each score would be worth from
- * then on, with whatever it should train to replace it. Each quarter it sets what a run could add against its rent and the customers turned away.
+ * how much better it is than that, and what the rest of the game should bring in with it. It works back from the last quarter to what having a model
+ * of each score would be worth from then on, with whatever it should train to replace it. Each quarter it sets what a run could add against its rent and
+ * the customers turned away. No run is so big that it breaks a promise.
  */
-function weighRun(g: Game, family: Family, modality: Modality, cash: number, wants: Wants): { size: number; gain: number } {
+function weighRun(g: Game, family: Family, modality: Modality, cash: number, wants: Wants): { size: number; gain: number; total: number } {
   const quarters = outlooks(g);
   // From the most there is down to the smallest run, in steps small enough to find about the best, and the most it can do now.
-  const sizes = [sizeFor(g, Math.max(0, cash))];
+  const sizes = [Math.min(unpromised(g), sizeFor(g, Math.max(0, cash)))];
   for (let size = Math.max(...quarters.map(({ compute }) => compute.rent + compute.own)); size >= C.trainMinSize; size /= 1.3) sizes.push(size);
   const has = bestModel(g, modality)?.score ?? -Infinity;
   const runs = sizes.filter((size) => size >= C.trainMinSize).map((size) => ({ size, could: outcomes(g, family, size, modality) }));
   const scores = runs.flatMap(({ could }) => could.map((o) => o.score));
   const top = Math.max(...scores);
-  if (!(top > has + 1)) return { size: 0, gain: 0 };
+  if (!(top > has + 1)) return { size: 0, gain: 0, total: makesOver(g, quarters) };
+  const now = canTrain(g, modality);
   /** The company as it is, and then with a better and better model. */
   const from = Math.max(has, Math.min(...scores) - SCORE_STEP);
   // A good enough model may be worth giving up another modality for.
@@ -434,13 +452,14 @@ function weighRun(g: Game, family: Family, modality: Modality, cash: number, wan
   const income = Math.max(0, makes(g, quarters[0]!, demands[0]![0]!));
   /** What each level is worth from the quarter after on. */
   let after = levels.map(() => 0);
-  let best = { size: 0, gain: 0 };
+  let best = { size: 0, gain: 0, total: 0 };
   for (const [wait, outlook] of [...quarters.entries()].reverse()) {
     const { compute } = outlook, price = computePrice(g) * (1 - C.computePriceFall) ** wait;
     const demand = demands.map((d) => d[wait]!);
     const value = levels.map((then, i) => makes(then, outlook, demand[i]!) + after[i]!);
     const next = [...value];
     for (const [run, { size }] of runs.entries()) {
+      if (!wait && !now) break;
       const rented = Math.min(size, compute.rent), cost = rented * price;
       if (size > compute.rent + compute.own || cost > cash + wait * income / 2) continue;
       const left = { rent: compute.rent - rented, own: compute.own - (size - rented) };
@@ -449,12 +468,12 @@ function weighRun(g: Game, family: Family, modality: Modality, cash: number, wan
         let worth = -cost;
         for (const o of could[run]!) worth += o.chance * during[Math.max(level, o.level)]!;
         if (worth > next[level]!) next[level] = worth;
-        if (!wait && worth - value[0]! > best.gain) best = { size, gain: worth - value[0]! };
+        if (!wait && worth - value[0]! > best.gain) best = { size, gain: worth - value[0]!, total: 0 };
       }
     }
     after = next;
   }
-  return best;
+  return { ...best, total: after[0]! };
 }
 
 /**
@@ -486,7 +505,7 @@ function agentsAdd(g: Game): number {
       earns += sold * (g.quarter === C.quarters ? 1 : 1 - cost);
       needs += sold * cost * appetite(id) * usageIn(g, g.quarter);
     }
-    return earns * Math.min(1, poolLeft(g) / needs);
+    return earns * Math.min(1, unpromised(g) / needs);
   };
   const others = g.products.map((p) => p.id).filter((id) => id !== "agents");
   return brings([...others, "agents"]) - (others.length ? brings(others) : 0);
@@ -523,6 +542,8 @@ function chanceOfTakeoff(g: Game, market: Market): number {
  */
 const wholeGame = (plan: Plan) => (t: Table) => {
   const last = t.g.quarter === C.quarters;
+  /** What it has planned this quarter for the company as it was at the time. */
+  const plans = new Map<Game, ReturnType<typeof weighRun>>();
   /** The modalities worth selling in, going by the models it has now. */
   let sells: Modality[] = [];
   /** Only some plans mean to sell agents, and one in one market keeps to the one it's in. */
@@ -548,11 +569,15 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     train();
     for (const modality of plan.adds ?? []) workOn(modality);
     if (limited(t.g)) {
+      if (plan.rethinks) rethink();
       if (plan.builds) build();
       if (plan.deals) t.try({ type: "deal" });
-      if (plan.rethinks) rethink();
+      sign();
+      const { models } = t.g;
       if (plan.favours) favour(plan.favours);
       else while (weigh());
+      // A better model may have been all that was missing.
+      if (t.g.models.length > models.length) sign();
     }
   }
   if (plan.oneMarket) changeMarket();
@@ -566,6 +591,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   // Not over a small loss, as bringing them back costs as much as any launch.
   if (onSale(t.g, "agents") && agentsAdd(t.g) < -C.launchCost) t.try({ type: "retire", product: "agents" });
   if (plan.owns) buyMachines();
+  // By now it knows what customers need in the quarter that investors go by.
+  if (last) sign();
   while (t.try({ type: "consult" }));
 
   /**
@@ -629,10 +656,9 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const cash = spendable(g);
     let best = { modality: "text" as Modality, size: 0, gain: 0 };
     for (const modality of openModalities(g)) {
-      const family = t.family[modality], model = bestModel(g, modality);
-      // Its first text model is for `train`, and a better one of any kind can wait until compute is back to its usual price.
-      if (!family || (model ? inShortage(g) : modality === "text")) continue;
-      const run = weighRun(g, family, modality, cash, wants);
+      const family = t.family[modality];
+      if (!family || !canTrain(g, modality)) continue;
+      const run = modality === "text" ? planned(g) : weighRun(g, family, modality, cash, wants);
       if (run.gain > best.gain) best = { modality, ...run };
     }
     return !!best.size && trainLimited(best.modality, best.size, cash);
@@ -652,10 +678,11 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   /** Orders a data centre. The sensible way is the smallest that should cover what it will be short of, or the biggest it can pay for if none would. */
   function build() {
     const { g } = t;
-    if (plan.builds !== "when short") {
+    if (plan.builds === "biggest" || plan.builds === "biggest, once") {
       if (plan.builds === "biggest" || !g.centres.length) t.try({ type: "build", size: C.centreSizes.at(-1)! });
       return;
     }
+    if (plan.builds === "when it pays") return buildIfItPays();
     const until = g.quarter + C.centreDelay + CENTRE_USED_FOR;
     if (until > C.quarters || comingCentres(g).length || !needFor(g)) return;
     const short = shortBy(until);
@@ -664,13 +691,49 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     if (short > 0 && size) t.try({ type: "build", size });
   }
 
+  /** Orders whichever data centre should bring in most beyond its price, its upkeep and what it will fetch at the end, if any should. */
+  function buildIfItPays() {
+    const { g } = t;
+    if (comingCentres(g).length) return;
+    const running = C.quarters - g.quarter - C.centreDelay + 1;
+    const gain = (size: number) => prospects(apply(g, { type: "build", size })) - prospects(g)
+      - centrePrice(size) - centreUpkeep(size) * running + centreResale({ ...g, quarter: C.quarters }, { size, ordered: g.quarter });
+    const sizes = C.centreSizes.filter((size) => centrePrice(size) <= spendable(g) && !blocked(g, { type: "build", size })).map((size) => ({ size, gain: gain(size) }));
+    const best = sizes.reduce((a, b) => (b.gain > a.gain ? b : a), { size: 0, gain: 0 });
+    if (best.size) t.try({ type: "build", size: best.size });
+  }
+
+  /** The text run it would start now. It's asked for more than once while nothing changes, and is slow to work out. */
+  function planned(g: Game): ReturnType<typeof weighRun> {
+    const plan = plans.get(g) ?? weighRun(g, t.family.text!, "text", spendable(g), wants);
+    plans.set(g, plan);
+    return plan;
+  }
+
+  /** What the rest of the game should bring in, by the same plan: its customers, the contracts it has signed, and its runs from now on. Neither the bills nor what it builds are in it. */
+  function prospects(g: Game): number {
+    return planned(g).total;
+  }
+
+  /** Signs this quarter's offer, or lets it go. To see what it's worth it plans the rest of the game with it and without. */
+  function sign() {
+    const { g } = t, offer = offerNow(g), act: Action = { type: "sign" };
+    if (!plan.signs || !offer || blocked(g, act)) return;
+    if (plan.signs === "what pays") {
+      const signed = apply(g, act), quarters = Array.from({ length: Math.min(offer.quarters, C.quarters - g.quarter + 1) }, (_, i) => g.quarter + i);
+      if (quarters.some((quarter) => wouldBreak({ ...signed, quarter, rented: quarter === g.quarter ? g.rented : 0 }).length)) return;
+      if (prospects(signed) <= prospects(g)) return;
+    }
+    t.try(act);
+  }
+
   /** Trains text whenever its model isn't far enough ahead. One side takes all it can use, and the other only what customers shouldn't need. */
   function favour(side: Favours) {
     const { g } = t;
     const model = bestModel(g), family = t.family.text!;
     const { content, gap } = FAVOURS[side];
     if (!model || inShortage(g) || model.score >= frontierAt(g.quarter) + content || g.quarter - t.lastTrained.text! < gap) return;
-    const room = poolLeft(g) - (side === "serving" ? demandOver(g, [outlookFor(g, g.quarter)])[0]![0]!.need : 0);
+    const room = unpromised(g) - (side === "serving" ? demandOver(g, [outlookFor(g, g.quarter)])[0]![0]!.need : 0);
     const size = Math.min(room, sizeToReach(g, family, frontierAt(g.quarter) + AIM), sizeFor(g, Math.max(0, spendable(g))));
     if (size >= C.trainMinSize && expected(g, family, effectiveSize(g, size)) >= model.score + 3) trainLimited("text", size, spendable(g));
   }
@@ -815,7 +878,7 @@ const anyModelRuns = (market: Market) => PRODUCT_IDS.find((id) => PRODUCTS[id].m
  * How someone might play their first few games: careful with experiments, but it leaves research
  * alone, sells only what any model can run and doesn't plan for the end.
  */
-const ordinary = (bothMarkets = false) => (t: Table) => {
+const ordinary = (bothMarkets = false, signs = false) => (t: Table) => {
   const { sizes, pick } = CAREFUL;
   if (t.g.quarter <= FAMILIES.length) {
     for (const size of sizes) t.try({ type: "test", family: FAMILIES[t.g.quarter - 1]!, size });
@@ -828,7 +891,7 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
     t.try({ type: "consult" });
     return;
   }
-  const size = Math.floor(Math.min(Math.max(1600, sizeFor(t.g, t.g.cash / 2)), sizeFor(t.g, t.g.cash - burn(t.g) * 3)));
+  const size = Math.floor(Math.min(unpromised(t.g), Math.max(1600, sizeFor(t.g, t.g.cash / 2)), sizeFor(t.g, t.g.cash - burn(t.g) * 3)));
   const model = bestModel(t.g);
   const behind = !model || model.score < frontierAt(t.g.quarter, model.modality) + 3;
   if (behind && size >= C.trainMinSize && t.g.quarter - (t.lastTrained.text ?? -9) >= 3) {
@@ -839,12 +902,21 @@ const ordinary = (bothMarkets = false) => (t: Table) => {
     t.try({ type: "launch", product: anyModelRuns(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS)) });
   }
   if (bothMarkets && t.g.products.length) for (const market of MARKETS) t.try({ type: "launch", product: anyModelRuns(market) });
+  // It goes by what Sign says of this quarter, and doesn't look any further.
+  if (signs && offerNow(t.g) && signingMakes(t.g) > 0) t.try({ type: "sign" });
   // Two to spare earn the full revenue boost.
   if (t.g.cash > burn(t.g) * 6 && t.g.engineers + t.g.arriving.engineer < (bothMarkets ? MARKETS.length : 1) + 2) t.try({ type: "hire", role: "engineer" });
   if (t.g.cash < burn(t.g) * 5) t.try({ type: "consult" });
 };
 
 const CAREFULLY = wholeGame(CAREFUL);
+
+/**
+ * Uses everything that came with the limit on compute: it weighs training against customers, builds what should pay, sells agents and chooses between
+ * contracts. It also tests the other architectures again if it falls behind, as nobody with this much to spend would stay behind. It leaves the cloud deal,
+ * which costs it more of the company than the compute is worth to one that builds.
+ */
+const EVERYTHING: Plan = { ...CAREFUL, builds: "when it pays", agents: true, signs: "what pays", rethinks: true };
 
 /** The best of all 720 orders, from 800 games in each and then 12,000 in the leaders. */
 const BEST_ORDER: TechniqueId[] = ["training", "tools", "serving", "feedback", "context", "reasoning"];
@@ -866,6 +938,7 @@ export const PLAYERS: Player[] = [
   },
   { name: "Ordinary play", quarter: ordinary() },
   { name: "  … and sells in both markets", quarter: ordinary(true) },
+  { name: "  … and signs contracts", quarter: ordinary(false, true) },
   { name: "Trusts cheap experiments", quarter: wholeGame({ ...CAREFUL, sizes: [50], pick: byCheapest }) },
   { name: "Always picks Attention", quarter: wholeGame({ ...CAREFUL, sizes: [], pick: () => "Attention", rounds: 0 }) },
   { name: "Experiments at two sizes", quarter: CAREFULLY },
@@ -895,6 +968,11 @@ export const PLAYERS: Player[] = [
   { name: "  … and builds the biggest at once, but only one", quarter: wholeGame({ ...CAREFUL, builds: "biggest, once" }) },
   { name: "  … and takes the cloud deal", quarter: wholeGame({ ...CAREFUL, deals: true }) },
   { name: "  … and sells agents", quarter: wholeGame({ ...CAREFUL, agents: true }) },
+  { name: "  … and uses everything new", quarter: wholeGame(EVERYTHING) },
+  { name: "  … and uses everything new, but signs no contracts", quarter: wholeGame({ ...EVERYTHING, signs: undefined }) },
+  { name: "  … and uses everything new, but signs every contract it can", quarter: wholeGame({ ...EVERYTHING, signs: "everything" }) },
+  { name: "  … and uses everything new, but builds one of the biggest at once", quarter: wholeGame({ ...EVERYTHING, builds: "biggest, once" }) },
+  { name: "  … and uses everything new, but sells no agents", quarter: wholeGame({ ...EVERYTHING, agents: false }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },
@@ -916,6 +994,23 @@ export interface Year {
   /** As in `Summary`, for this year alone. */
   workAfterLaunch: number | null;
   noWorkAfterLaunch: number | null;
+  /** The share of those quarters in which signing a contract was all it did, gigs aside. */
+  onlySigning: number | null;
+  /** The share of its sales that came from contracts, and of the offers it could have signed, the share it didn't. Null if there were none of either. */
+  fromContracts: number | null;
+  turnedDown: number | null;
+}
+
+export interface Signing {
+  /** Of the offers it could have signed, the share it didn't, and the share of all it sold from 2023 on that came from those it did. */
+  turnedDown: number;
+  ofSales: number;
+  /** The share of its contracts that it broke, and the share of games in which it broke any. */
+  broken: number;
+  games: number;
+  /** What that typically cost, as a share of the cash it had left to pay with, and the share of those games it lost within a year of it. Null if it broke none. */
+  penalty: number | null;
+  lost: number | null;
 }
 
 export interface Centres {
@@ -946,6 +1041,8 @@ export interface Summary {
   turnsAway: { some: number; always: number } | null;
   /** For a player that builds data centres. Null if it never ordered one. */
   centres: Centres | null;
+  /** For a player that signs contracts. Null if it never signed one. */
+  signing: Signing | null;
   /** The median score of the games in which it had settled on a weaker architecture for text by the time compute was limited. Null if there were none. */
   medianIfWrong: number | null;
   years: Year[];
@@ -956,11 +1053,12 @@ export function summarise(player: Player, games: number, from = 0): Summary {
   const wrong: number[] = [];
   const away = { some: 0, always: 0 };
   const centres = { built: 0, sunk: 0, quarters: 0, idle: 0, spare: 0, gives: 0 };
+  const signing = { signed: 0, broken: 0, games: 0, lost: 0, penalties: [] as number[] };
   const count = { bankrupt: 0, ousted: 0, finished: 0 };
   let chose = 0;
   let right = 0;
   const launched = { quarters: 0, focus: 0, gigs: 0, idle: 0, noWork: 0 };
-  const years = Array.from({ length: Math.ceil(C.quarters / 4) }, () => ({ playing: 0, affords: 0, lost: 0, quarters: 0, work: 0, noWork: 0 }));
+  const years = Array.from({ length: Math.ceil(C.quarters / 4) }, () => ({ playing: 0, affords: 0, lost: 0, quarters: 0, work: 0, noWork: 0, onlySigned: 0, sales: 0, fees: 0, offers: 0, signed: 0 }));
   for (let seed = from; seed < from + games; seed++) {
     const t = new Table(seed, player.onRun ?? rollBack);
     let afforded = 0;
@@ -987,8 +1085,15 @@ export function summarise(player: Player, games: number, from = 0): Summary {
         year.work += spent - t.g.gigs;
         if (spent === t.g.gigs) year.noWork++;
       }
-      const ending = t.g;
+      const ending = t.g, signed = ending.contracts.length > start.contracts.length;
+      if (signed && ending.focus + ending.gigs + FOCUS_COST.sign === start.focus) year.onlySigned++;
+      if (signed || !noSigning(start) || !noSigning(ending)) year.offers++;
+      if (signed) year.signed++;
       t.try({ type: "endQuarter" });
+      year.sales += boardSales(t.g);
+      year.fees += feesPaid(t.g);
+      const paid = t.g.history.at(-1)!.contracts?.penalties;
+      if (paid) signing.penalties.push(paid / Math.max(paid, t.g.cash + paid));
       if (arrivedCentres(ending).length) {
         // Customers use the cloud deal's compute first, and rent only once the company's own runs out.
         const spare = Math.max(0, freeCompute(ending) - Math.max(0, (t.g.history.at(-1)!.need ?? 0) - (dealCompute(ending) - dealGave(ending))));
@@ -1002,6 +1107,11 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     // None of the players sells one, so any it ever ordered are still there.
     if (t.g.centres.length) centres.built++;
     if (t.g.outcome === "bankrupt" && t.g.history.at(-1)!.paidOnArrival) centres.sunk++;
+    const broken = t.g.contracts.flatMap((c) => c.broken ?? []);
+    signing.signed += t.g.contracts.length;
+    signing.broken += broken.length;
+    if (broken.length) signing.games++;
+    if (t.g.outcome !== "finished" && broken.some((quarter) => t.g.quarter - quarter <= 4)) signing.lost++;
     count[t.g.outcome]++;
     scores.push(finalScore(t.g));
     if (weaker) wrong.push(finalScore(t.g));
@@ -1017,6 +1127,9 @@ export function summarise(player: Player, games: number, from = 0): Summary {
   }
   scores.sort((a, b) => a - b);
   wrong.sort((a, b) => a - b);
+  signing.penalties.sort((a, b) => a - b);
+  /** Added up over the years in which there was anything to sign. */
+  const inAll = (what: "offers" | "signed" | "sales" | "fees") => years.filter((y) => y.offers).reduce((sum, y) => sum + y[what], 0);
   return {
     name: player.name,
     bankrupt: count.bankrupt / games,
@@ -1033,6 +1146,10 @@ export function summarise(player: Player, games: number, from = 0): Summary {
       built: centres.built / games, sunk: centres.sunk / games,
       idle: centres.quarters ? centres.idle / centres.quarters : null, spare: centres.gives ? centres.spare / centres.gives : null,
     } : null,
+    signing: signing.signed ? {
+      turnedDown: 1 - inAll("signed") / inAll("offers"), ofSales: inAll("fees") / inAll("sales"), broken: signing.broken / signing.signed, games: signing.games / games,
+      penalty: signing.penalties[Math.floor(signing.penalties.length / 2)] ?? null, lost: signing.games ? signing.lost / signing.games : null,
+    } : null,
     medianIfWrong: wrong[Math.floor(wrong.length / 2)] ?? null,
     years: years.map((y, i) => ({
       year: yearOf(4 * i + 1),
@@ -1040,6 +1157,9 @@ export function summarise(player: Player, games: number, from = 0): Summary {
       lost: y.lost / games,
       workAfterLaunch: y.quarters ? y.work / y.quarters : null,
       noWorkAfterLaunch: y.quarters ? y.noWork / y.quarters : null,
+      onlySigning: y.quarters ? y.onlySigned / y.quarters : null,
+      fromContracts: y.sales ? y.fees / y.sales : null,
+      turnedDown: y.offers ? 1 - y.signed / y.offers : null,
     })),
   };
 }

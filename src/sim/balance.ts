@@ -1,6 +1,8 @@
 /** Plays every scripted player many times and prints how they did: npm run balance [games] [first seed] */
 import { playAll } from "./apart.ts";
+import { CONFIG } from "./config.ts";
 import type { Summary } from "./players.ts";
+import { yearOf } from "./words.ts";
 
 const games = Number(process.argv[2] ?? 5000);
 /** Another first seed gives a separate set of games, to tell a real difference from luck. */
@@ -32,6 +34,22 @@ function print(rows: Summary[]) {
   console.log("|---|---|---|---|---|");
   for (const { name, centres } of rows) {
     if (centres) console.log(`| ${name.trim()} | ${pct(centres.built)} | ${(centres.sunk * 100).toFixed(1)}% | ${pct(centres.idle)} | ${pct(centres.spare)} |`);
+  }
+
+  // Whether contracts are chosen between, what breaking one does, and what they're worth.
+  console.log("\n| Signing contracts | Turns down, of what it could sign | Of its sales from 2023 | Contracts broken | Games with one broken | What that cost, of the cash it had | Of those games, lost within a year |");
+  console.log("|---|---|---|---|---|---|---|");
+  for (const { name, signing } of rows) {
+    if (signing) console.log(`| ${name.trim()} | ${pct(signing.turnedDown)} | ${pct(signing.ofSales)} | ${(signing.broken * 100).toFixed(1)}% | ${pct(signing.games)} | ${pct(signing.penalty)} | ${pct(signing.lost)} |`);
+  }
+
+  // The years with a limit on compute, for those who use all that came with it.
+  console.log("\n| Year by year | Nothing but gigs | Nothing but signing | Of its sales, from contracts | Turns down, of what it could sign |");
+  console.log("|---|---|---|---|---|");
+  for (const { name, years } of rows.filter((s) => s.name.includes("uses everything new"))) {
+    for (const y of years.filter((y) => y.year >= yearOf(CONFIG.usageFrom))) {
+      console.log(`| ${name.trim()}: ${y.year} | ${pct(y.noWorkAfterLaunch)} | ${pct(y.onlySigning)} | ${pct(y.fromContracts)} | ${pct(y.turnedDown)} |`);
+    }
   }
 
   // How the careful player gets on as the game goes by, renting and owning, to show where it runs short of money or of things to do.

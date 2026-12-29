@@ -1,4 +1,4 @@
-/** Balance checks on what came later: other modalities, and compute running short from 2023, with data centres, the cloud deal and agents. The rest are in balance.test.ts. */
+/** Balance checks on what came later: other modalities, and compute running short from 2023, with data centres, the cloud deal and agents. The rest are in balance.test.ts and balance-contracts.test.ts. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG, PRODUCTS } from "../src/sim/config.ts";
@@ -157,7 +157,7 @@ test("a report says how often the second payment on a data centre sinks a compan
   const { centres } = summarise(orders(50000), 1);
   assert.deepEqual([centres!.built, centres!.sunk, centres!.idle], [1, 0, 11 / 12]);
   assert.ok(centres!.spare! > 0.8 && centres!.spare! < 11 / 12, `${centres!.spare} of its compute went unused, a little less than of its quarters as it was new for the first`);
-  // $5M now leaves $4M, which lasts until the other $5M is due.
+  // $5.63M now leaves $3.38M, which lasts until the other $5.63M is due.
   assert.deepEqual(summarise(orders(9000), 1).centres, { built: 1, sunk: 1, idle: null, spare: null });
   assert.equal(summarise(player("Only consults"), 1).centres, null, "it never orders one");
 });
