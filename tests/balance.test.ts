@@ -4,17 +4,15 @@ import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_ID
 import { apply, betsCompany, finishedTechniques, freeCompute, inShortage, machinesWouldSave, missingFor, modalityOf, newGame, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { yearOf } from "../src/sim/words.ts";
+import { playAll } from "../src/sim/apart.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
 import type { Player, Summary, Year } from "../src/sim/players.ts";
 
 const player = (name: string) => PLAYERS.find((p) => p.name.endsWith(name))!;
 
-/** Each player's results, worked out once however many tests need them. */
-const results = new Map<string, Summary>();
-function run(name: string): Summary {
-  if (!results.has(name)) results.set(name, summarise(player(name), 1000));
-  return results.get(name)!;
-}
+/** Each player's results over 1,000 games, all worked out before the first test, as several need the same ones. */
+const results = await playAll(1000);
+const run = (name: string): Summary => results[PLAYERS.indexOf(player(name))]!;
 const median = (name: string) => run(name).median;
 
 /** Plays one game to the end, showing what each quarter's decisions changed. */

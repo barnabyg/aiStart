@@ -1,35 +1,12 @@
 /** Plays every scripted player many times and prints how they did: npm run balance [games] [first seed] */
-import { fork } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { PLAYERS, summarise } from "./players.ts";
+import { playAll } from "./apart.ts";
 import type { Summary } from "./players.ts";
 
 const games = Number(process.argv[2] ?? 5000);
 /** Another first seed gives a separate set of games, to tell a real difference from luck. */
 const from = Number(process.argv[3] ?? 0);
-/** Set only in the processes this script starts: the one player to play. */
-const only = process.argv[4];
-const PROCESSES = 4;
 
-/** Plays one scripted player in its own process. Games depend only on their seed, so the order doesn't matter. */
-const playApart = (player: number) =>
-  new Promise<Summary>((resolve, reject) => {
-    fork(fileURLToPath(import.meta.url), [String(games), String(from), String(player)])
-      .once("message", (s) => resolve(s as Summary))
-      .once("error", reject)
-      .once("disconnect", () => reject(new Error(`No result for "${PLAYERS[player]!.name}".`)));
-  });
-
-if (only) {
-  process.send!(summarise(PLAYERS[Number(only)]!, games, from));
-} else {
-  const rows: Summary[] = [];
-  const queue = PLAYERS.keys();
-  await Promise.all(Array.from({ length: PROCESSES }, async () => {
-    for (const player of queue) rows[player] = await playApart(player);
-  }));
-  print(rows);
-}
+print(await playAll(games, from));
 
 function print(rows: Summary[]) {
   const pct = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
