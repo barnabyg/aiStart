@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
 import type { Market, ProductId, Strength } from "../src/sim/config.ts";
-import { apply, blocked, effectiveSize, newGame, offerNow, poolLeft, wouldBreak } from "../src/sim/game.ts";
+import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, wouldBreak } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
 import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLabel, orderedNews, paidLine, soldCentreNews, whatOrderingLeaves } from "../src/ui/centres.ts";
@@ -15,7 +15,7 @@ import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAway
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { cuesFor } from "../src/ui/milestones.ts";
 import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
-import { biggestRaise, optionsAfterRun, sizesFor } from "../src/ui/options.ts";
+import { biggestRaise, optionsAfterRun, sizeNear, sizesFor } from "../src/ui/options.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
@@ -419,10 +419,36 @@ test("the sizes to choose from go up to all that the pool and cash allow, from 2
   assert.equal(most(rich), 8240);
   assert.equal(most({ ...rich, clusters: [{ bought: 25 }] }), 8490, "even with machines left on customers, as the rest has to come from somewhere");
   assert.equal(most({ ...rich, rented: 6240 }), 2000);
-  assert.equal(most({ ...rich, cash: 2000 }), 3200, "cash is the limit");
+  // Compute rents at 0.6035 of its first price.
+  assert.equal(most({ ...rich, cash: 2000 }), 3314, "cash is the limit");
+  assert.equal(most({ ...rich, cash: 4700 }), 7788);
+  assert.equal(most({ ...rich, cash: 4700, clusters: [{ bought: 25 }] }, true), 8038, "machines do the first 250k");
+  for (const cash of [2000, 4700, 4701.3]) {
+    const g = { ...rich, cash };
+    assert.equal(blocked(g, { type: "train", family: "Attention", size: most(g)! }), null);
+    assert.notEqual(blocked(g, { type: "train", family: "Attention", size: most(g)! + 1 }), null);
+  }
   assert.deepEqual(sizesFor({ ...rich, rented: 8100 }, "train", false), []);
   assert.equal(sizesFor({ ...rich, rented: 8100 }, "test", false).at(-1), 140);
   for (const g of [rich, { ...rich, rented: 5000 }]) for (const size of sizesFor(g, "train", false)) assert.equal(blocked(g, { type: "train", family: "Attention", size }), null);
+});
+
+test("a size that takes all the cash there is has to be chosen, and never comes up by itself", () => {
+  const g: Game = { ...at(26), cash: 230 }, near = (wanted: number) => sizeNear(g, "train", false, wanted);
+  assert.deepEqual(sizesFor(g, "train", false), [200, 250, 300, 381]);
+  assert.deepEqual([100, 260, 380, 381, 400, 6400].map(near), [200, 250, 300, 381, 300, 300]);
+  assert.equal(sizeNear({ ...g, cash: 1e5 }, "train", false, 400), 400);
+  assert.equal(sizeNear({ ...g, cash: 1 }, "train", false, 400), 200, "there has to be something to show, though it can't be paid for");
+});
+
+test("a run that takes the whole pool needs every machine, however old they are", () => {
+  const g: Game = { ...needing(owning(25, 400, 20, 22), 1, 400), cash: 1e5, focus: 9 }, size = sizesFor(g, "train", false).at(-1)!;
+  assert.equal(plain(savingOn(g, size, false)), "Leave on customers The run needs them all");
+  assert.match(plain(savingOn(g, size, true)), /^Use your machines Do \d+k, save \$\d+k$/);
+  assert.equal(machinesUnusable(apply(g, { type: "test", family: "Attention", size })), "Your machines are busy until next quarter.");
+  // The same with nothing left to rent.
+  const spent = { ...g, rented: 8000 }, rest = sizesFor(spent, "test", true).at(-1)!;
+  assert.deepEqual([true, false].map((use) => plain(savingOn(spent, rest, use)).replace(/\$\d+k/, "$")), ["Use your machines Do it all, save $", "Leave on customers The run needs them all"]);
 });
 
 test("machines that a run can't do without are said to be on it, wherever the player would rather have them", () => {
@@ -534,8 +560,8 @@ test("the end screen names the data centre when a company closes with one to pay
 test("with data centres the sizes to choose from go past 32M, and the evidence board can label them", () => {
   const g: Game = { ...building(at(33), [10000, 33], [10000, 33], [10000, 33], [10000, 33]), cash: 1e6 };
   const sizes = sizesFor(g, "train", true);
-  assert.deepEqual(sizes.slice(-3), [40000, 50000, 50134]);
-  assert.equal(blocked({ ...g, focus: 9 }, { type: "train", family: "Attention", size: 50134, machines: true }), null);
+  assert.deepEqual(sizes.slice(-3).map(Math.floor), [40000, 50000, 50134]);
+  assert.equal(blocked({ ...g, focus: 9 }, { type: "train", family: "Attention", size: sizes.at(-1)!, machines: true }), null);
   assert.equal(sizesFor({ ...at(24), cash: 1e6 }, "train", false).at(-1), 32000, "not before there are any");
   const labels = [...evidenceBoard(g, { width: 1200, height: 300, plan: { effective: 230000, label: "This run" } }).matchAll(/text-anchor="middle">([\d.]+[kM])</g)].map((m) => m[1]);
   assert.deepEqual(labels.slice(-4), ["25.6M", "51.2M", "102.4M", "204.8M"]);
