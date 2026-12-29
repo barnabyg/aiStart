@@ -820,6 +820,41 @@ test("someone remarks on machines being bought, and again when they arrive", () 
   assert.deepEqual(remarkFor(one!, none!), { who: "you", text: "Who's going to tell the cat?" });
 });
 
+test("the office shows a data centre going up from the quarter it's ordered, then lit, and gone once it's sold", () => {
+  const shown = (g: Game) => { const { centres, rising } = officeFor(g); return [centres, rising]; };
+  const states = play({ ...newGame(1), quarter: 25, cash: 1e6, focus: 9 }, [{ type: "build", size: 2500 }, { type: "endQuarter" }, { type: "build", size: 10000 }, ...Array<Action>(4).fill({ type: "endQuarter" }), { type: "sellCentre" }]);
+  assert.deepEqual(states.map(shown), [
+    [0, []], [0, [0]], [0, [0.25]], [0, [0.25, 0]], [0, [0.5, 0.25]], [0, [0.75, 0.5]], [1, [0.75]], [2, []], [1, []],
+  ]);
+  assert.deepEqual(shown(apply(states.at(-1)!, { type: "sellCentre" })), [0, []]);
+});
+
+test("the office's description says which data centres are lit and which are going up, and nothing without any", () => {
+  const says = (...arrives: number[]) => describeOffice(officeFor(building({ ...newGame(1), quarter: 30, cash: 1e5 }, ...arrives.map((a): [number, number] => [2500, a]))));
+  assert.match(says(), /at work\.$/);
+  assert.match(says(34), /at work\. A data centre going up in the distance\.$/);
+  assert.match(says(31, 33), /at work\. 2 data centres going up in the distance\.$/);
+  assert.match(says(30), /at work\. A data centre of your own, lit up in the distance\.$/);
+  assert.match(says(29, 30, 31), /at work\. 2 data centres of your own, lit up in the distance, and 1 more going up\.$/);
+});
+
+test("someone remarks on a data centre being ordered, on its arrival and on its sale", () => {
+  const states = play({ ...newGame(1), quarter: 25, cash: 1e6, focus: 9 }, [{ type: "build", size: 2500 }, { type: "build", size: 2500 }, ...Array<Action>(5).fill({ type: "endQuarter" }), { type: "sellCentre" }, { type: "sellCentre" }]);
+  assert.deepEqual(states.slice(1).map((g, i) => remarkFor(states[i]!, g)?.text ?? null), [
+    "There's a cow in it.", "There's a cow in it.", null, null, null, "You can see it from here!", null, "Leave the cow.", "Who gets the cow?",
+  ]);
+});
+
+test("nothing the office shows or anyone says about data centres depends on a hidden truth", () => {
+  const seen = (secret: Partial<Game["secret"]>) => {
+    const start = { ...newGame(1), quarter: 25, cash: 1e6, focus: 9 };
+    const states = play({ ...start, secret: { ...start.secret, ...secret } }, [{ type: "build", size: 5000 }, ...Array<Action>(4).fill({ type: "endQuarter" }), { type: "sellCentre" }]);
+    return states.map((g, i) => [officeFor(g), describeOffice(officeFor(g)), i ? remarkFor(states[i - 1]!, g) : null]);
+  };
+  const { profiles } = newGame(1).secret;
+  assert.deepEqual(seen({ usageRate: 0.06, takeoff: 9, hotMarket: "Consumer" }), seen({ usageRate: 0.14, takeoff: 12, hotMarket: "Enterprise", profiles: { ...profiles, text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } } }));
+});
+
 test("until the shortage starts, the office and what people say are the same whenever it will", () => {
   const seen = (shortage: number) => {
     const year = Array<Action[]>(8).fill([{ type: "buy" }, { type: "train", family: "Attention", size: 400 }, { type: "kill" }, { type: "endQuarter" }]).flat();
