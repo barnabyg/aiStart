@@ -1,12 +1,14 @@
+import { CONFIG as C } from "./config.ts";
 import type { Modality, TechniqueId } from "./config.ts";
 import type { Rng } from "./rng.ts";
+import { compute, quarterName } from "./words.ts";
 
 export const RIVALS = ["Borealis Research", "Kestrel Labs", "Mirrorlake", "Old Harbour AI", "Tessellate"];
 
 /**
  * Flavour for the rival frontier moving. These must never hint at the hidden truths:
- * no architecture names, no remarks about which market is growing. There are enough for
- * a whole game, so that none has to be used twice.
+ * no architecture names, no remarks about which market is growing. With `LATER_LINES` there are
+ * enough for ten years, so that none has to be used twice.
  */
 const LINES = [
   "{r} tops the public benchmark. Its blog post has eleven authors and one chart.",
@@ -43,13 +45,25 @@ const LINES = [
   "{r} beats the state of the art. Its founder steps away to 'think about lighthouses'.",
 ];
 
+/** What the news falls back on once all of those have been told. Kept apart, as mixing these in would change what old seeds say. */
+const LATER_LINES = [
+  "{r} breaks the record again. The newspaper has moved it to page nine, beside the crossword.",
+  "{r} tops the benchmark, which is now mostly questions written by last year's winner.",
+  "{r} announces a better model at an event so large that it has its own weather.",
+  "{r} takes the lead and says it's 'only just getting started', as it has every year.",
+  "{r} improves on the best score. The model accepts the award in person.",
+  "{r} is back in front. Its founder has bought a lighthouse.",
+  "{r} sets a new record. Its chief philosopher asks what a record is, and is given a team.",
+  "{r} pulls ahead by a point. The slide announcing it has nineteen logos.",
+];
+
 const used = (line: string, before: readonly string[]) => RIVALS.some((r) => before.includes(line.replace("{r}", r)));
 
 /** The quarter's news, told in a way that none of the earlier headlines has been. */
 export function headlineFor(quarter: number, rng: Rng, before: readonly string[] = []): string {
   if (quarter === 1) return "Rival labs are small, underfunded and already ahead of you.";
-  const fresh = LINES.filter((line) => !used(line, before));
-  return rng.pick(fresh.length ? fresh : LINES).replace("{r}", rng.pick(RIVALS));
+  const fresh = [LINES, LATER_LINES].map((lines) => lines.filter((line) => !used(line, before))).find((lines) => lines.length);
+  return rng.pick(fresh ?? LINES).replace("{r}", rng.pick(RIVALS));
 }
 
 /**
@@ -74,8 +88,14 @@ const OPENINGS: Record<Exclude<Modality, "text">, string> = {
   video: "Models can now make films, and rival labs have all begun. In every one of them, somebody walks through a door that isn't there.",
 };
 
+/** What it says when agents can first be sold. */
+export const AGENTS_ARRIVE = "Models can now do whole jobs by themselves, and rival labs all sell agents. One was asked to tidy a calendar, and has cancelled Tuesday.";
+
 export const openingHeadline = (modality: Exclude<Modality, "text">) => OPENINGS[modality];
 
 /** What the news says when compute runs short, and when there's enough again. Neither uses any dice. */
 export const SHORTAGE_STARTS = "There isn't enough compute to go round, and its price has doubled. Somebody is selling graphics cards out of a van.";
 export const SHORTAGE_ENDS = "The compute shortage is over, and prices have halved. The van now sells ice cream.";
+
+/** What the news says a year before compute is limited, for anyone with a big run or a cluster in mind. It uses no dice either. */
+export const limitHeadline = () => `The world is running out of compute. From ${quarterName(C.usageFrom)} you can rent ${compute(C.rentLimit)} a quarter at most, for runs and customers together, and customers will use more every quarter. The chip makers suggest queueing now.`;

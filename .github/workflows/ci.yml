@@ -17,6 +17,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A third of the test files each. The three that play thousands of games are next to each other by name, so each third gets one.
+    strategy:
+      fail-fast: false
+      matrix:
+        third: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,6 +32,6 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: Test
-        run: npm test
+        run: node --import tsx --test --test-shard=${{ matrix.third }}/3 'tests/*.test.ts'
       - name: Build
         run: npx vite build

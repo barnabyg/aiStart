@@ -4,10 +4,11 @@
  * truth. (`finalScore` is safe because it is zero until the game is over.)
  */
 import { CODING, FAMILIES, PRODUCT_IDS, TECHNIQUES } from "../sim/config.ts";
-import { arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, rentFor, sizeOf } from "../sim/game.ts";
+import { arrivedCentres, arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, rentFor, sizeOf } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
-import { money, quarterName } from "./format.ts";
+import { inWords } from "../sim/words.ts";
+import { lastYear, money, quarterName, yearsLong } from "./format.ts";
 
 export type Cue =
   | { id: "garage" }
@@ -18,16 +19,21 @@ export type Cue =
   | { id: "voice"; score: number }
   | { id: "film"; score: number }
   | { id: "ahead"; score: number; rival: number }
-  | { id: "lost"; rent: number }
+  | { id: "lost"; rent: number; deal?: boolean }
   | { id: "technique"; technique: TechniqueId }
   | { id: "launch"; product: ProductId }
   | { id: "coding"; product: ProductId }
+  | { id: "agents" }
   | { id: "takeoff"; market: Market }
   | { id: "profit" }
   | { id: "board"; amount: number }
   | { id: "managers" }
   | { id: "hire"; role: Role }
   | { id: "machines" }
+  | { id: "centre" }
+  | { id: "waitlist" }
+  | { id: "deal" }
+  | { id: "contract" }
   | { id: "finished"; worth: number }
   | { id: "bankrupt"; quarter: number }
   | { id: "ousted"; quarter: number };
@@ -37,9 +43,13 @@ const toldOf = (g: Game): Market | null => g.tookOff[0] ?? null;
 
 /**
  * Whether sales, after serving costs, covered the running costs of the quarter that has just closed.
- * Consulting was paid into `before.cash`, so cash that hasn't fallen since then means they did.
+ * Consulting was paid into `before.cash`, so cash that hasn't fallen since then means they did. Paying for a data centre
+ * isn't a running cost.
  */
-const paidItsWay = (before: Game, after: Game) => after.history.at(-1)!.cash >= before.cash;
+function paidItsWay(before: Game, after: Game): boolean {
+  const { cash, paidOnArrival = 0 } = after.history.at(-1)!;
+  return cash + paidOnArrival >= before.cash;
+}
 
 /** The scene for the first finished model of each modality but text, whose first words come with others of their own. */
 const FIRST_OF_ITS_KIND = [["image", "picture"], ["audio", "voice"], ["video", "film"]] as const satisfies [Modality, Cue["id"]][];
@@ -62,10 +72,13 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     const rival = frontierAt(after.quarter);
     if (ended.score! > rival) cues.push({ id: "ahead", score: ended.score!, rival });
   }
-  if (ended?.kind === "lost") cues.push({ id: "lost", rent: ended.run.rent });
+  if (ended?.kind === "lost") cues.push({ id: "lost", rent: ended.run.rent, ...(ended.run.byDeal && { deal: true }) });
   if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
   if (a.type === "launch") cues.push({ id: "launch", product: a.product });
   if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
+  if (a.type === "launch" && a.product === "agents") cues.push({ id: "agents" });
+  if (a.type === "deal") cues.push({ id: "deal" });
+  if (a.type === "sign") cues.push({ id: "contract" });
   if (a.type === "raise") cues.push({ id: "board", amount: a.amount });
   if (after.outcome === "finished") return [{ id: "finished", worth: finalScore(after) }];
   if (after.outcome) return [{ id: after.outcome, quarter: after.quarter }];
@@ -73,8 +86,14 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     // The most telling first, as the later ones may have to wait. See `schedule`.
     const market = toldOf(after);
     if (market && !toldOf(before)) cues.push({ id: "takeoff", market });
-    // Second at the latest, so it never waits: by a later quarter the machines might have been sold.
-    if (!arrivedClusters(before).length && arrivedClusters(after).length) cues.push({ id: "machines" });
+    // These never wait, as by a later quarter they might have been sold. If both come at once, even a takeoff gives way.
+    const arrivals: Cue[] = [];
+    if (!arrivedCentres(before).length && arrivedCentres(after).length) arrivals.push({ id: "centre" });
+    if (!arrivedClusters(before).length && arrivedClusters(after).length) arrivals.push({ id: "machines" });
+    const fresh = arrivals.filter((c) => !seen.has(c.id));
+    if (fresh.length < MOST_AT_ONCE) cues.push(...fresh);
+    else cues.unshift(...fresh);
+    if (after.history.at(-1)!.turnedAway) cues.push({ id: "waitlist" });
     if (paidItsWay(before, after)) cues.push({ id: "profit" });
     if (quarterFocus(after) > quarterFocus(before)) cues.push({ id: "managers" });
     if (before.arriving.researcher + before.arriving.engineer > 0) {
@@ -142,7 +161,10 @@ const FIRST_CUSTOMERS: Record<ProductId, string> = {
   image: "Total strangers are using it. Nearly all of them have asked for their dog, as a king.",
   voice: "Total strangers are talking to it. Most of them want an egg timer.",
   studio: "Somewhere across town, a marketing team loves it and asks if the logo could be bigger.",
+  agents: "Somewhere across town, somebody has asked it to do their job, and is wondering whether to say so.",
 };
+
+const capital = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 
 export function captionFor(cue: Cue): { title: string; text: string } {
   switch (cue.id) {
@@ -160,7 +182,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
-      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : "And a whole quarter of your machines' time."} On the bright side, nothing was actually on fire.` };
+      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : cue.deal ? "Along with all the compute that went into it." : "Along with all the work your machines did on it."} On the bright side, nothing was actually on fire.` };
     case "technique": return {
       title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
     case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };
@@ -168,6 +190,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first coding product", text: cue.product === "cli"
         ? "It fixed the bug, then wrote a longer apology than you would have."
         : "Someone who has never written a line of code has shipped an app. It's for their cat." };
+    case "agents": return {
+      title: "Your first agents", text: "You asked for lunch. It compared 212 caterers, hired a van and booked ten years of it. The cat has started on Thursday." };
     case "takeoff": return {
       title: `${cue.market} takes off`, text: cue.market === "Enterprise"
         ? "Last quarter nobody returned your calls. This quarter there's a queue, and it has brought its own lawyers."
@@ -184,8 +208,16 @@ export function captionFor(cue: Cue): { title: string; text: string } {
         : "They've read every paper on the subject. They have notes on yours." };
     case "machines": return {
       title: "Your first machines", text: "All yours, and ready to serve. The first six customers have let themselves in." };
+    case "centre": return {
+      title: "Your first data centre", text: "This used to be a field. The cow was told, and is thinking about it. The cat has already found the warmest rack." };
+    case "waitlist": return {
+      title: "Your first waiting list", text: "There isn't enough compute for everyone, so they've all taken a number. The cat didn't, and has been seen." };
+    case "deal": return {
+      title: "The cloud giant signs", text: "Compute in return for a slice of the company. The cat has helped itself to another." };
+    case "contract": return {
+      title: "Your first big customer", text: "The contract is six metres long, and you've read the bit with the number on it. The cat has initialled every clause." };
     case "finished": return {
-      title: "The last night of 2024", text: "Eight years ago this was four people in a garage." };
+      title: `The last night of ${lastYear()}`, text: `${capital(inWords(yearsLong()))} years ago this was four people in a garage.` };
     case "bankrupt": return {
       title: `The lights go out, ${quarterName(cue.quarter)}`, text: "The rack went first. They let you keep the plant." };
     case "ousted": return {
@@ -202,8 +234,8 @@ export const GALLERY: Cue[] = [
   ...[12, 28, 45].map((score): Cue => ({ id: "voice", score })), ...[12, 28, 45].map((score): Cue => ({ id: "film", score })),
   { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", rent: 400 },
   { id: "technique", technique: "feedback" },
-  ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
+  ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })), { id: "agents" },
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-  { id: "machines" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  { id: "machines" }, { id: "centre" }, { id: "waitlist" }, { id: "deal" }, { id: "contract" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
 ];

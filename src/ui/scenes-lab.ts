@@ -2,15 +2,15 @@
 import { TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, TechniqueId } from "../sim/config.ts";
 import { money, score as points } from "./format.ts";
-import { clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
-import type { Look, Pose } from "./iso.ts";
+import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
+import type { Iso, Look, Pose } from "./iso.ts";
 import { firstPicture, firstWords } from "./milestones.ts";
 import {
   bicycle, CARD, cat, catOutside, cheers, during, GINGER, idle, network, OURS, pan, PINE, plant, rackFront, rect, room, STEEL, TABBY, table, TEAM, WARM, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
 import {
-  beep, bell, claps, click, crickets, gloom, hum, joy, LANDS_AFTER, meow, mrow, paper, powerDown, powerUp, purr, rumble, scribble, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
+  beep, bell, birds, claps, click, crickets, gloom, hum, joy, LANDS_AFTER, meow, moo, mrow, paper, paws, powerDown, powerUp, purr, rumble, scribble, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
 } from "./sounds.ts";
 
 /** When the cord is pulled. It catches at the second try. */
@@ -317,6 +317,195 @@ export const machines: Scene = {
     ROW.forEach(({ x, y, back }, i) => s.glow(back ? x + 0.6 : x + 1.4, back ? y + 1.4 : y + 0.6, 1.3, 62, LIME, on(i) * (0.24 + Math.sin(t * 3 + i) * 0.03)));
     s.glow(3.4, 3.2, 1, 190, WARM, on(6) * 0.22);
     s.say(...at.b, "Shh!", spring(t, SHUSH, 0.25), 2.3, 1.15, 8);
+  },
+};
+
+/** When the building starts and is finished, a year apart, when it's switched on, and when the cat gets up on the racks and picks one. */
+const DIGS = 1.45, DONE = 3.6, LIVE = 3.95, CLIMBS = 4.65, PICKS = 5.75;
+
+/** The racks in the data centre, along the back wall and the left one, in the order they arrive. The cat goes along the back ones. */
+const AISLE: { x: number; y: number; back: boolean }[] = [
+  { x: 1.7, y: 0.3, back: true }, { x: 0.3, y: 1.7, back: false }, { x: 2.95, y: 0.3, back: true }, { x: 0.3, y: 2.95, back: false },
+  { x: 4.2, y: 0.3, back: true }, { x: 0.3, y: 4.2, back: false }, { x: 5.45, y: 0.3, back: true },
+];
+const LANDED = AISLE.map((_, i) => DIGS + 0.95 + i * 0.14);
+/** The one the cat settles on. */
+const WARMEST = 4;
+
+/** What the grass and the tree look like as the year goes round, starting and ending in the same season. */
+const GRASS = ["#9cc07a", "#c4b76c", "#e9efec", "#9cc07a"], LEAVES = ["#4f8f4c", "#d08a3c", "#cfd8d6", "#4f8f4c"];
+/** One of those, part of the way through the year. In steps, as every new colour is kept. */
+const inSeason = (colours: string[], year: number) => {
+  const at = Math.round(clamp(year) * 36) / 12, i = Math.min(2, Math.floor(at));
+  return blend(colours[i]!, colours[i + 1]!, at - i);
+};
+
+/** A hard hat, for whoever is standing here. `size` is theirs. */
+function hardHat(s: Iso, x: number, y: number, size: number) {
+  const { ctx } = s;
+  ctx.save();
+  ctx.translate(...s.at(x, y));
+  ctx.scale(size, size);
+  ctx.lineWidth /= size;
+  helmet(ctx, 0, -40.5);
+  ctx.restore();
+}
+function helmet(c: CanvasRenderingContext2D, x: number, y: number) {
+  c.fillStyle = "#f2c84b"; c.strokeStyle = INK;
+  c.beginPath(); c.arc(x, y, 7.6, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.roundRect(x - 9.5, y - 1, 19, 2.6, 1.3); c.fill(); c.stroke();
+}
+
+/** It was here first. `snow` is how deep that lies on its back, 0 to 1, and `hat` whether it has been issued with one. */
+function cow(s: Iso, x: number, y: number, t: number, snow: number, hat: boolean) {
+  const { ctx } = s;
+  const HIDE = "#f4f1e8", PATCH = "#4a3b35", size = 1.3;
+  const shape = (fill: string, draw: () => void) => { ctx.beginPath(); draw(); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
+  ctx.save();
+  ctx.translate(...s.at(x, y));
+  ctx.scale(size, size);
+  ctx.lineWidth /= size;
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = "rgb(19 35 29 / 0.18)";
+  ctx.beginPath(); ctx.ellipse(-2, 0, 27, 8, 0, 0, 7); ctx.fill();
+  for (const [lx, ly] of [[-11, -2], [14, -2]] as const) shape(shade(HIDE, -0.25), () => ctx.roundRect(lx, ly - 16, 5, 16, 1.5));
+  const swish = Math.sin(t * 2.3) * 4;
+  ctx.beginPath(); ctx.moveTo(20, -33); ctx.quadraticCurveTo(28, -28, 25 + swish, -15); ctx.stroke();
+  shape(PATCH, () => ctx.ellipse(25 + swish, -13, 2, 3.4, 0, 0, 7));
+  shape("#e8b3a8", () => ctx.ellipse(9, -14, 5, 3.6, 0, 0, 7));
+  const body = () => ctx.roundRect(-21, -38, 43, 24, 9);
+  shape(HIDE, body);
+  ctx.save();
+  ctx.beginPath(); body(); ctx.clip();
+  ctx.fillStyle = PATCH;
+  for (const [px, py, rx, ry] of [[-5, -36, 9, 8], [15, -24, 8, 7], [-12, -17, 6, 5]] as const) { ctx.beginPath(); ctx.ellipse(px, py, rx, ry, 0.3, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(-22, -39, 46, 6 * snow);
+  ctx.restore();
+  ctx.beginPath(); body(); ctx.stroke();
+  for (const lx of [-17, 9]) shape(HIDE, () => ctx.roundRect(lx, -15, 5.5, 16, 1.5));
+  ctx.translate(-23, -38);
+  for (const side of [-1, 1]) {
+    shape("#e6dcc0", () => { ctx.moveTo(side * 4, -7); ctx.quadraticCurveTo(side * 9, -9, side * 7.5, -14); ctx.quadraticCurveTo(side * 4.5, -10, side * 1.5, -8); ctx.closePath(); });
+    shape(side < 0 ? PATCH : HIDE, () => ctx.ellipse(side * 10.5, -3, 4.6, 2.5, side * 0.35, 0, 7));
+  }
+  shape(HIDE, () => ctx.roundRect(-7.5, -9, 15, 19, 5));
+  ctx.fillStyle = PATCH; ctx.beginPath(); ctx.roundRect(-7, -8.5, 6, 10, 3); ctx.fill();
+  // It never stops chewing.
+  const chew = Math.sin(t * 5.5);
+  shape("#e8b3a8", () => ctx.ellipse(chew * 1.1, 9 + Math.abs(chew) * 0.5, 7.6, 5, 0, 0, 7));
+  ctx.fillStyle = INK;
+  for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(chew * 1.1 + e * 2.6, 8, 0.9, 0, 7); ctx.fill(); }
+  for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(e * 3.8, -1.5, 1.7, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.beginPath(); ctx.arc(e * 3.8 + 0.4, -1.3, 1, 0, 7); ctx.fillStyle = INK; ctx.fill(); }
+  if (snow > 0) { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.ellipse(0, -9, 6, 2.4 * snow, 0, 0, 7); ctx.fill(); }
+  if (hat) helmet(ctx, 0, -8);
+  ctx.restore();
+}
+
+export const centre: Scene = {
+  length: 6.9, night: false, sky: "#cfe3e6", centre: [3.35, 2.9, 1.05], size: [405, 335],
+  alt: "A field with a tree, a cow and a sign that says \"Field\". You point at the ground in front of the cow, and it goes on chewing. A year goes by: the leaves turn, it snows, and a data centre goes up around the cow, which hasn't moved and is given a hard hat. The racks light up and everyone cheers. The cat gets up on the racks, tries one after another and falls asleep on the warmest. The sign now says \"Data centre\", with \"Field\" crossed out. A colleague explains that the cow came with it.",
+  sounds: [
+    ...birds(0, DIGS), ...speak(0.4, "Here.", VOICES.you, 0.3), ...moo(0.85),
+    ...rumble(DIGS, DIGS + 0.8, 0.12), ...whoosh(DIGS + 0.7, 0.9, 0.12, 700, 1500), ...LANDED.flatMap((at, i) => thud(at + LANDS_AFTER, 1.7, 0.3 + i * 0.02)),
+    ...click(LIVE, 0.6), ...powerUp(LIVE + 0.05, 0.6), ...hum(LIVE + 0.3, 9.5, 0.035), ...joy(LIVE + 0.35), ...claps(LIVE + 0.4, 5.2),
+    ...paws(4.05, CLIMBS), ...tap(CLIMBS + 0.35, 380, 0.2), ...paws(CLIMBS + 0.4, PICKS), ...speak(6, "It came with the field.", VOICES.first, 0.28), ...purr(PICKS + 0.3, 9.6, 0.13), ...moo(6.35, 0.16),
+  ],
+  camera: (t) => pan(t, DIGS - 0.1, 1.3, { centre: [4.2, 3.8, 0.85], closer: 1.7 }, { centre: [3.35, 2.9, 1.05], closer: 1 }),
+  draw(s, t) {
+    const { ctx } = s;
+    const W = 1.15, D = 1.1, H = 2.1, year = clamp((t - DIGS) / (DONE - DIGS));
+    // It snows while the grass is at its palest.
+    const snow = during(t, DIGS + 0.95, DIGS + 1.55, 0.3);
+    s.box(-2, -2, -0.4, 11, 10, 0.4, inSeason(GRASS, year));
+    // What's growing, the fence and the tree.
+    for (let i = 0; i < 46; i++) {
+      const [gx, gy] = s.at(-1.7 + noise(i) * 10.4, -1.4 + noise(i + 70) * 9);
+      s.fade(1 - snow, () => {
+        ctx.strokeStyle = shade("#9cc07a", -0.35);
+        ctx.beginPath(); ctx.moveTo(gx - 2, gy - 4); ctx.lineTo(gx, gy); ctx.lineTo(gx + 2.5, gy - 4.5); ctx.stroke();
+        if (i % 4 === 0) { ctx.beginPath(); ctx.arc(gx, gy - 6, 1.8, 0, 7); ctx.fillStyle = i % 8 ? "#f2c84b" : PAPER; ctx.fill(); }
+      });
+    }
+    for (const x of [-1.8, 0.3, 2.4, 4.5, 6.6, 8.7]) s.box(x, -1.8, 0, 0.12, 0.12, 0.75, WOOD);
+    for (const z of [0.3, 0.6]) s.box(-1.8, -1.72, z, 10.6, 0.05, 0.08, WOOD);
+    s.box(-1.3, 5.3, 0, 0.3, 0.3, 1.5, "#7a5a3c");
+    const [tx, ty] = s.at(-1.15, 5.45, 1.95), sway = Math.sin(t * 1.3) * 0.8;
+    for (const outlined of [true, false]) for (const [dx, dy, r] of [[-13, 3, 12], [12, 4, 12], [-6, -10, 13], [8, -9, 12], [0, 2, 14]] as const) {
+      ctx.beginPath(); ctx.arc(tx + dx + sway, ty + dy, r, 0, 7);
+      if (outlined) { ctx.strokeStyle = INK; ctx.stroke(); } else { ctx.fillStyle = inSeason(LEAVES, year); ctx.fill(); }
+    }
+
+    // It goes up around whoever was already there.
+    const walls = ease(t, DIGS + 0.4, 1.1), wall = 3.2 * walls;
+    s.fade(ease(t, DIGS + 0.1, 0.3), () => room(s, 7.2, 5.6, wall, "#dfe6e4", "#b4c0bd"));
+    if (walls >= 1) s.on("left", 4.85, 0, 3.05, (c) => {
+      rect(c, 0, 0, 44, 20, PINE);
+      c.fillStyle = LIME; c.font = "800 8.5px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("NO COWS", 22, 13);
+    });
+    const on = (i: number, row = 0) => ease(t, LIVE + 0.1 + i * 0.05 + row * 0.03, 0.15);
+    AISLE.map((r, i) => ({ ...r, i })).sort((a, b) => a.x + a.y - b.x - b.y).forEach(({ x, y, back, i }) => s.drop(t, LANDED[i]!, (z) => {
+      const [w, d] = back ? [W, D] : [D, W];
+      s.box(x, y, z, w, d, H, OURS);
+      const front = (c: CanvasRenderingContext2D) => rackFront(c, W * UNIT, H * UNIT, 7, t + i, (row) => on(i, row), undefined, i === WARMEST ? WARM : LIME);
+      if (back) s.on("left", x, y + d, z + H, front);
+      else s.on("right", x + w, y + d, z + H, front);
+    }));
+    AISLE.forEach(({ x, y, back }, i) => s.glow(back ? x + 0.6 : x + 1.4, back ? y + 1.4 : y + 0.6, 1.2, i === WARMEST ? 60 : 45, i === WARMEST ? WARM : LIME, on(i) * 0.2));
+
+    // Up at the near end, along to the far one, and back to the one worth having.
+    const top = (i: number) => AISLE[i]!.x + W / 2, bed = 0.95;
+    const comes = ease(t, 4, CLIMBS - 4), up = ease(t, CLIMBS, 0.35), out = ease(t, CLIMBS + 0.4, 0.4), home = ease(t, CLIMBS + 0.85, 0.3);
+    const px = up < 1 ? 8.8 + (6.5 - 8.8) * comes + (top(6) - 6.5) * up : top(6) + (top(2) - top(6)) * out + (top(WARMEST) - top(2)) * home;
+    const py = 3.9 + (2 - 3.9) * comes + (bed - 2) * up;
+    const [hx, hy] = s.at(top(WARMEST), bed, H);
+    // Warm air, on its way up.
+    s.fade(on(WARMEST) * 0.75, () => {
+      ctx.strokeStyle = "#e9853a";
+      for (const dx of [-13, 13]) {
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k++) ctx.lineTo(hx + dx + Math.sin(k * 1.1 - t * 5) * 2, hy - 13 - k * 2.2);
+        ctx.stroke();
+      }
+    });
+    if (t > 4) s.fade((t - 4) * 6, () => cat(s, px, py, TABBY, t, {
+      size: 1.3, z: H * up + Math.sin(up * Math.PI) * 0.6,
+      ...(t > PICKS + 0.1 ? { asleep: true } : t > PICKS - 0.15 ? { gaze: 0.2, blink: true } : { walk: t * 13, gaze: up >= 1 && home > 0 ? 1 : -1 }),
+    }));
+
+    // Nobody but the cow stays out here for all of it.
+    const here = 1 - during(t, DIGS, DONE - 0.35, 0.3), happy = LIVE + 0.35, spotted = t > 5.9;
+    const crew = [
+      { x: 1.75, y: 4.55, who: TEAM[0], pose: { gaze: spotted ? 0.7 : t < DIGS ? 0.9 : 0.4 } },
+      { x: 6.35, y: 3.5, who: YOU, pose: { gaze: t < DIGS ? -0.9 : spotted ? -0.8 : -0.5, ...(t < DIGS ? { arms: [0.36 * during(t, 0.3, 1.25, 0.2), 0] as [number, number] } : {}) } },
+    ];
+    cow(s, 4.25, 3.3, t, snow, t > DONE - 0.6);
+    crew.forEach(({ x, y, who, pose }, i) => s.fade(here, () => {
+      const cheering = cheers(t, happy, 5.2, i);
+      s.person(x, y, who, { size: 1.15, ...idle(t, i), mood: "happy", ...pose, ...cheering });
+      s.raised((cheering.hop ?? 0) * 1.15, () => hardHat(s, x, y, 1.15));
+    }));
+
+    // The sign keeps up.
+    const renamed = spring(t, DONE - 0.1, 0.35);
+    s.box(3.6, 6.35, 0, 0.12, 0.12, 0.75 + 0.55 * clamp(renamed), "#7a5a3c");
+    s.on("left", 2.85, 6.5, 1.1, (c) => {
+      rect(c, 0, 0, 46, 14, PAPER);
+      c.fillStyle = INK; c.font = "800 9px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("FIELD", 23, 10.2);
+      if (renamed > 0) { c.save(); c.strokeStyle = "#b3261e"; c.lineWidth *= 1.8; c.beginPath(); c.moveTo(6, 9); c.lineTo(40, 5); c.stroke(); c.restore(); }
+    });
+    if (renamed > 0) s.on("left", 2.5, 6.5, 1.1 + 0.68 * renamed, (c) => {
+      rect(c, 0, 0, 66, 15, OURS);
+      c.fillStyle = PAPER; c.font = "800 8.6px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("DATA CENTRE", 33, 10.8);
+    });
+
+    // The days go by, and some of them are snowy.
+    if (snow > 0) s.fade(snow, () => {
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 70; i++) { ctx.beginPath(); ctx.arc(-240 + noise(i) * 500 + Math.sin(t * 3 + i) * 5, -130 + ((noise(i + 90) * 380 + t * 130) % 380), 1.3 + noise(i + 40), 0, 7); ctx.fill(); }
+    });
+    s.dim(during(t, DIGS + 0.1, DONE - 0.3, 0.2) * (0.14 - 0.14 * Math.cos(year * Math.PI * 8)));
+    s.say(6.35, 3.5, "Here.", spring(t, 0.4, 0.25) * (1 - ease(t, DIGS - 0.15, 0.15)), 2.25, 1.1);
+    s.say(1.75, 4.55, "It came with the field.", spring(t, 6, 0.3), 2.35, 1.1, 24);
   },
 };
 
@@ -812,14 +1001,15 @@ export function ahead(score: number, rival: number): Scene {
   };
 }
 
-export function lost(rent: number): Scene {
+/** `deal` says that the cloud deal did some of the run, so there may be no machines to speak of. */
+export function lost(rent: number, deal = false): Scene {
   const UP = 1.5, DEAD = 2.5, SPRAY = 4.6;
   const RACKS = [0.4, 1.95, 3.5];
   /** The loss, in pixels across and down from the screen's top left. It doesn't stop at the edge. */
   const curve: [number, number][] = [[4, 12], [14, 32], [26, 42], [40, 47], [50, 44], [58, 28], [63, 6], [66, -14], [68, -32]];
   return {
     length: 6.8, night: true, centre: [4.8, 2.8, 1.8], size: [430, 380],
-    alt: `The team watches a red line on a screen, and a run that cost ${rent ? money(rent) : "a quarter of its machines' time"}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
+    alt: `The team watches a red line on a screen, and a run that cost ${rent ? money(rent) : `no rent, only ${deal ? "the compute that went into it" : "its machines' time"}`}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
     sounds: [
       ...hum(0, DEAD + 0.2, 0.045),
       { kind: "tone", wave: "sine", at: 0.05, lasts: 1.4, loud: 0.07, held: true, pitch: 620, to: 330 }, { kind: "tone", wave: "sine", at: UP, lasts: 1.05, loud: 0.13, held: true, pitch: 330, to: 1700 },

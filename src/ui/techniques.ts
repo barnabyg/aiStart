@@ -2,14 +2,15 @@
  * How techniques are described and drawn. Like the evidence board, it uses only what the player
  * has been told: readings and progress, never a hidden strength.
  */
-import { CONFIG as C, isCompanyWide, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import { CONFIG as C, isCompanyWide, NEEDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { CompanyWide, ProductId, TechniqueId } from "../sim/config.ts";
-import { baseServingCost, bestModel, estimate, fullShare, isFinished, latestReading, projectOf, rivalsHave, runsFurther, runsFurtherAt, servingCostAt } from "../sim/game.ts";
+import { baseServingCost, bestModel, estimate, fullShare, isFinished, latestReading, openProducts, projectOf, rivalsHave, runsFurther, runsFurtherAt, servingCostAt } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { listed, percent, pips, quarterName, score } from "./format.ts";
 
-const helped = (t: TechniqueId) => PRODUCT_IDS.filter((id) => fullShare(t, id) > 0);
+/** The products a technique helps, of those anyone can sell by now. */
+const helped = (g: Game, t: TechniqueId) => openProducts(g).filter((id) => fullShare(t, id) > 0);
 
 const names = (ids: ProductId[]) => ids.map((id) => PRODUCTS[id].name);
 
@@ -48,14 +49,14 @@ const COMPANY_WIDE: Record<CompanyWide, {
 /** Which products a technique helps and by how much, as in "Full: Chat. Half: API.", or what it does for the whole company. */
 function helpsLine(g: Game, t: TechniqueId): string {
   if (isCompanyWide(t)) return COMPANY_WIDE[t].does(g);
-  const shares = [...new Set(helped(t).map((id) => fullShare(t, id)))].sort((a, b) => b - a);
-  return shares.map((share) => `${shareName(share)}: ${names(helped(t).filter((id) => fullShare(t, id) === share)).join(", ")}.`).join(" ")
+  const shares = [...new Set(helped(g, t).map((id) => fullShare(t, id)))].sort((a, b) => b - a);
+  return shares.map((share) => `${shareName(share)}: ${names(helped(g, t).filter((id) => fullShare(t, id) === share)).join(", ")}.`).join(" ")
     + (TECHNIQUES[t].highEffortOnly ? " Only at high effort." : "");
 }
 
 /** The products that no model can run without this technique, however weak it is. */
-export function neededLine(t: TechniqueId): string {
-  const needing = PRODUCT_IDS.filter((id) => NEEDS[id]?.technique === t);
+export function neededLine(g: Game, t: TechniqueId): string {
+  const needing = openProducts(g).filter((id) => NEEDS[id]?.techniques.includes(t));
   return needing.length ? `Needed for ${listed(names(needing))}.` : "";
 }
 
@@ -84,7 +85,7 @@ export function effectLine(g: Game, t: TechniqueId): string {
     const to = (strength: { points: number }) => percent(figure(strength.points));
     return `${could(g, to(STRENGTHS.breakthrough), to(STRENGTHS.solid), to(STRENGTHS.deadEnd))} ${margin === null ? "" : `Your latest reading points to about ${to({ points })}.`}`;
   }
-  const adds = helped(t).sort((a, b) => fullShare(t, b) - fullShare(t, a)).map((id) => `${score(points * fullShare(t, id))} to ${PRODUCTS[id].name}`);
+  const adds = helped(g, t).sort((a, b) => fullShare(t, b) - fullShare(t, a)).map((id) => `${score(points * fullShare(t, id))} to ${PRODUCTS[id].name}`);
   if (!adds.length) return "";
   const cost = TECHNIQUES[t].highEffortOnly ? ` Only at high effort, which you set for each product and which adds ${C.highEffortCost * 100} points to its serving cost.` : "";
   return `Adds ${listed(adds)}, ${margin === null ? "if it turns out solid" : "going by your latest reading"}.${cost}`;
@@ -134,7 +135,7 @@ export function techniqueBoard(g: Game): string {
     });
     const unknown = `${name}: no reading yet, so it counts as solid`;
     // A finished technique has a status in place of its progress, as six rows need the room.
-    return `<li><div class="about"><p><b>${name}</b>${isFinished(g, t) ? "" : progress(g, t)}<small>${status(g, t)}</small></p><small class="helps">${helpsLine(g, t)} ${neededLine(t)}</small></div>
+    return `<li><div class="about"><p><b>${name}</b>${isFinished(g, t) ? "" : progress(g, t)}<small>${status(g, t)}</small></p><small class="helps">${helpsLine(g, t)} ${neededLine(g, t)}</small></div>
       <div class="scale">${lines}${marks.join("") || `<span class="unknown" tabindex="0" role="img" aria-label="${unknown}" data-tip="${unknown}" style="left:${at(STRENGTHS.solid.points)}%">?</span>`}</div></li>`;
   };
   const labels = Object.values(STRENGTHS).map(({ points }) => `<span style="left:${at(points)}%">${points}</span>`).join("");

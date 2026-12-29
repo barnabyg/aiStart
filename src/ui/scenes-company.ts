@@ -1,23 +1,23 @@
 /** Cut-scenes about running a company: the customers, the money and the people who come with them. */
-import { PRODUCTS } from "../sim/config.ts";
+import { CONFIG as C, PRODUCTS } from "../sim/config.ts";
 import type { Market, ProductId } from "../sim/config.ts";
 import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
-import type { Look } from "./iso.ts";
+import type { Iso, Look } from "./iso.ts";
 import {
-  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rect, room, TABBY, table, TEAM, tower, WARM,
+  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, RENTED, room, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
 import {
-  beep, bell, birds, claps, click, crickets, crowd, joy, LANDS_AFTER, meow, mrow, paws, purr, scribble, snore, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
+  beep, bell, birds, claps, click, crickets, crowd, hum, joy, LANDS_AFTER, meow, mrow, paper, paws, powerDown, powerUp, purr, scribble, snore, speak, steps, tap, thud, tune, typing, VOICES, whoosh,
 } from "./sounds.ts";
 import type { Sound } from "./sounds.ts";
 
 /** What the first customer across town has to say, and which building they say it from. */
 const FIRST_ORDER: Record<ProductId, string> = {
   api: "Who approved this?", chat: "Say something rude.", cli: "Who installed this?", gui: "I made a list!", image: "That's my dog!",
-  voice: "Set a timer for eggs.", studio: "Make the logo bigger.",
+  voice: "Set a timer for eggs.", studio: "Make the logo bigger.", agents: "Can it do Mondays?",
 };
 
 export function launch(product: ProductId): Scene {
@@ -283,6 +283,97 @@ export function coding(product: ProductId): Scene {
     },
   };
 }
+
+/** The gap between one box of lunch and the next. */
+const LANDS_EVERY = 0.125;
+/** When the job is handed over, when each rack joins in, when lunch starts to arrive, when it's all there, and when the cat goes up. */
+const ASKED = 1.2, JOINS = [1.45, 2.05, 2.65], LUNCH = 3.2, SERVED_ALL = 5, CLIMBS = 5.15;
+
+/** What the agent does about it, and when each part is done. */
+const JOBS: [done: number, text: string][] = [[1.75, "Compare 212 caterers"], [2.25, "Haggle"], [2.75, "Hire a van"], [3.2, "Book days 1 to 3,650"]];
+
+/** Where each box of lunch ends up, from the bottom of the pile to the top, and from the back of each layer to the front. */
+const LUNCHES = ([[0, 3, 2], [1, 2, 2], [2, 2, 1], [3, 1, 1]] as const).flatMap(([layer, across, deep]) =>
+  Array.from({ length: across * deep }, (_, i) => ({ x: 5.05 + (i % across) * 0.86 + (3 - across) * 0.43, y: 3.5 + Math.floor(i / across) * 0.8 + (2 - deep) * 0.4, z: layer * 0.46 }))
+    .sort((a, b) => a.x + a.y - b.x - b.y));
+
+export const agents: Scene = {
+  length: 6.8, night: false, centre: [4.5, 3.1, 1.6], size: [410, 360],
+  alt: "In the office, you type \"Order some lunch\" and take your hands off the keyboard. On the wall, a list of jobs writes itself and ticks itself off, from comparing 212 caterers to hiring a van. Rack after rack of machines lights up and glows with the effort. Then boxes of lunch thump down into a pile taller than you are, as your team stares. The screen asks if there's anything else. The cat climbs to the top of the pile and starts on the box marked \"Thursday\".",
+  sounds: [
+    ...typing(0.2, 1.1), ...click(ASKED), ...JOINS.flatMap((at, i) => powerUp(at, 0.6, 0.08 + i * 0.02)), ...hum(JOINS[0]!, 9, 0.03), ...hum(JOINS[2]!, 9, 0.035),
+    ...JOBS.flatMap(([at], i) => bell(at, 12 + i * 3, 0.12, 0.4)),
+    ...LUNCHES.flatMap((_, i) => thud(LUNCH + i * LANDS_EVERY + LANDS_AFTER, 0.9, 0.26)), ...speak(LUNCH + 0.75, "How many?", VOICES.second, 0.22),
+    ...speak(SERVED_ALL + 0.35, "Anything else?", VOICES.machine, 0.24), ...paws(CLIMBS, CLIMBS + 0.3), ...thud(CLIMBS + 0.4, 0.4, 0.12), ...mrow(CLIMBS + 0.55, 1, 0.18), ...paper(5.95), ...speak(6.1, "No.", VOICES.you, 0.26), ...purr(6.2, 9, 0.1),
+  ],
+  camera: (t) => pan(t, 2.5, 1.1, { centre: [3.9, 1.6, 2], closer: 1.45 }, { centre: [4.5, 3.1, 1.6], closer: 1 }),
+  draw(s, t) {
+    room(s, 8.6, 6.2, 4.2, "#e4e9da", "#b9c4a8");
+    // The list on the wall, which it writes for itself.
+    s.on("left", 0.6, 0, 4, (c) => {
+      const asks = t > SERVED_ALL + 0.3;
+      rect(c, 0, 0, 128, 69, "#0c1a15");
+      c.font = "600 8.6px ui-monospace, monospace";
+      c.fillStyle = "#8fb39c";
+      const typed = "> Order some lunch".slice(0, 2 + Math.floor(clamp((t - 0.2) / 0.9) * 16));
+      c.fillText(typed, 6, 12);
+      if (t < ASKED) c.fillRect(8 + c.measureText(typed).width, 4.5, 5, 9);
+      JOBS.forEach(([done, text], i) => {
+        const shown = clamp((t - done + 0.4) / 0.25);
+        if (shown <= 0) return;
+        const y = 24.5 + i * 10.5;
+        c.fillStyle = LIME;
+        c.fillText(text.slice(0, Math.ceil(shown * text.length)), 17, y);
+        c.save();
+        c.strokeStyle = LIME;
+        c.strokeRect(6, y - 6.5, 6.5, 6.5);
+        if (t > done) { c.lineWidth *= 1.6; c.beginPath(); c.moveTo(7.2, y - 3.6); c.lineTo(9, y - 1.4); c.lineTo(13.5, y - 8); c.stroke(); }
+        c.restore();
+      });
+      if (asks) { c.fillStyle = PAPER; c.fillText("Anything else?".slice(0, Math.ceil(clamp((t - SERVED_ALL - 0.3) / 0.4) * 14)), 6, 65); }
+    });
+    // One job, and it takes all three.
+    JOINS.forEach((at, i) => {
+      const x = 5.75 + i * 0.95, on = ease(t, at, 0.35), effort = ease(t, at + 0.3, 0.5) * (1 - 0.4 * ease(t, SERVED_ALL, 0.5));
+      const shake = Math.sin(t * 47 + i * 2) * 0.018 * effort;
+      s.box(x + shake, 0.12, 0, 0.82, 0.75, 2.35, "#2b3a35");
+      s.on("left", x + shake, 0.87, 2.35, (c) => rackFront(c, 0.82 * UNIT, 2.35 * UNIT, 7, t * (1 + effort), (row) => ease(t, at + row * 0.05, 0.15), undefined, effort > 0.5 ? "#ffb08a" : LIME));
+      s.glow(x + 0.4, 1, 1.3, 34 + 22 * effort, effort > 0.5 ? "#ff9a5a" : LIME, on * (0.2 + 0.3 * effort));
+    });
+    plant(s, 0.6, 0.75, 1.1, 0, during(t, JOINS[2]!, SERVED_ALL) * Math.sin(t * 7) * 0.05);
+
+    // Nobody has anything to do but look.
+    const falls = LUNCH + 0.25, amazed = t > falls;
+    s.person(1.05, 2.3, TEAM[2], { ...idle(t, 3), gaze: amazed ? 0.9 : t > ASKED ? 0.2 : 0.7, ...(amazed ? { mood: "shock" } : {}) });
+    const free = ease(t, ASKED + 0.15, 0.35);
+    desk(s, 2.3, 2.2, YOU, {
+      ...idle(t, 0), hop: t < ASKED ? Math.abs(Math.sin(t * 14)) * 0.03 : 0, gaze: amazed ? 0.9 : 0,
+      arms: amazed ? [0, 0] : [free * 1.25, free * 1.25], ...(amazed ? { mood: "shock", droop: 0.2 * ease(t, 6, 0.3) } : t > ASKED ? { mood: "happy" } : {}),
+    });
+    s.person(0.9, 4.1, TEAM[1], { ...idle(t, 2), gaze: amazed ? 1 : 0.5, ...(amazed ? { mood: "shock" } : {}) });
+    s.person(2.3, 4.9, TEAM[0], { ...idle(t, 1), gaze: amazed ? 1 : 0.4, arms: [0, 0.3 * during(t, falls + 0.5, 5.2)], ...(amazed ? { mood: "shock" } : {}) });
+
+    // The cat waits until the last one is down, then goes up for a look.
+    const leaps = ease(t, CLIMBS, 0.4), top = LUNCHES.at(-1)!, high = top.z + 0.46;
+    const [cx, cy] = [3.95 + (top.x + 0.42 - 3.95) * leaps, 5 + (top.y + 0.42 - 5) * leaps];
+    const office = () => cat(s, cx, cy, TABBY, t, {
+      size: 1.25, z: high * leaps + Math.sin(leaps * Math.PI) * 0.7, gaze: t < falls ? -0.3 : leaps < 1 ? 1 : -0.4,
+      ...(leaps > 0 && leaps < 1 ? { walk: t * 12 } : { asleep: t < falls + 0.2, eating: ease(t, 5.95, 0.3) * (0.8 + Math.sin(t * 7) * 0.15) }),
+    });
+    const bump = LUNCHES.reduce((sum, _, i) => sum + Math.abs(jolt(t, LUNCH + i * LANDS_EVERY + LANDS_AFTER, 22)), 0) * 0.008;
+    s.raised(-Math.min(0.04, bump), () => LUNCHES.forEach(({ x, y, z }, i) => s.drop(t, LUNCH + i * LANDS_EVERY, (lift) => {
+      s.box(x, y, z + lift, 0.8, 0.74, 0.44, i % 3 ? CARD : "#d8b27c");
+      s.on("left", x, y + 0.74, z + lift + 0.44, (c) => {
+        const label = i === LUNCHES.length - 1 ? "THURSDAY" : "LUNCH";
+        c.fillStyle = INK; c.textAlign = "center"; c.font = `800 ${label === "LUNCH" ? 4.8 : 3.5}px Archivo, sans-serif`;
+        c.fillText(label, 10.4, 7.4);
+      });
+    })));
+    office();
+    s.say(2.3, 4.9, "How many?", spring(t, falls + 0.5, 0.3) * (1 - ease(t, 5, 0.2)), 2);
+    s.say(3.3, 2.05, "No.", spring(t, 6.1, 0.3), 1.8, 1.15, -12);
+  },
+};
 
 /** The last of them is the one to worry about. */
 const BOARD_VOICES = [185, 150, VOICES.suit] as const;
@@ -731,5 +822,346 @@ export const profit: Scene = {
       if (pounce >= 1) { ctx.beginPath(); ctx.ellipse(cx + 5, cy - 2, 4.2, 2, 0.25, 0, 7); ctx.fillStyle = shade(TABBY, 0.35); ctx.fill(); ctx.stroke(); }
     }
     plant(s, 8.2, 0.8, 1.1, 0, jolt(t, happy, 12) * 0.08);
+  },
+};
+
+/** A steel shutter on its way. */
+const rattle = (from: number, until: number): Sound[] => Array.from({ length: Math.ceil((until - from) / 0.04) }, (_, i) => tap(from + i * 0.04, 900 + noise(i) * 700, 0.16)).flat();
+
+/** When the lights go, when the shutter lands, when everyone gets a number, and when the cat is seen to. */
+const FLICKER = 1.35, SHUT = 2.05, NUMBERS = 2.75, HOPS = 4.75, SERVED = 5.35;
+
+/** The people waiting, from the front of the queue to the back, and the numbers they're given. */
+const WAITING: { x: number; y: number; who: Look }[] = Array.from({ length: 9 }, (_, i) => ({
+  x: 4.2 - Math.max(0, i - 4) * 0.88, y: 1.75 + Math.min(i, 4) * 0.86,
+  who: { shirt: (i % 3 ? JUMPERS : SUITS)[i % 4]!, hair: HAIR[(i * 5 + 1) % HAIR.length]!, skin: SKIN[(i * 2 + 1) % SKIN.length]!, ...(i % 3 ? {} : { tie: "#2f6fb0" }) },
+}));
+
+export const waitlist: Scene = {
+  length: 6.6, night: false, centre: [3.7, 2.9, 1.25], size: [350, 310],
+  alt: "A waiting room with a queue at a hatch. The sign above it says it's serving number 41. The lights flicker, someone in the hatch looks alarmed, and a steel shutter comes down with \"Full\" painted on it. A machine on the wall spits out a long ribbon of tickets, and everyone gets a number in the thousands. Then the office cat strolls past the whole queue and jumps on the counter. The shutter opens just far enough for a hand to push out a bowl.",
+  sounds: [
+    ...crowd(0, SHUT, 0.05), ...bell(0.45, 19, 0.16), ...powerDown(FLICKER, 0.7, 0.12), ...rattle(SHUT - 0.45, SHUT), ...thud(SHUT, 1.8, 0.5),
+    ...paper(NUMBERS), ...paper(NUMBERS + 0.25), ...paper(NUMBERS + 0.5), ...speak(NUMBERS + 0.75, "Four thousand and two?", VOICES.stranger, 0.24),
+    ...paws(3.5, HOPS), ...thud(HOPS + 0.35, 0.4, 0.12), ...meow(HOPS + 0.42, 1, 0.2), ...rattle(SERVED - 0.15, SERVED + 0.1), ...tap(SERVED + 0.3, 1900, 0.2),
+    ...speak(SERVED + 0.5, "Oi!", VOICES.suit, 0.28), ...purr(SERVED + 0.6, 9, 0.1),
+  ],
+  camera: (t) => pan(t, 2.1, 0.9, { centre: [4.3, 1.4, 1.5], closer: 1.65 }, { centre: [3.7, 2.9, 1.25], closer: 1 }),
+  draw(s, t) {
+    room(s, 7.6, 6, 3.7, "#dfe3cf", "#b9c4a8");
+    // The hatch, and as much of the shutter as is down.
+    const [HX, HW, HZ, HH] = [3.55, 2.1, 1, 1.45];
+    const down = t < SHUT ? ease(t, SHUT - 0.45, 0.45) : 1 - 0.27 * ease(t, SERVED - 0.15, 0.25);
+    // The lights come back for the cat, and stay on.
+    const out = t > FLICKER && t < SERVED && noise(Math.floor(t * 14)) > 0.45;
+    s.on("left", HX, 0, HZ + HH, (c) => {
+      const [w, h] = [HW * UNIT, HH * UNIT];
+      rect(c, 0, 0, w, h, out ? "#54503f" : "#ffe9ae");
+      c.save();
+      c.beginPath(); c.rect(0, 0, w, h); c.clip();
+      for (let i = 0; i < 3; i++) rect(c, 3 + i * 18, 4, 13, h, out ? "#26312d" : "#3c4b45");
+      c.restore();
+    });
+    s.ctx.save();
+    // Whoever is on the hatch stands behind its sill.
+    s.ctx.beginPath();
+    for (const [x, z] of [[HX, HZ], [HX + HW, HZ], [HX + HW, HZ + HH], [HX, HZ + HH]] as const) s.ctx.lineTo(...s.at(x, 0, z));
+    s.ctx.clip();
+    const alarmed = t > FLICKER + 0.15;
+    s.person(HX + 1.05, 0.05, TEAM[1], { ...idle(t, 2), sit: true, hop: 0.62, gaze: alarmed ? Math.sin(t * 9) : -0.2, mood: alarmed ? "shock" : "happy", ...(alarmed ? { arms: [1.25, 1.25] } : {}) });
+    s.ctx.restore();
+    s.on("left", HX, 0, HZ + HH, (c) => {
+      const w = HW * UNIT, h = HH * UNIT * down;
+      if (h <= 0) return;
+      c.save();
+      c.beginPath(); c.rect(0, 0, w, h); c.clip();
+      rect(c, 0, 0, w, h, "#9aa8a4");
+      c.strokeStyle = "#76857f";
+      for (let y = h % 5; y < h; y += 5) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+      c.fillStyle = "#b3261e"; c.font = "800 17px Archivo, sans-serif"; c.textAlign = "center";
+      c.fillText("FULL", w / 2, h - 13);
+      c.restore();
+      c.strokeStyle = INK; c.strokeRect(0, 0, w, h);
+    });
+    // The number being served, which has stopped going up.
+    s.on("left", HX + 0.3, 0, 3.4, (c) => {
+      rect(c, 0, 0, 39, 19, INK);
+      c.textAlign = "center";
+      c.fillStyle = "#8fb39c"; c.font = "700 5px Archivo, sans-serif"; c.fillText("NOW SERVING", 19.5, 6.5);
+      c.fillStyle = t < SHUT || t > SERVED || t % 1 < 0.6 ? LIME : "#33443c"; c.font = "700 10px ui-monospace, monospace"; c.fillText(t < 0.45 ? "0040" : "0041", 19.5, 16.5);
+    });
+    // The ticket machine has never been so busy.
+    s.on("left", 1.7, 0, 2.35, (c) => { rect(c, 0, 0, 17, 22, "#c8475a"); rect(c, 3, 15, 11, 2.5, INK); c.fillStyle = PAPER; c.font = "700 3.6px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("TAKE A", 8.5, 7); c.fillText("NUMBER", 8.5, 12.5); });
+    const tape = ease(t, NUMBERS, 1.3) * 2.6;
+    if (tape > 0) {
+      const [hangs, lies] = [Math.min(tape, 1.7), Math.max(0, tape - 1.7)];
+      s.poly([[1.85, 0.06, 1.72], [2.15, 0.06, 1.72], [2.15, 0.06 + hangs * 0.12, 1.72 - hangs], [1.85, 0.06 + hangs * 0.12, 1.72 - hangs]], PAPER);
+      if (lies) s.poly([[1.85, 0.26, 0.02], [2.15, 0.26, 0.02], [2.25, 0.26 + lies, 0.02], [1.95, 0.26 + lies, 0.02]], PAPER);
+    }
+    plant(s, 0.65, 0.65, 1.1);
+
+    s.box(HX - 0.15, 0, HZ - 0.12, HW + 0.3, 0.75, 0.12, WOOD);
+    s.box(HX, 0, 0, HW, 0.55, HZ - 0.12, "#e0701f");
+    // Past everyone, up, and first to be served.
+    const [strolls, leaps] = [ease(t, 3.4, HOPS - 3.4), ease(t, HOPS, 0.35)];
+    const seat = { x: HX + 1.4, y: 0.3 }, cx = 5.35, cy = 6.1 - 4.4 * strolls;
+    const eats = ease(t, SERVED + 0.4, 0.3);
+    const office = () => cat(s, cx + (seat.x - cx) * leaps, cy + (seat.y - cy) * leaps, TABBY, t, {
+      size: 1.25, z: HZ * leaps + Math.sin(leaps * Math.PI) * 0.6, gaze: leaps < 1 ? 0.8 : -0.55,
+      ...(leaps < 1 ? { walk: t * 12 } : { eating: eats * (0.8 + Math.sin(t * 7) * 0.15) }),
+    });
+    const bowl = ease(t, SERVED + 0.05, 0.3);
+    if (leaps > 0.5) office();
+    if (bowl > 0) {
+      // The hand that feeds it.
+      const y = 0.05 + 0.38 * bowl;
+      if (t < SERVED + 0.75) s.box(HX + 1, 0, HZ + 0.05, 0.12, y * (1 - ease(t, SERVED + 0.45, 0.25)), 0.1, TEAM[1].skin);
+      s.box(HX + 0.85, y, HZ, 0.42, 0.3, 0.14, "#5a78b8");
+    }
+
+    const bounce = Math.abs(jolt(t, SHUT, 16)) * 0.1;
+    // From the back to the front, so that nobody nearer is behind anybody.
+    for (const { who, x, y, i } of WAITING.map((w, i) => ({ ...w, i })).sort((a, b) => a.x + a.y - b.x - b.y)) {
+      const has = ease(t, NUMBERS + 0.25 + i * 0.09, 0.25), watching = t > 3.9;
+      s.person(x, y, who, {
+        ...idle(t, i), hop: 0.012 + bounce, gaze: watching ? (cy > y + 0.3 ? 0.2 : 0.85) : has ? -0.3 : 0.6, arms: [0, has * 0.36],
+        ...(t < FLICKER ? { mood: "happy" } : t < NUMBERS ? { mood: "shock" } : { mood: "sad", droop: watching ? 0 : has * 0.6 }),
+      });
+      // Each holds up the number they were given.
+      if (has > 0.6) s.on("left", x + 0.33, y + 0.2, 1.28, (c) => {
+        rect(c, 0, 0, 17, 9, PAPER);
+        c.fillStyle = INK; c.font = "700 6.5px ui-monospace, monospace"; c.textAlign = "center"; c.fillText(String(4002 + i), 8.5, 7);
+      });
+    }
+    if (leaps <= 0.5) s.fade((t - 3.4) * 5, office);
+    const front = WAITING[0]!;
+    s.say(front.x, front.y, "4,002?", spring(t, NUMBERS + 0.75, 0.3) * (1 - ease(t, HOPS - 0.2, 0.25)), 2, 1.1, -18);
+    s.say(WAITING[1]!.x, WAITING[1]!.y, "Oi!", spring(t, SERVED + 0.5, 0.3), 2, 1.15);
+  },
+};
+
+/** When the giant takes each step, when you sign, when it comes for its slice and has it, when each rack falls, and when the cat gets to the table. */
+const STRIDES = [0.3, 0.85, 1.4], SIGNS = 1.95, TAKES = 2.75, HAS = 3.35, FALLS = [4.05, 4.4, 4.75], TUCKS_IN = 5.35;
+/** The share of the cake that goes, as part of a circle. It's an honest slice. */
+const SLICE = C.dealShare * Math.PI * 2;
+
+/** A cloud, in puffs either side of a point on the screen. */
+function puffs(c: CanvasRenderingContext2D, x: number, y: number, size: number, t: number, colour: string, at: readonly (readonly [number, number, number])[]) {
+  for (const outlined of [true, false]) for (const [dx, dy, r] of at) {
+    c.beginPath();
+    c.arc(x + dx * size + Math.sin(t * 0.9 + dx) * 0.8, y + dy * size, r * size, 0, 7);
+    // All the outlines go under all the puffs, so that they join up.
+    if (outlined) c.stroke(); else { c.fillStyle = colour; c.fill(); }
+  }
+}
+
+/** Part of a cake, from one angle to another, with the middle of its base at 0, 0. A slice faces us. */
+function slab(c: CanvasRenderingContext2D, from: number, to: number) {
+  const [rx, ry, h] = [26, 14, 12];
+  const shape = (fill: string, draw: () => void) => { c.beginPath(); draw(); c.closePath(); c.fillStyle = fill; c.fill(); c.stroke(); };
+  const cut = (a: number) => shape("#f4dca4", () => { c.moveTo(0, -h); c.lineTo(Math.cos(a) * rx, Math.sin(a) * ry - h); c.lineTo(Math.cos(a) * rx, Math.sin(a) * ry); c.lineTo(0, 0); });
+  const whole = to - from >= Math.PI * 2 - 1e-6;
+  if (!whole) { cut(from); cut(to); }
+  // The outside, as far round as we can see it.
+  for (const [a, b] of whole ? [[0, Math.PI]] as const : from > Math.PI / 2 ? [[from, Math.PI], [0, to - Math.PI * 2]] as const : [[from, to]] as const) {
+    shape("#f0cf8c", () => { c.ellipse(0, 0, rx, ry, 0, a, b); c.ellipse(0, -h, rx, ry, 0, b, a, true); });
+    c.beginPath(); c.ellipse(0, -h * 0.45, rx, ry, 0, a, b); c.save(); c.strokeStyle = "#c8475a"; c.lineWidth *= 1.6; c.stroke(); c.restore();
+  }
+  shape("#e0701f", () => { if (!whole) c.moveTo(0, -h); c.ellipse(0, -h, rx, ry, 0, from, to); });
+}
+
+export const deal: Scene = {
+  length: 6.9, night: false, centre: [3.4, 2.6, 3.25], size: [340, 350],
+  alt: "You and a colleague stand at a table with a large orange cake on it. The room shakes, once for each footstep, and a giant in a suit rises behind the back wall with its head in a cloud. You sign a contract. An enormous arm comes over the wall and takes one thin slice of the cake. In return, a small cloud drifts in and three server racks drop out of it. While everyone looks at those, the office cat gets on the table and puts its face in the rest of the cake. Your colleague says that isn't in the contract.",
+  sounds: [
+    ...birds(0, 0.9), ...STRIDES.flatMap((at, i) => thud(at, 2.4 + i * 0.3, 0.35 + i * 0.12)), ...scribble(SIGNS, SIGNS + 0.6, 0.13),
+    ...speak(TAKES - 0.35, "Just a slice.", 72, 0.42, 0.15), ...whoosh(TAKES, 0.5, 0.14, 300, 900), ...tap(HAS, 600, 0.3), ...whoosh(HAS + 0.05, 0.5, 0.12, 900, 300),
+    ...FALLS.flatMap((at) => thud(at + LANDS_AFTER, 1.9, 0.5)), ...joy(FALLS[2]! + 0.5), ...hum(FALLS[2]! + LANDS_AFTER, 9, 0.04),
+    ...paws(4.4, TUCKS_IN), ...thud(TUCKS_IN + 0.3, 0.4, 0.12), ...speak(5.95, "That's not in the contract.", VOICES.first, 0.28), ...purr(6, 10, 0.12),
+  ],
+  camera: (t) => pan(t, 0.75, 1.2, { centre: [2.9, 2.7, 1], closer: 1.75 }, { centre: [3.4, 2.6, 3.25], closer: 1 }),
+  draw(s, t) {
+    const { ctx } = s;
+    const GIANT = 3.4, [gx, gy] = [-1.3, -1.3];
+    const giant: Look = { shirt: "#5b7394", hair: "#e4e9e6", skin: "#d9a27a", tie: "#c8475a" };
+    // It comes up over the wall a step at a time.
+    const up = STRIDES.reduce((sum, at) => sum + ease(t, at - 0.22, 0.3), 0) / STRIDES.length;
+    const LOW = 1.25, sunk = LOW + (1 - up) * 5.5;
+    const reach = during(t, TAKES, HAS + 0.12, 0.55), holds = ease(t, HAS + 0.6, 0.45), taken = t >= HAS;
+    const [hx, hy] = s.at(gx, gy, -sunk);
+    ctx.save();
+    // Nothing of it shows below the floor.
+    ctx.beginPath(); ctx.rect(-400, -800, 800, 820); ctx.clip();
+    s.raised(-sunk, () => {
+      puffs(ctx, hx, hy - 40 * GIANT, GIANT, t, PAPER, [[-10, -2, 6], [10, -2, 6], [-6, -8, 7], [6, -8, 7], [0, -11, 7]].map(([a, b, r]) => [a!, b! - sunk * UNIT / GIANT, r!] as const));
+      s.person(gx, gy, giant, { size: GIANT, blink: t > 4.9 && t < 5.05, gaze: taken ? 0.2 : 0, arms: [0, holds * 0.72], mood: "happy", droop: reach * 0.5 });
+      puffs(ctx, hx, hy - 47 * GIANT, GIANT, t + 2, PAPER, [[-6, 0, 3.6], [6, 0, 3.6], [-2, -2, 4], [2.5, -1.5, 4]].map(([a, b, r]) => [a!, b! - sunk * UNIT / GIANT, r!] as const));
+    });
+    ctx.restore();
+    room(s, 7.2, 5.6, 2.5, "#e6eedb", "#c3d2b0");
+    s.on("left", 0.9, 0, 2.1, (c) => { rect(c, 0, 0, 34, 24, PINE); c.fillStyle = LIME; c.font = "800 8px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("NO", 17, 10); c.fillText("GIANTS", 17, 19); });
+
+    const quake = STRIDES.reduce((sum, at) => sum + Math.abs(jolt(t, at, 18)), 0) * 0.14 + FALLS.reduce((sum, at) => sum + Math.abs(jolt(t, at + LANDS_AFTER, 18)), 0) * 0.05;
+    plant(s, 0.55, 0.6, 1.1, 0, quake * 0.8);
+    // What it gives for its slice.
+    FALLS.forEach((at, i) => s.drop(t, at, (z) => {
+      const x = 3.6 + i * 1.12;
+      s.box(x, 0.25, z, 0.95, 0.85, 1.9, RENTED);
+      s.on("left", x, 1.1, z + 1.9, (c) => rackFront(c, 0.95 * UNIT, 1.9 * UNIT, 7, t + i, () => ease(t, at + 0.7, 0.3)));
+    }));
+    const blew = ease(t, FALLS[0]! - 0.9, 0.8);
+    if (blew > 0) puffs(ctx, ...s.at(5.2 + (1 - blew) * 3, 0.7, 4.7), blew, t, "#d5dfe2", [[-27, 2, 11], [-12, -5, 15], [8, -7, 16], [25, 1, 12], [0, 5, 13]]);
+
+    const signing = during(t, SIGNS - 0.1, SIGNS + 0.6, 0.2), delivered = t > FALLS[0]! + LANDS_AFTER, spotted = t > 5.8;
+    const awe = t > STRIDES[1]! && t < SIGNS - 0.1;
+    s.person(1.2, 2, TEAM[0], { ...idle(t, 1), hop: 0.012 + quake, gaze: spotted ? 0.8 : delivered ? 1 : 0.5, mood: spotted ? "shock" : t < STRIDES[0]! || delivered ? "happy" : "shock" });
+    s.person(0.75, 3.55, YOU, { ...idle(t, 0), hop: 0.012 + quake, gaze: spotted ? 0.7 : 0.9, lean: signing * 0.14, arms: [0, awe ? 1.25 : signing * (0.35 + Math.sin(t * 24) * 0.03)], mood: awe ? "shock" : spotted ? "sad" : "happy" });
+    // The table, the contract and the company.
+    s.raised(quake * 0.6, () => {
+      table(s, 1.6, 2.2, 3.3, 1.9, 0.8, PINE);
+      s.on("top", 1.75, 3.15, 0.91, (c) => {
+        rect(c, 0, 0, 15, 20, PAPER);
+        c.fillStyle = "#8fa396";
+        for (let l = 0; l < 4; l++) c.fillRect(3, 3 + l * 3, 9, 1);
+        c.save();
+        c.beginPath(); c.rect(0, 13, 2 + 12 * ease(t, SIGNS, 0.6), 7); c.clip();
+        c.strokeStyle = "#1f6fd6";
+        c.beginPath(); c.moveTo(3, 17); c.bezierCurveTo(5, 12, 7, 20, 8, 16); c.bezierCurveTo(9, 14, 10, 19, 13, 16); c.stroke();
+        c.restore();
+      });
+      const [cx, cy] = s.at(3.3, 2.95, 0.9);
+      ctx.beginPath(); ctx.ellipse(cx, cy + 1, 32, 17.5, 0, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.stroke();
+      ctx.save();
+      ctx.translate(cx, cy);
+      const front = Math.PI / 2;
+      if (taken) slab(ctx, front + SLICE / 2, front - SLICE / 2 + Math.PI * 2);
+      else slab(ctx, 0, Math.PI * 2);
+      ctx.restore();
+    });
+    // The cat waits until everyone is looking at the racks.
+    const walked = ease(t, 4.35, TUCKS_IN - 4.35), leapt = ease(t, TUCKS_IN, 0.35), eats = ease(t, TUCKS_IN + 0.4, 0.25);
+    const from = { x: 6.6, y: 4.9 }, foot = { x: 5.4, y: 3.7 }, spot = { x: 4.5, y: 3.2 };
+    const way = (a: "x" | "y") => from[a] + (foot[a] - from[a]) * walked + (spot[a] - foot[a]) * leapt;
+    s.fade((t - 4.3) * 5, () => cat(s, way("x"), way("y"), TABBY, t, {
+      size: 1.3, z: 0.9 * leapt + Math.sin(leapt * Math.PI) * 0.5, gaze: -1, ...(leapt < 1 ? { walk: t * 12 } : { eating: eats * (0.85 + Math.sin(t * 7) * 0.12) }),
+    }));
+    // The arm is drawn last, as it comes over the wall and everything in front of it.
+    const slice = (x: number, y: number) => { ctx.save(); ctx.translate(x, y); slab(ctx, Math.PI / 2 - SLICE / 2, Math.PI / 2 + SLICE / 2); ctx.restore(); };
+    const [px, py] = s.at(gx, gy, -LOW), shoulder = [px + 7 * GIANT, py - 29 * GIANT] as const, rest = [px + 8.6 * GIANT, py - 16 * GIANT] as const;
+    const [tx, ty] = s.at(3.3, 2.95, 0.9);
+    if (reach > 0.02) {
+      const hand = [rest[0] + (tx + 2 - rest[0]) * reach, rest[1] + (ty - 6 - rest[1]) * reach] as const;
+      if (taken) slice(hand[0] - 2, hand[1] + 6);
+      const thick = ctx.lineWidth;
+      for (const [extra, colour] of [[thick * 2, INK], [0, shade(giant.shirt, -0.16)]] as const) {
+        ctx.beginPath(); ctx.moveTo(...shoulder); ctx.lineTo(...hand);
+        ctx.lineWidth = 12.5 + extra; ctx.strokeStyle = colour; ctx.stroke();
+      }
+      ctx.lineWidth = thick; ctx.strokeStyle = INK;
+      ctx.beginPath(); ctx.arc(hand[0], hand[1], 7.5, 0, 7); ctx.fillStyle = giant.skin; ctx.fill(); ctx.stroke();
+    } else if (taken) {
+      const a = 0.12 + 3 * holds * 0.72;
+      slice(shoulder[0] + Math.sin(a) * 14 * GIANT, shoulder[1] + Math.cos(a) * 14 * GIANT);
+    }
+    s.say(gx - 0.75, gy + 0.75, "Just a slice.", spring(t, TAKES - 0.35, 0.3) * (1 - ease(t, HAS + 0.5, 0.2)), 3.25, 1.35, -44);
+    s.say(1.2, 2, "That's not in the contract.", spring(t, 5.95, 0.3), 2, 1.1, -6);
+  },
+};
+
+/** When the roll is put down, when it stops, when you sign, and when the cat sets out and gets to the end of it. */
+const PUT_DOWN = 1.75, UNROLLED = 3.05, YOU_SIGN = 3.3, SETS_OUT = 3.35, SITS = 5.35;
+/** Where the contract lies on the floor. It's read from right to left, by anyone who reads it. */
+const [STARTS, STOPS, NEAR, FAR] = [7.3, 0.9, 4.15, 3.05];
+/** The ink everything is signed in, by hand or otherwise. */
+const BLUE_INK = "#1f6fd6";
+
+/** A roll of paper lying across the floor, or held above it. */
+function paperRoll(s: Iso, x: number, y: number, z: number, long: number, radius: number) {
+  const { ctx } = s, [from, to] = [s.at(x, y, z + radius), s.at(x, y + long, z + radius)], r = radius * UNIT, line = ctx.lineWidth;
+  for (const [width, colour] of [[r * 2 + line * 2, INK], [r * 2, "#e3ead8"]] as const) {
+    ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to);
+    ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.stroke();
+  }
+  ctx.lineWidth = line; ctx.strokeStyle = INK;
+  for (const part of [1, 0.62, 0.28]) { ctx.beginPath(); ctx.arc(...to, r * part, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.stroke(); }
+}
+
+export const contract: Scene = {
+  length: 6.7, night: false, centre: [4.1, 2.75, 0.95], size: [375, 300],
+  alt: "Two people in suits walk into your office, one of them carrying a very fat roll of paper. They put it down and it unrolls right across the floor, covered in small print, until it stops at your feet. You sign the end of it. Then the office cat treads on their ink pad and walks the whole length of the contract, leaving a blue paw print on every clause, and sits down on your signature. One of the suits asks whether that's your lawyer.",
+  sounds: [
+    ...steps(0.1, 1.5, 10), ...steps(0.35, 1.6, 9.4), ...thud(PUT_DOWN, 1.5, 0.45), ...whoosh(PUT_DOWN + 0.1, UNROLLED - PUT_DOWN - 0.1, 0.14, 700, 2200), ...paper(PUT_DOWN + 0.25), ...paper(PUT_DOWN + 0.6), ...paper(UNROLLED - 0.2),
+    ...tap(2.4 + LANDS_AFTER, 900, 0.2), ...scribble(YOU_SIGN, YOU_SIGN + 0.6, 0.13), ...joy(YOU_SIGN + 0.7), ...paws(SETS_OUT, SITS, 12),
+    ...speak(5.55, "Is that your lawyer?", VOICES.suit, 0.32), ...mrow(6.45), ...purr(6.7, 10, 0.1),
+  ],
+  camera: (t) => pan(t, 1.55, 1.4, { centre: [6.2, 2.6, 1.05], closer: 1.55 }, { centre: [4.1, 2.75, 0.95], closer: 1 }),
+  draw(s, t) {
+    room(s, 8.6, 5.4, 3, "#e9efdc", "#c3d2b0");
+    s.on("left", 1, 0, 2.45, (c) => { rect(c, 0, 0, 58, 25, PINE); c.fillStyle = LIME; c.textAlign = "center"; c.font = "800 7.5px Archivo, sans-serif"; c.fillText("WE PROMISE*", 29, 12); c.font = "600 4.5px Archivo, sans-serif"; c.fillText("*SUBJECT TO COMPUTE", 29, 20); });
+    s.on("left", 4.6, 0, 2.6, (c) => {
+      rect(c, 0, 0, 74, 38, "#bcd6dc");
+      for (let i = 0; i < 8; i++) { const h = 9 + noise(i + 3) * 22; rect(c, i * 9.5 + 0.5, 38 - h, 8, h, "#8fa9a4", false); }
+      c.beginPath(); c.moveTo(37, 0); c.lineTo(37, 38); c.stroke();
+    });
+    plant(s, 8, 0.65, 1.1);
+
+    const rolls = ease(t, PUT_DOWN + 0.05, UNROLLED - PUT_DOWN - 0.05), end = STARTS + (STOPS - STARTS) * rolls;
+    const walked = ease(t, SETS_OUT, SITS - SETS_OUT), sat = t >= SITS;
+    const catX = 9.6 + (1.75 - 9.6) * walked;
+    if (t >= PUT_DOWN) {
+      s.poly([[end, FAR, 0.02], [STARTS, FAR, 0.02], [STARTS, NEAR, 0.02], [end, NEAR, 0.02]], PAPER);
+      s.on("top", STOPS, FAR, 0.03, (c) => {
+        const [long, wide] = [(STARTS - STOPS) * UNIT, (NEAR - FAR) * UNIT];
+        c.save();
+        c.beginPath(); c.rect((end - STOPS) * UNIT, 0, long, wide); c.clip();
+        // Small print, in clauses, and one line of it that somebody has marked.
+        for (let i = 0; i * 3.4 < long - 34; i++) {
+          if (i % 9 === 8) continue;
+          if (i === 21) { c.fillStyle = "#ffe07a"; c.fillRect(29 + i * 3.4, 3, 4.4, wide - 6); }
+          c.fillStyle = i % 9 ? "#a9b8ac" : "#5b6c66";
+          c.fillRect(30.4 + i * 3.4, 4, 1.4, (wide - 8) * (i % 9 ? 0.72 + noise(i) * 0.28 : 0.4));
+        }
+        c.strokeStyle = INK;
+        c.beginPath(); c.moveTo(20, 4); c.lineTo(20, wide - 4); c.stroke();
+        c.beginPath(); c.rect(0, 0, 30, 4 + (wide - 8) * ease(t, YOU_SIGN, 0.6)); c.clip();
+        c.strokeStyle = BLUE_INK; c.lineWidth *= 1.3;
+        c.beginPath(); c.moveTo(17, 5); c.bezierCurveTo(8, 9, 22, 12, 13, 15); c.bezierCurveTo(8, 18, 21, 19, 15, 23); c.stroke();
+        c.restore();
+        // Every clause, initialled.
+        c.fillStyle = BLUE_INK;
+        for (let i = 0; i < 14; i++) {
+          const x = 6.8 - i * 0.36;
+          if (catX > x) break;
+          const [u, v] = [(x - STOPS) * UNIT, wide / 2 + (i % 2 ? 4 : -4)];
+          c.beginPath(); c.arc(u, v, 1.9, 0, 7); c.fill();
+          for (const [du, dv] of [[-2.8, -2.2], [-3.5, 0], [-2.8, 2.2]] as const) { c.beginPath(); c.arc(u + du, v + dv, 0.95, 0, 7); c.fill(); }
+        }
+      });
+    }
+
+    const signs = during(t, YOU_SIGN - 0.1, YOU_SIGN + 0.65, 0.2), arrives = t > PUT_DOWN + 0.5;
+    // Everyone watches the paper come, and then the cat go.
+    const watch = (x: number) => clamp(((t > SETS_OUT + 0.4 ? catX : t > PUT_DOWN ? end : 7) - x) / 2.5, -1, 1);
+    s.person(2.75, 1.9, TEAM[1], { ...idle(t, 2), gaze: watch(2.75), mood: sat ? "shock" : arrives && t < UNROLLED + 0.3 ? "shock" : "happy", arms: arrives && t < UNROLLED + 0.3 ? [0.4, 0.4] : [0, 0] });
+    s.person(1.35, 2.55, YOU, { ...idle(t, 0), gaze: signs > 0.3 ? 0 : watch(1.35), droop: signs * 0.9, lean: signs * 0.2, arms: [0, signs * (0.26 + Math.sin(t * 24) * 0.03)], mood: sat ? "sad" : "happy" });
+
+    const suits: { who: Look; x: number; y: number; from: number }[] = [
+      { who: { shirt: SUITS[2]!, hair: HAIR[4]!, skin: SKIN[0]!, tie: "#2f6fb0" }, x: 5.55, y: 1.95, from: 0.35 }, { who: { shirt: SUITS[0]!, hair: HAIR[0]!, skin: SKIN[1]!, tie: "#c8475a" }, x: 7.25, y: 2.15, from: 0.1 }];
+    suits.forEach(({ who, x, y, from }, i) => {
+      const p = ease(t, from, 1.35), px = 10.6 + i * 0.7 + (x - 10.6 - i * 0.7) * p, carries = i === 1 && t < PUT_DOWN;
+      s.fade((10.4 + i * 0.7 - px) * 3, () => {
+        s.person(px, y, who, p < 1 ? { walk: t * 10, gaze: -0.6, ...(carries ? { arms: [0.3, 0.3] } : { carry: "case" }) }
+          : { ...idle(t, i + 5), gaze: watch(x), ...(carries ? { arms: [0.3, 0.3] } : i ? {} : { carry: "case" }), mood: sat ? (i ? "shock" : "sad") : "happy" });
+        // It takes both arms, and then the floor.
+        if (carries) {
+          const falls = ease(t, PUT_DOWN - 0.25, 0.25);
+          paperRoll(s, px + (STARTS - px) * falls, y + 0.25 + (FAR - y - 0.25) * falls, 0.62 * (1 - falls), 0.7 + (NEAR - FAR - 0.7) * falls, 0.42);
+        }
+      });
+    });
+    if (t >= PUT_DOWN) paperRoll(s, end, FAR, 0, NEAR - FAR, 0.42 - 0.3 * rolls);
+    s.drop(t, 2.4, (z) => { s.box(7.55, 3.35, z, 0.7, 0.55, 0.12, STEEL); s.on("top", 7.62, 3.42, z + 0.13, (c) => rect(c, 0, 0, 14.5, 10.5, BLUE_INK)); });
+    s.fade(t < SETS_OUT ? 0 : (8.9 - catX) * 3, () => cat(s, sat ? 1.5 : catX, 3.6, TABBY, t, { size: 1.35, ...(sat ? { gaze: 0.6, blink: t > 6.1 && t < 6.25 } : { walk: t * 13, gaze: -1 }) }));
+    s.say(7.25, 2.15, "Is that your lawyer?", spring(t, 5.55, 0.3), 2, 1.15, -22);
   },
 };

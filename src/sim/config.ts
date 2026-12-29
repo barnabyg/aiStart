@@ -14,7 +14,18 @@ export const PROFILES = {
 } as const;
 export type Profile = keyof typeof PROFILES;
 
-/** What you can sell. `demand` is relative to the API. */
+export interface ProductSettings {
+  name: string;
+  market: Market;
+  /** Relative to the API. */
+  demand: number;
+  /** The first quarter anyone can sell it, if that's later than its modality opens. */
+  opens?: number;
+  /** How many times the usual compute its customers take for the same sales. What serving them costs in money is as usual. */
+  compute?: number;
+}
+
+/** What you can sell. */
 export const PRODUCTS = {
   api: { name: "API", market: "Enterprise", demand: 1 },
   chat: { name: "Chat", market: "Consumer", demand: 1 },
@@ -23,7 +34,8 @@ export const PRODUCTS = {
   image: { name: "Image generator", market: "Consumer", demand: 0.7 },
   voice: { name: "Voice assistant", market: "Consumer", demand: 0.5 },
   studio: { name: "Video studio", market: "Enterprise", demand: 1.5 },
-} as const satisfies Record<string, { name: string; market: Market; demand: number }>;
+  agents: { name: "Agents", market: "Enterprise", demand: 1.2, opens: 29, compute: 3 },
+} as const satisfies Record<string, ProductSettings>;
 export type ProductId = keyof typeof PRODUCTS;
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
 
@@ -44,7 +56,7 @@ export interface ModalitySettings {
 
 /** The kinds of thing a model can make. The keys also serve as adjectives, as in "an image model". */
 export const MODALITIES = {
-  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui"], lifts: {} },
+  text: { name: "Text", opens: 1, frontierStart: 16, frontierGrowth: 1.5, trainingCost: 1, products: ["api", "chat", "cli", "gui", "agents"], lifts: {} },
   image: { name: "Images", opens: 17, frontierStart: 10, frontierGrowth: 3, trainingCost: 1, products: ["image"], lifts: { chat: 3, gui: 3 } },
   audio: { name: "Audio", opens: 21, frontierStart: 10, frontierGrowth: 3, trainingCost: 1, products: ["voice"], lifts: { chat: 3 } },
   video: { name: "Video", opens: 25, frontierStart: 10, frontierGrowth: 3, trainingCost: 3, products: ["studio"], lifts: {} },
@@ -85,21 +97,21 @@ export const TECHNIQUES = {
   },
   context: {
     name: "Longer context",
-    helps: { api: 0.5, cli: 1, gui: 0.5 },
+    helps: { api: 0.5, cli: 1, gui: 0.5, agents: 0.5 },
     blurb: "It remembers the start of the document by the time it reaches the end.",
     highEffortOnly: false,
     inModels: true,
   },
   reasoning: {
     name: "Reasoning effort",
-    helps: { api: 0.5, chat: 0.5, cli: 1, gui: 0.5 },
+    helps: { api: 0.5, chat: 0.5, cli: 1, gui: 0.5, agents: 0.5 },
     blurb: "It thinks before it speaks. Few of us can say the same.",
     highEffortOnly: true,
     inModels: true,
   },
   tools: {
     name: "Tool use",
-    helps: { cli: 0.5, gui: 1 },
+    helps: { cli: 0.5, gui: 1, agents: 1 },
     blurb: "It can press the buttons itself.",
     highEffortOnly: false,
     inModels: true,
@@ -130,13 +142,15 @@ export const isCompanyWide = (t: TechniqueId): t is CompanyWide => !TECHNIQUES[t
 export const CODING: ProductId[] = ["cli", "gui"];
 
 /** What one model must have before a product can run on it. A product left out runs on any model. */
-export const NEEDS: Partial<Record<ProductId, { technique: TechniqueId; score: number }>> = {
-  cli: { technique: "tools", score: 25 },
-  gui: { technique: "tools", score: 30 },
+export const NEEDS: Partial<Record<ProductId, { techniques: readonly TechniqueId[]; score: number }>> = {
+  cli: { techniques: ["tools"], score: 25 },
+  gui: { techniques: ["tools"], score: 30 },
+  agents: { techniques: ["tools", "reasoning"], score: 55 },
 };
 
 export const CONFIG = {
-  quarters: 32,
+  /** How long the game lasts. Everything that names the last year or the number of years follows this. */
+  quarters: 40,
   focus: 3,
   startCash: 1000,
   startResearchers: 2,
@@ -195,6 +209,43 @@ export const CONFIG = {
   clusterAgeing: 0.05,
   /** The share of the normal price that a new cluster sells for. It falls with the cluster's compute, and a shortage doesn't raise it. */
   resaleShare: 0.4,
+
+  /** The sizes a data centre comes in, which is the compute it gives in its first quarter. It ages as a cluster does, and sells for the same share of its price. */
+  centreSizes: [2500, 5000, 10000],
+  /** What each unit of that costs to build, half when it's ordered and half when it arrives, and to run each quarter from then on. */
+  centrePrice: 4.5,
+  centreUpkeep: 0.1,
+  /** The first quarter in which one can be ordered, Q1 2023, and how many quarters it takes to arrive. */
+  centreFrom: 25,
+  centreDelay: 4,
+
+  /** The first quarter in which there's only so much compute to go round: Q1 2023. What customers use is counted from then on, and grows. */
+  usageFrom: 25,
+  /** How much more compute the same sales take each quarter after that. Each game is dealt one of these. */
+  usageRates: [0.06, 0.1, 0.14],
+  /** The most compute a company can rent in that first quarter, for training and customers together, and how much that grows each quarter after. */
+  rentLimit: 8000,
+  rentLimitGrowth: 0.03,
+  /** The quarter in which the news says so: Q1 2022. */
+  limitNotice: 21,
+
+  /** The one deal a cloud giant offers, and the first quarter it does: Q1 2024. This much compute a quarter for this many quarters, starting the quarter after, for this share of the company. */
+  dealFrom: 29,
+  dealCompute: 4000,
+  dealQuarters: 6,
+  dealShare: 0.08,
+
+  /** The first quarter in which a big customer offers a contract, Q1 2023. There's one in every quarter from then on. */
+  offersFrom: 25,
+  /** The least and most of what each can be: the compute it wants, as a share of what can be rented; what it pays a quarter for each unit of that, however cheap renting gets; the score it wants, next to the best rival's; and the quarters it lasts. */
+  offerSize: [0.15, 0.45],
+  offerPrice: [0.62, 1.85],
+  offerScore: [-15, 5],
+  offerQuarters: [2, 4],
+  /** No fee is more than this share of what the company's products could have sold last quarter. A bigger offer comes in smaller, at the same price. */
+  offerCap: 0.25,
+  /** How many quarters' fees it costs to break one. */
+  breakFees: 2,
 
   /** One step of a project. */
   researchCost: 50,
@@ -265,9 +316,9 @@ export const CONFIG = {
  */
 export const SCORES_TO_BEAT = {
   /** "Only consults" */
-  safe: 3520,
+  safe: 3400,
   /** "Experiments at two sizes" */
-  careful: 135728,
+  careful: 179652,
   /** "Knows the answer" */
-  knowing: 177031,
+  knowing: 242768,
 };

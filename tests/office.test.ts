@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONFIG, MODALITIES } from "../src/sim/config.ts";
+import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
 import type { Market, ProductId, Strength } from "../src/sim/config.ts";
-import { apply, blocked, effectiveSize, newGame } from "../src/sim/game.ts";
+import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, rentFor, wouldBreak } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
+import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
+import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLabel, orderedNews, paidLine, soldCentreNews, whatOrderingLeaves } from "../src/ui/centres.ts";
+import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "../src/ui/contracts.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
-import { boughtNews, buyLine, machinesInScore, machinesView, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
+import { boughtNews, buyLine, machinesInScore, machinesView, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
+import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
+import { cuesFor } from "../src/ui/milestones.ts";
 import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
-import { biggestRaise, optionsAfterRun, sizesFor } from "../src/ui/options.ts";
+import { biggestRaise, optionsAfterRun, sizeNear, sizesFor } from "../src/ui/options.ts";
 import { comparedWithLast, killChoice, rentLine, spikeLine, trainLabel, unfinishedNews, whatItLeaves } from "../src/ui/runs.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "../src/ui/shortage.ts";
 import { takeoffBrief, takeoffNews, takeoffNote } from "../src/ui/takeoffs.ts";
@@ -239,7 +244,7 @@ test("a size reads as compute, never as money", () => {
 test("the rent of a size is shown at today's price", () => {
   assert.equal(rentLine(at(1), 400), "Rent today: <b>$400k</b>.");
   assert.equal(rentLine(at(5), 1000), "Rent today: <b>$922k</b>, at 92% of the Q1 2017 price.");
-  assert.equal(rentLine(at(CONFIG.quarters), 1000), "Rent today: <b>$535k</b>, at 53% of the Q1 2017 price.");
+  assert.equal(rentLine(at(32), 1000), "Rent today: <b>$535k</b>, at 53% of the Q1 2017 price.");
 });
 
 /** A quarter of a game in which compute runs short from a chosen one. */
@@ -267,7 +272,7 @@ test("the player is told which way the price is going, that a shortage is coming
     [22, "A shortage has doubled the price. It halves in Q3 2022."],
     [23, `${falls}. The shortage ended in Q3 2022.`],
     // There's no later quarter for it to fall in.
-    [32, "The shortage ended in Q3 2022."],
+    [CONFIG.quarters, "The shortage ended in Q3 2022."],
   ] as const) assert.equal(priceNote(shortFrom(19, quarter)), says, `quarter ${quarter}`);
 });
 
@@ -324,15 +329,518 @@ test("the view of your machines is empty until you buy some, then shows what the
   assert.match(view(owning(9, 400, 7, 7, 9)), /1 more in Q2 2019\. Sell one for \$380k$/, "they're all as old as each other");
 });
 
+/** The same company with what its customers needed in the last quarters, oldest first, and how much compute a dollar of that took. */
+const needing = (g: Game, usage: number, ...needs: (number | undefined)[]): Game => ({
+  ...g,
+  history: needs.map((need, i) => ({
+    ...g.history[0]!, quarter: g.quarter - needs.length + i, sales: { api: need === undefined ? 0 : (need / usage) * 4 }, ...(need !== undefined && { need, usage }),
+  })),
+});
+
+test("until 2022 there's only the view of your machines, then the rule about compute too, and from 2023 what there is", () => {
+  const old = owning(CONFIG.limitNotice - 1, 400, 18);
+  assert.equal(computeView(old), machinesView(old));
+  assert.equal(computeView(owning(CONFIG.limitNotice - 1, 400)), "");
+  const view = (g: Game) => plain(computeView(g));
+  const warning = "Compute From Q1 2023 you can rent at most 8.00M a quarter, for runs and customers together. That grows 3% a quarter. What the same sales need grows faster.";
+  for (const quarter of [CONFIG.limitNotice, CONFIG.usageFrom - 1]) assert.equal(view(owning(quarter, 400)), warning);
+  assert.equal(view(owning(CONFIG.limitNotice, 400, 20)), `${warning} 1 cluster gives 250k of compute for $50k a quarter. New this quarter. Sell for $400k`);
+  const rule = "You can rent 8.74M this quarter, and 3% more each quarter. The same sales need 6%, 10% or 14% more. Nobody says which.";
+  assert.equal(view(needing(owning(28, 400), 1.21, 1060, 1210)), `Compute Pool 8.74M Customers needed 1.21M , up 14% To spare 7.53M ${rule}`);
+  // Machines are part of the pool.
+  assert.equal(view(needing(owning(28, 400, 26), 1.21, 1210, 605)),
+    `Compute Pool 8.98M Customers needed 605k , down 50% To spare 8.37M ${rule} 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k`);
+  assert.match(view(needing(owning(28, 400), 1, 500, 501)), /needed 501k , much as before To spare/);
+  assert.match(view(needing(owning(28, 400), 1, undefined, 500)), /needed 500k To spare/, "nothing to compare it with");
+  assert.match(view(needing(owning(28, 0), 1, 500, undefined)), /needed none To spare 8\.74M/);
+  assert.match(view(at(CONFIG.usageFrom)), /Pool 8\.00M Customers needed none To spare 8\.00M/, "before anything has been sold");
+  // The second step of a sale is still part of it.
+  assert.match(computeView(needing(owning(28, 400, 26), 1.21, 1210), true), /id="confirm-sell"/);
+});
+
+/** Selling the API in Q4 2023, with this much compute left after a run and customers who needed 2M last quarter. */
+const strained = (left: number): Game => {
+  const g = needing(owning(28, 400), 1.25, 1900, 2000);
+  return { ...g, rented: 8000 * 1.03 ** 3 - left };
+};
+
+test("the view of compute adds up as runs take their share and as products need less, and says how many are being turned away", () => {
+  const view = (g: Game) => plain(computeView(g));
+  assert.match(view(strained(5000)), /^Compute Pool left 5\.00M Customers needed 2\.00M , up 5% To spare 3\.00M You can/);
+  assert.match(view(strained(1500)), /^Compute Pool left 1\.50M Customers needed 2\.00M , up 5% Turning away 25% You can/);
+  assert.match(computeView(strained(1500)), /<dd class="bad"><b>25%<\/b>/);
+  assert.match(view(strained(0)), /Pool left 0k .* Turning away 100%/);
+  // What the last quarter needed no longer says how much it has grown once something has come off sale.
+  assert.match(view(apply(strained(1500), { type: "retire", product: "api" })), /Customers needed none To spare 1\.50M/);
+});
+
+test("Train and Experiment say what a size would turn away and what that costs, by last quarter's figures", () => {
+  const says = (g: Game, size: number) => plain(turnsAway(g, size));
+  const g = strained(5000);
+  assert.equal(says(g, 3000), "Leaves enough for every customer, by last quarter's figures.");
+  // Customers wanted $6.4M of sales.
+  assert.equal(says(g, 3500), "Turns away 25% of customers and about $1.60M of sales, by last quarter's figures.");
+  assert.equal(says(g, 5000), "Turns away all your customers and about $6.40M of sales, by last quarter's figures.");
+  assert.equal(says(g, 3001), "Turns away under 1% of customers and about $3k of sales, by last quarter's figures.");
+  assert.deepEqual([turnsAwayWords(g, 3000), turnsAwayWords(g, 3500)], ["", ", turns away 25% of customers"]);
+  // Nothing to say before there's a limit, or for a company with nobody to serve.
+  assert.deepEqual([owning(24, 400), at(28)].map((g) => [says(g, 5000), turnsAwayWords(g, 5000)]), [["", ""], ["", ""]]);
+  assert.equal(says(needing(owning(28, 0), 1, undefined), 5000), "Nothing sold last quarter, so there's no telling if that leaves enough for customers.");
+});
+
+test("a size that would starve customers into trouble says so plainly before it's chosen", () => {
+  const board = (confidence: number, quarter = 28): Game => ({ ...strained(5000), quarter, board: { target: 5000, due: 20, confidence } });
+  const says = (g: Game, size: number) => plain(turnsAway(g, size));
+  assert.doesNotMatch(says(board(3), 3400), /board/);
+  assert.match(says(board(3), 3500), /figures\. That would miss the board's \$5\.00M target\.$/);
+  assert.match(says(board(1), 3500), /figures\. That would miss the board's \$5\.00M target, and they'd replace you\.$/);
+  const last: Game = { ...strained(5000), quarter: CONFIG.quarters, rented: 0 };
+  const size = 8000 * 1.03 ** (CONFIG.quarters - 25) - 1500;
+  assert.match(says(last, size), /figures\. It's the last quarter, so the company would end up worth about \$19\.20M less\.$/);
+  assert.doesNotMatch(says({ ...last, quarter: CONFIG.quarters - 1 }, size), /last quarter, so/);
+});
+
+test("the quarter's summary says what share of customers was turned away and what that cost, and the end screen adds them up", () => {
+  const start = needing(owning(28, 400), 1.25, 1900, 2000);
+  const short: Game = { ...start, history: [start.history[0]!, { ...start.history[1]!, revenue: 4800, sales: { api: 4800 }, wanted: { api: 6400 }, turnedAway: 0.25 }] };
+  assert.equal(plain(turnedAwayNews(short)), "You hadn't the compute for everyone, and turned away 25% of customers and $1.60M of sales.");
+  assert.equal(turnedAwayNews(start), "");
+  const over = (g: Game) => plain(turnedAwayTruth({ ...g, outcome: "finished" }));
+  // The quarter before, everyone who wanted $6.08M of sales was served.
+  assert.equal(over(short), "Customers Turned away 13% from Q1 2023, and $1.60M of sales");
+  assert.equal(over(start), "Customers Nobody turned away for want of compute");
+  assert.deepEqual([turnedAwayTruth(short), over(owning(24, 400))], ["", ""], "not while there's still a game to play, or before there was a limit");
+});
+
+test("the sizes to choose from go up to all that the pool and cash allow, from 2023", () => {
+  const most = (g: Game, machines = false) => sizesFor(g, "train", machines).at(-1);
+  const rich: Game = { ...at(26), cash: 1e6 };
+  assert.equal(most({ ...rich, quarter: 24 }), 32000);
+  assert.equal(most(rich), 8240);
+  assert.equal(most({ ...rich, clusters: [{ bought: 25 }] }), 8490, "even with machines left on customers, as the rest has to come from somewhere");
+  assert.equal(most({ ...rich, rented: 6240 }), 2000);
+  // Compute rents at 0.6035 of its first price.
+  assert.equal(most({ ...rich, cash: 2000 }), 3314, "cash is the limit");
+  assert.equal(most({ ...rich, cash: 4700 }), 7788);
+  assert.equal(most({ ...rich, cash: 4700, clusters: [{ bought: 25 }] }, true), 8038, "machines do the first 250k");
+  for (const cash of [2000, 4700, 4701.3]) {
+    const g = { ...rich, cash };
+    assert.equal(blocked(g, { type: "train", family: "Attention", size: most(g)! }), null);
+    assert.notEqual(blocked(g, { type: "train", family: "Attention", size: most(g)! + 1 }), null);
+  }
+  assert.deepEqual(sizesFor({ ...rich, rented: 8100 }, "train", false), []);
+  assert.equal(sizesFor({ ...rich, rented: 8100 }, "test", false).at(-1), 140);
+  for (const g of [rich, { ...rich, rented: 5000 }]) for (const size of sizesFor(g, "train", false)) assert.equal(blocked(g, { type: "train", family: "Attention", size }), null);
+});
+
+test("a size that takes all the cash there is has to be chosen, and never comes up by itself", () => {
+  const g: Game = { ...at(26), cash: 230 }, near = (wanted: number) => sizeNear(g, "train", false, wanted);
+  assert.deepEqual(sizesFor(g, "train", false), [200, 250, 300, 381]);
+  assert.deepEqual([100, 260, 380, 381, 400, 6400].map(near), [200, 250, 300, 381, 300, 300]);
+  assert.equal(sizeNear({ ...g, cash: 1e5 }, "train", false, 400), 400);
+  assert.equal(sizeNear({ ...g, cash: 1 }, "train", false, 400), 200, "there has to be something to show, though it can't be paid for");
+});
+
+test("a run that takes the whole pool needs every machine, however old they are", () => {
+  const g: Game = { ...needing(owning(25, 400, 20, 22), 1, 400), cash: 1e5, focus: 9 }, size = sizesFor(g, "train", false).at(-1)!;
+  assert.equal(plain(savingOn(g, size, false)), "Leave on customers The run needs them all");
+  assert.match(plain(savingOn(g, size, true)), /^Use your machines Do \d+k, save \$\d+k$/);
+  assert.equal(machinesUnusable(apply(g, { type: "test", family: "Attention", size })), "Your machines are busy until next quarter.");
+  // The same with nothing left to rent.
+  const spent = { ...g, rented: 8000 }, rest = sizesFor(spent, "test", true).at(-1)!;
+  assert.deepEqual([true, false].map((use) => plain(savingOn(spent, rest, use)).replace(/\$\d+k/, "$")), ["Use your machines Do it all, save $", "Leave on customers The run needs them all"]);
+});
+
+test("machines that a run can't do without are said to be on it, wherever the player would rather have them", () => {
+  const g: Game = { ...needing(owning(25, 400, 24, 24), 1, 400), cash: 1e5, focus: 9 };
+  assert.equal(plain(savingOn(g, 8000, false)), "Leave on customers Save $400k on serving");
+  assert.equal(plain(savingOn(g, 8200, false)), "Leave on customers All but 200k, save $300k");
+  assert.equal(plain(savingOn(g, 8500, false)), "Leave on customers The run needs them all");
+  assert.match(rentLine(g, 8200), /^Rent for 8\.00M:/);
+  assert.match(rentLine(g, 8000), /^Rent today:/);
+});
+
+test("Buy says when another cluster would serve customers who'd otherwise be turned away", () => {
+  // Next quarter's limit is 9M, and they need 10M.
+  const g = needing(owning(28, 400), 1.25, 10000);
+  assert.match(buyLine(g), /It would also serve customers you'd have to turn away, worth \$800k of sales a quarter\./);
+  assert.doesNotMatch(buyLine(strained(0)), /turn away/, "a run is over by then");
+});
+
+test("Buy counts what customers use, and says from 2022 that machines will cover less of it", () => {
+  const less = "Customers use more compute every quarter, so your machines will cover less of that as time goes on.";
+  assert.doesNotMatch(buyLine(owning(CONFIG.limitNotice - 1, 1200)), /[Cc]ustomers (will )?use more/);
+  assert.match(buyLine(owning(CONFIG.limitNotice, 1200)), /From Q1 2023 customers will use more compute every quarter, so your machines will cover less of that as time goes on\.$/);
+  // Serving cost $300k last quarter, and at 1.25 units a dollar it took 375k of compute.
+  const line = buyLine(needing(owning(28, 1200), 1.25, 375));
+  assert.match(line, /or save up to \$200k of what serving customers costs\./);
+  assert.ok(line.endsWith(`At last quarter's sales it would save $200k a quarter. ${less}`), line);
+});
+
+/** The same company with data centres of these sizes, each arriving in some quarter. */
+const building = (g: Game, ...centres: [size: number, arrives: number][]): Game => ({ ...g, centres: centres.map(([size, arrives]) => ({ size, ordered: arrives - CONFIG.centreDelay })) });
+
+test("Build is offered from Q1 2023 for as long as one would arrive in time", () => {
+  assert.deepEqual([24, 25, 36, 37].map((q) => canBuild(at(q))), [false, true, true, false]);
+});
+
+test("Build says what it costs now and later, when it arrives, what it gives next to what customers need, and what it leaves", () => {
+  const g = { ...needing(owning(28, 400), 1.21, 1060, 1210), cash: 40000 };
+  assert.equal(plain(buildLine(g, 5000)), "Costs $11.25M now and $11.25M when it arrives in Q4 2024, which you can't put off or cancel. It gives 5.00M of compute a quarter, and 5% less each quarter after the first, for $500k a quarter, used or not. Your customers needed 1.21M last quarter.");
+  assert.match(plain(buildLine(at(28), 2500)), /^Costs \$5\.625M now and \$5\.625M when it arrives /, "the two add up to its price");
+  assert.match(plain(buildLine(at(28), 10000)), /^Costs \$22\.50M now and \$22\.50M /);
+  assert.match(plain(buildLine(at(28), 2500)), /used or not\. Your customers needed none last quarter\.$/);
+  assert.deepEqual([2500, 10000].map((size) => plain(centreLabel(String(size)))), ["2.50M $11.25M", "10.00M $45.00M"]);
+  // Nothing on sale, and $150k a quarter to find.
+  const idle = (cash: number): Game => ({ ...newGame(1), quarter: 25, cash });
+  assert.equal(whatOrderingLeaves(idle(20000), 2500), "Leaves $14.38M: 20+ quarters of runway.");
+  assert.equal(whatOrderingLeaves(idle(13250), 2500), "Leaves $7.63M: 7.5 quarters of runway.");
+  assert.equal(whatOrderingLeaves(idle(12250), 2500), `<b class="bad">The $6.63M left lasts 5.0 quarters, just 1.0 of them after the second payment.</b>`);
+  assert.equal(whatOrderingLeaves(idle(11850), 2500), `<b class="bad">The $6.22M left lasts 4.0 quarters, none of them after the second payment.</b>`);
+  assert.equal(whatOrderingLeaves(idle(11250), 2500), `<b class="bad">The $5.63M left lasts 3.9 quarters, so you couldn't make the second payment.</b>`);
+  assert.equal(whatOrderingLeaves(idle(5624), 2500), "");
+  assert.deepEqual([13250, 12250].map((cash) => buildLabel(idle(cash), 2500)), ["Order it for $5.625M now", "Bet the company"]);
+});
+
+test("the view of compute shows data centres on their way, when each arrives and what's still to pay, then what they give and what one would sell for", () => {
+  const view = (g: Game) => plain(computeView(g)).replace(/^.* How needs grow \. /, "");
+  assert.equal(view(building(owning(29, 400), [5000, 32])), "Data centre due: 5.00M in Q4 2024 ($11.25M to pay).");
+  assert.equal(view(building(owning(29, 400), [5000, 30], [2500, 32])), "Data centres due: 5.00M in Q2 2024 ($11.25M to pay), 2.50M in Q4 2024 ($5.625M to pay).");
+  assert.equal(view(building(owning(29, 400), [5000, 29])), "1 data centre gives 5.00M for $500k a quarter. New this quarter. Sell for $9.00M");
+  assert.equal(view(building(owning(29, 400, 27), [5000, 28], [2500, 30])),
+    "1 cluster and 1 data centre give 4.99M for $550k a quarter. Data centre due: 2.50M in Q2 2024 ($5.625M to pay). Sell cluster for $380k Sell data centre for $8.55M");
+  assert.match(view(building(owning(31, 400, 27, 28), [2500, 29], [10000, 30])), / Sell oldest cluster for \$343k Sell oldest data centre for \$4\.06M$/);
+  assert.match(view(building(owning(31, 400), [2500, 29], [10000, 30])), / Sell the oldest for \$4\.06M$/);
+});
+
+test("the rates that usage may grow at can always be read, by pointing or by keyboard once a deal or a data centre needs the room", () => {
+  const all = "The same sales need 6%, 10% or 14% more. Nobody says which.";
+  assert.ok(plain(computeView(owning(29, 400, 27))).includes(all));
+  for (const g of [building(owning(29, 400), [5000, 28]), building(owning(29, 400), [5000, 20]), dealing(30, 29, 27)]) {
+    assert.ok(!plain(computeView(g)).includes(all));
+    const hint = /<span class="hint" tabindex="0" role="note" aria-label="([^"]*)" data-tip="([^"]*)">/.exec(computeView(g))!;
+    assert.deepEqual([hint[1], hint[2]], Array(2).fill(`You can rent 3% more each quarter. ${all}`));
+  }
+});
+
+test("selling a data centre takes a second step, which says what it leaves, what serving would cost again and who'd be turned away", () => {
+  // They need 10M, and can rent 9M.
+  const g = { ...building(needing(owning(29, 400), 1.25, 10000), [2500, 29]), cash: 10000 };
+  assert.match(computeView(g, false, true), /id="confirm-sell-centre" data-do="sellCentre" >Sell/);
+  assert.doesNotMatch(computeView(g), /confirm-sell/);
+  assert.match(whatSellingLeaves(g, { type: "sellCentre" }), /^Leaves \$14\.50M\. .* Upkeep falls by \$250k a quarter, but serving costs \$2\.00M more\. It would also turn away customers worth \$3\.19M of sales a quarter\. You can't undo it\.$/);
+  const used: Game = { ...g, machinesUsed: 29, machinesLeft: 100 };
+  assert.match(computeView(used, false, true), /class="why">Some of your machines' compute .*disabled/s);
+  assert.equal(soldCentreNews(g), "You sold a data centre for $4.50M. Someone else can worry about the electricity.");
+});
+
+test("ordering a data centre, paying for it and its arrival are each told", () => {
+  const start = { ...owning(28, 400), cash: 1e5 };
+  let g = apply(start, { type: "build", size: 5000 });
+  assert.equal(orderedNews(g), "Your data centre arrives in Q4 2024, when the other $11.25M is due. So far it's a field.");
+  for (let i = 0; i < 3; i++) g = apply(g, { type: "endQuarter" });
+  assert.deepEqual([paidLine(g), arrivedNews(g)], ["", ""]);
+  g = apply(g, { type: "endQuarter" });
+  assert.equal(plain(paidLine(g)), "−$11.25M for your data centre");
+  assert.equal(arrivedNews(g), "Your data centre has arrived, and gives 5.00M of compute from this quarter.");
+  assert.equal(arrivedNews(building(owning(28, 400), [5000, 28], [2500, 28])), "Your 2 data centres have arrived, and give 7.50M of compute from this quarter.");
+});
+
+test("the end screen names the data centre when a company closes with one to pay for, and counts those it still has", () => {
+  const start: Game = { ...newGame(1), quarter: 25, cash: 9000 };
+  let g = apply(start, { type: "build", size: 2500 });
+  while (!g.outcome) g = apply(g, { type: "endQuarter" });
+  assert.equal(centreInClosing(g), " That was after the second payment on your data centre, which took $5.625M.");
+  let early = apply({ ...start, cash: 5825 }, { type: "build", size: 2500 });
+  while (!early.outcome) early = apply(early, { type: "endQuarter" });
+  assert.equal(centreInClosing(early), " You'd put $5.625M into a data centre that never arrived, with as much again still to pay.");
+  assert.equal(centreInClosing({ ...start, outcome: "bankrupt" }), "");
+  const over = building({ ...owning(CONFIG.quarters, 400), stake: 0.5, outcome: "finished" }, [2500, CONFIG.quarters]);
+  assert.equal(machinesInScore(over), " That counts $2.25M for your data centre, at what it'd sell for.");
+  assert.equal(machinesInScore({ ...over, clusters: [{ bought: CONFIG.quarters - 1 }] }), " That counts $2.45M for your machines and data centre, at what they'd sell for.");
+});
+
+test("with data centres the sizes to choose from go past 32M, and the evidence board can label them", () => {
+  const g: Game = { ...building(at(33), [10000, 33], [10000, 33], [10000, 33], [10000, 33]), cash: 1e6 };
+  const sizes = sizesFor(g, "train", true);
+  assert.deepEqual(sizes.slice(-3).map(Math.floor), [40000, 50000, 50134]);
+  assert.equal(blocked({ ...g, focus: 9 }, { type: "train", family: "Attention", size: sizes.at(-1)!, machines: true }), null);
+  assert.equal(sizesFor({ ...at(24), cash: 1e6 }, "train", false).at(-1), 32000, "not before there are any");
+  const labels = [...evidenceBoard(g, { width: 1200, height: 300, plan: { effective: 230000, label: "This run" } }).matchAll(/text-anchor="middle">([\d.]+[kM])</g)].map((m) => m[1]);
+  assert.deepEqual(labels.slice(-4), ["25.6M", "51.2M", "102.4M", "204.8M"]);
+});
+
+test("a run on a data centre shows it at work, and a bad run says what one would sell for", () => {
+  const start: Game = { ...building({ ...newGame(1), quarter: 25, cash: 1e5 }, [2500, 25]), clusters: [{ bought: 24 }] };
+  const room = (size: number) => describeRoom(roomFor(apply(start, { type: "train", family: "Attention", size, machines: true })));
+  assert.deepEqual([200, 2000, 5000].map(room), ["Your own machines at work on the run.", "Your own machines and data centre at work on the run.", "Your own machines, data centre and rented racks at work on the run."]);
+  assert.match(plain(optionsAfterRun(afterBadRun({ quarter: 25, focus: 0, clusters: [{ bought: 24 }], centres: [{ size: 2500, ordered: 21 }] }))), /^Open now: selling your cluster for \$400k or selling your data centre for \$4\.50M\./);
+});
+
+test("everything said about data centres is the same until a quarter ends whatever the usage will be", () => {
+  const said = (usageRate: number) => {
+    const made = building(needing(owning(29, 800), 1.1, 200, 220), [2500, 29], [5000, 30]);
+    const g: Game = { ...made, cash: 15000, secret: { ...made.secret, usageRate } };
+    return [2500, 5000].flatMap((size) => [buildLine(g, size), whatOrderingLeaves(g, size), buildLabel(g, size)]).concat(computeView(g, false, true), whatSellingLeaves(g, { type: "sellCentre" }), orderedNews(apply(g, { type: "build", size: 2500 })));
+  };
+  assert.deepEqual(said(0.06), said(0.14));
+});
+
+test("everything said about compute, and all that the office shows, is the same until a quarter ends whatever the usage will be", () => {
+  for (let quarter = CONFIG.usageFrom; quarter < CONFIG.quarters; quarter++) {
+    const said = (usageRate: number) => {
+      const made = { ...needing(owning(quarter, 800, quarter - 1, quarter - 2, quarter), 1.1, 200, 220), cash: 1500, focus: 9 };
+      const g: Game = { ...made, secret: { ...made.secret, usageRate } };
+      const bought = apply(g, { type: "buy" }), sold = apply(g, { type: "sell" });
+      const killed = play(g, [{ type: "train", family: "Attention", size: 800, machines: true }, { type: "kill" }]).at(-1)!;
+      return [
+        computeView(g, true), buyLine(g), whatBuyingLeaves(g), whatSellingLeaves(g), savingOn(g, 400, true), savingOn(g, 400, false), onRun(g, 200), whatItLeaves(g, 800), whatItLeaves(g, 800, true),
+        trainLabel(g, "text", "Attention", 900), usageTruth(g), turnedAwayTruth(g), ...[400, 8000].flatMap((size) => [turnsAway(g, size), turnsAwayWords(g, size)]), sizesFor(g, "train", true), optionsAfterRun(killed), ...[g, bought, sold, killed].flatMap((then) => [describeOffice(officeFor(then)), remarkFor(g, then), computeView(then, true)]),
+      ];
+    };
+    assert.deepEqual(said(0.06), said(0.14), `quarter ${quarter}`);
+  }
+});
+
+test("when a quarter ends, only what customers needed and your own machines tell how fast usage grows", () => {
+  const told = (usageRate: number) => {
+    const start = owning(CONFIG.usageFrom - 1, 400);
+    let g: Game = { ...start, cash: 1e5, models: [{ modality: "text", family: "Attention", score: 60, margin: 2, quarter: 1, techniques: [] }], secret: { ...start.secret, capabilities: [60], usageRate } };
+    const shown = [];
+    while (!g.outcome) {
+      const next = apply(g, { type: "endQuarter" });
+      shown.push([next.headlines, cuesFor(g, { type: "endQuarter" }, next, new Set()), remarkFor(g, next), describeOffice(officeFor(next)), buyLine({ ...next, history: [] })]);
+      g = next;
+    }
+    return shown;
+  };
+  assert.deepEqual(told(0.06), told(0.14));
+});
+
+/** A company selling the API in some quarter, with 40% of itself left and the cloud deal signed in another, or not at all. */
+const dealing = (quarter: number, signed: number | null, ...bought: number[]): Game => ({
+  ...needing(owning(quarter, 400, ...bought), 1.25, 1900, 2000), stake: 0.4, cash: 1e5, focus: 9, deal: signed === null ? null : { signed, used: null, left: 0 },
+});
+
+test("the cloud deal says what it takes and what the player would still own, how much compute it gives and from when to when", () => {
+  assert.equal(offerLine(dealing(29, null)),
+    "A cloud giant offers 4.00M of compute a quarter for six quarters, Q2 2024 to Q3 2025, with no rent to pay. It wants 8% of the company, which would take your share from 40% to 37%. Runs take it before anything you rent, and customers get the rest. What's left over each quarter is lost. You can't sell the deal or end it early.");
+});
+
+test("a deal signed too late for all its quarters says how many are left before it's signed", () => {
+  assert.doesNotMatch(offerLine(dealing(34, null)), /game ends/);
+  assert.match(offerLine(dealing(35, null)), /a quarter for five quarters, Q4 2025 to Q4 2026, .* <b class="bad">It's a six-quarter deal, but the game ends after five\.<\/b>$/);
+  assert.match(offerLine(dealing(39, null)), /a quarter for one quarter, Q4 2026, .* the game ends after one\.<\/b>$/);
+});
+
+test("signing says what comes when, and the player is told when it's over", () => {
+  assert.equal(signedNews(apply(dealing(29, null), { type: "deal" })), "You've signed, and own 37%. The cloud deal gives 4.00M of compute a quarter from Q2 2024 to the end of Q3 2025.");
+  const ends = (quarter: number) => { const g = dealing(quarter, 29); return dealOver(g, apply(g, { type: "endQuarter" })); };
+  assert.deepEqual([29, 30, 34, 36].map(ends), ["", "", "", ""]);
+  assert.equal(ends(35), "The cloud deal is over, and its 4.00M of compute a quarter has gone with it.");
+});
+
+test("the view of compute shows the deal, how much of it is in use and when it ends, until it does", () => {
+  const says = (g: Game) => plain(dealView(g));
+  assert.equal(says(dealing(29, 29)), "Cloud deal: 4.00M Q2 2024 to Q3 2025.");
+  assert.equal(says(dealing(30, 29)), "Cloud deal: 4.00M to Q3 2025.");
+  assert.equal(says(dealing(37, 36)), "Cloud deal: 4.00M to Q4 2026.");
+  assert.equal(says(apply(dealing(30, 29), { type: "test", family: "Attention", size: 1500 })), "Cloud deal: 4.00M , 1.50M in use, to Q3 2025.");
+  assert.deepEqual([dealing(29, null), dealing(36, 29)].map(says), ["", ""]);
+  assert.match(plain(computeView(dealing(30, 29))), /^Compute Pool 13\.27M .* Cloud deal: 4\.00M to Q3 2025\./);
+  assert.match(plain(computeView(apply(dealing(30, 29), { type: "test", family: "Attention", size: 1500 }))), /^Compute Pool left 11\.77M /);
+});
+
+test("what's said about a job counts what the deal does for it, and asks about machines only for what's left", () => {
+  const g = dealing(30, 29, 29);
+  assert.equal(plain(rentLine(g, 3000)), "Rent today: nothing , as the cloud deal covers it.");
+  assert.equal(plain(rentLine(g, 4200, true)), "Rent today: nothing , as the cloud deal and your machines can do it all.");
+  assert.match(plain(rentLine(g, 5000)), /^Rent for 1\.00M: \$557k/);
+  assert.match(noNeed(g, 4000), /The cloud deal can do this without your machines/);
+  assert.equal(noNeed(g, 4001), "");
+  assert.equal(noNeed(dealing(30, null, 29), 100), "");
+  assert.deepEqual([onRun(g, 3000, true), onRun(g, 4200, true)], [false, true]);
+  // The machines do the 200k the deal can't, and what's left of them serves customers.
+  assert.match(plain(savingOn(g, 4200, true)), /^Use your machines Save \$\d+k, serving too$/);
+  assert.match(plain(savingOn(g, 5000, true)), /^Use your machines Do 250k, save \$139k$/);
+  const free = apply({ ...smooth(), quarter: 30, deal: g.deal }, { type: "train", family: "Attention", size: 400 });
+  assert.match(plain(killChoice(free.run!)), /None of it was rented, so there's nothing to recover/);
+  assert.match(unfinishedNews({ ...free, run: null, evidence: runs().evidence, lastRun: { kind: "lost", run: free.run!, refund: 0, score: null, adopted: false } }), /^The run was lost, and the compute that went into it with it\./);
+  assert.equal(describeRoom(roomFor(free)), "The cloud giant's racks at work on the run.");
+  const at = (clusters: Game["clusters"], size: number, machines = false) =>
+    describeRoom(roomFor(apply({ ...smooth(), quarter: 30, deal: g.deal, clusters }, { type: "train", family: "Attention", size, machines })));
+  assert.equal(at([], 10000), "The cloud giant's racks and rented racks at work on the run.");
+  assert.equal(at([{ bought: 29 }], 4200, true), "Your own machines and the cloud giant's racks at work on the run.");
+  assert.equal(at([{ bought: 29 }], 6000, true), "Your own machines, the cloud giant's racks and rented racks at work on the run.");
+});
+
+test("Buy says so when the deal leaves another cluster nothing to save", () => {
+  assert.match(buyLine(dealing(30, 29)), /At last quarter's sales it would save nothing while the cloud deal lasts, as that covers it all\./);
+  assert.match(buyLine(dealing(35, 29)), /At last quarter's sales it would save \$200k a quarter\./, "the deal is over by the time it arrives");
+});
+
+test("nothing said about the deal depends on how fast usage grows", () => {
+  const said = (usageRate: number) => {
+    const made = dealing(32, 29, 31), g: Game = { ...made, secret: { ...made.secret, usageRate } };
+    return [offerLine({ ...g, deal: null }), computeView(g, true), buyLine(g), rentLine(g, 5000, true), savingOn(g, 5000, true), whatItLeaves(g, 9000), turnsAway(g, 12000)];
+  };
+  assert.deepEqual(said(0.06), said(0.14));
+});
+
+/** A company in some quarter that sold $8.00M through the API last quarter, for 2.50M of compute, and has a model good enough for anyone. */
+const offered = (quarter = 30, more: Partial<Game> = {}): Game => ({
+  ...needing(owning(quarter, 8000), 1.25, 2500), stake: 0.4, cash: 1e5, focus: 9,
+  models: [{ modality: "text", family: "Attention", score: 99, margin: 2, quarter: 1, techniques: [] }],
+  secret: { ...newGame(1).secret, capabilities: [60] }, ...more,
+});
+type Terms = [customer: string, size: number, fee: number, signed: number, last: number];
+/** The same company with contracts signed. */
+const promisedTo = (g: Game, ...contracts: Terms[]): Game => ({
+  ...g, contracts: contracts.map(([customer, size, fee, signed, last]) => ({ customer, size, fee, signed, quarters: last - signed + 1, score: 0 })),
+});
+const HALFWAY: Terms = ["Halfway Airlines", 2000, 3000, 29, 32], LIDS: Terms = ["The Museum of Lids", 1000, 900, 30, 31];
+
+test("Sign is offered from Q1 2023, and goes in the last quarter once there's nothing left to sign", () => {
+  assert.deepEqual([24, 25, 40].map((q) => canSign(offered(q))), [false, true, true]);
+  assert.deepEqual([30, 40].map((q) => canSign(apply(offered(q), { type: "sign" }))), [true, false]);
+});
+
+test("Sign says who's asking, what it pays, the compute it takes next to what's left, how long it lasts and what breaking it costs", () => {
+  const g = offered();
+  assert.equal(offerBlurb(g), "$2.00M a quarter for 2.55M of compute");
+  assert.equal(plain(offerTerms(g)), "Marrow and Pip Grocery is asking. It wants to know why people buy one onion. It pays $2.00M a quarter for 2.55M of compute, for two quarters, this one to Q3 2024. It wants a text model that scores at least 53. You have 9.27M of compute left. Your other customers needed 2.50M last quarter. Signing adds about $580k this quarter, by last quarter's figures.");
+  // A data centre that saved $800 of the others' bill with each 1k of compute now has to serve this customer, and that's more than the rent.
+  assert.match(plain(offerTerms({ ...g, centres: [{ size: 2500, ordered: 26 }] })), /Signing costs about \$2\dk this quarter, by last quarter's figures\.$/);
+  assert.match(offerTerms({ ...g, rented: poolLeft(g) - 2552 }), /Signing costs about \$[\d.]+M this quarter, by/);
+  assert.equal(plain(contractLine(g)), "If a quarter ends without all of that left, you've broken the contract: you get no fee, pay $4.00M and lose the rest. You can't end it early. The board counts fees as sales, but investors ignore them, as they won't last.");
+  assert.match(plain(offerTerms(promisedTo(g, HALFWAY))), /You have 9\.27M of compute left, with 2\.00M of it promised already\./);
+  assert.equal(contractNews(apply(g, { type: "sign" })), "You've signed. Marrow and Pip Grocery pays $2.00M a quarter for 2.55M of compute, to the end of Q3 2024.");
+  // The end of the game cuts it short, and only then.
+  for (const quarter of [37, 38, 39, 40]) {
+    const offer = offerNow(offered(quarter))!, left = CONFIG.quarters - quarter + 1;
+    const says = offerTerms(offered(quarter));
+    assert.equal(/when the game ends|as the game then ends/.test(says), left === 1 || offer.quarters > left, `${quarter}`);
+  }
+  assert.match(offerTerms(offered(40)), /for this quarter only, as the game then ends/);
+});
+
+test("Sign says why there's nothing to sign, and warns when there isn't the compute", () => {
+  const signed = apply(offered(), { type: "sign" });
+  assert.deepEqual([offerBlurb(signed), offerTerms(signed), contractLine(signed)], ["", "", "You've signed this quarter's offer. There'll be another in Q3 2024."]);
+  assert.equal(signingTurnsAway(offered()), "");
+  const left = (compute: number) => { const g = offered(); return plain(signingTurnsAway({ ...g, rented: poolLeft(g) - compute })); };
+  assert.equal(left(2551), "There isn't enough compute left for it this quarter, so you'd break it at once.");
+  assert.equal(left(2552 + 1250), "Turns away 50% of customers and about $4.00M of sales, by last quarter's figures. Signing's effect on cash is then a rougher guess.");
+  assert.equal(left(2552 + 2501), "");
+});
+
+test("the view of compute shows what's promised only while a contract is running, in no more than a line", () => {
+  const g = offered(), view = (g: Game) => plain(computeView(g));
+  assert.doesNotMatch(view(g), /romised/);
+  assert.match(view(promisedTo(g, HALFWAY)), /^Compute Pool 9\.27M Promised 2\.00M to Q4 2024 Others needed 2\.50M To spare 4\.77M You can rent 9\.27M/);
+  const two = promisedTo(g, HALFWAY, LIDS);
+  assert.match(view(two), /Promised 3\.00M to Q4 2024 .* To spare 3\.77M You/);
+  assert.match(computeView(two), /tabindex="0" role="note" aria-label="Halfway Airlines: 2\.00M to Q4 2024, for \$3\.00M a quarter\. The Museum of Lids: 1\.00M to Q3 2024, for \$900k a quarter"/);
+  // The oldest is served first, and one that will be broken takes no compute.
+  const short = { ...two, rented: poolLeft(two) - 2500 };
+  assert.match(view(short), /Promised 2\.00M Others needed .* You're about to break the contract with The Museum of Lids, for \$1\.80M\./);
+  assert.doesNotMatch(view({ ...two, quarter: 33 }), /romised/, "both are over");
+});
+
+test("Train and Experiment say whose contract a run would break and what that costs, before customers are turned away or with nobody else to serve", () => {
+  const g = promisedTo(offered(), HALFWAY, LIDS), left = Math.floor(poolLeft(g));
+  assert.equal(turnsAway(g, 1000), "Leaves enough for every customer, by last quarter's figures.");
+  assert.equal(plain(turnsAway(g, left - 2000)), "Breaks the contract with The Museum of Lids, which costs $1.80M and the rest of its fees. Turns away all your customers and about $8.00M of sales, by last quarter's figures.");
+  assert.match(plain(turnsAway(g, left)), /^Breaks the contracts with Halfway Airlines and The Museum of Lids, which costs \$7\.80M and the rest of their fees\./);
+  assert.equal(turnsAwayWords(g, left), ", breaks the contracts with Halfway Airlines and The Museum of Lids, turns away 100% of customers");
+  const alone = { ...g, products: [], history: [] };
+  assert.deepEqual([turnsAway(alone, 1000), plain(turnsAway(alone, left))], ["", "Breaks the contracts with Halfway Airlines and The Museum of Lids, which costs $7.80M and the rest of their fees."]);
+  // The most that keeps every promise is one of the sizes to choose from, and one more would be allowed.
+  const sizes = sizesFor(g, "test", false);
+  assert.ok(sizes.includes(left - 3000));
+  assert.deepEqual([left - 3000, left - 2999].map((size) => wouldBreak(g, size).length), [0, 1]);
+  assert.equal(blocked(g, { type: "test", family: "Attention", size: left }), null);
+  assert.deepEqual(sizes, [...new Set(sizes)].sort((a, b) => a - b));
+});
+
+test("selling machines or a data centre says if it would break a contract", () => {
+  const g = promisedTo({ ...offered(30), clusters: [{ bought: 29 }] }, HALFWAY);
+  assert.doesNotMatch(whatSellingLeaves(g), /Breaks/);
+  assert.match(plain(whatSellingLeaves({ ...g, rented: poolLeft(g) - 250 - 1900 })), /Breaks the contract with Halfway Airlines, which costs \$6\.00M and the rest of its fees\. You can't undo it\.$/);
+  // The machines left go back to customers, which can save more than the contract did.
+  const many = { ...g, clusters: Array.from({ length: 6 }, () => ({ bought: 29 })) };
+  const sale = plain(whatSellingLeaves({ ...many, rented: poolLeft(many) - 1500 - 500 }));
+  assert.match(sale, /a quarter\. .*Breaks the contract with Halfway Airlines/);
+  assert.doesNotMatch(sale, /serving costs/);
+});
+
+test("a quarter's summary says what contracts paid, what serving them cost, and which were broken or have run their course", () => {
+  const g = promisedTo(offered(), HALFWAY, LIDS), end: Action = { type: "endQuarter" };
+  const ends = apply(g, end), h = ends.history.at(-1)!;
+  assert.match(plain(feesLines(ends)), /^\+\$3\.90M from contracts −\$1\.\d\dM serving them$/);
+  assert.equal(feesLeft(ends), h.contracts!.fees - h.contracts!.cost);
+  assert.deepEqual([brokenNews(ends), servedNews(ends)], ["", ""]);
+  assert.equal(servedNews(apply(ends, end)), "The contract with The Museum of Lids is over, and nobody had to call a lawyer.");
+  const broke = apply({ ...g, rented: poolLeft(g) - 2500 }, end);
+  assert.equal(plain(brokenNews(broke)), "You hadn't the compute you'd promised, and broke the contract with The Museum of Lids. That cost $1.80M.");
+  assert.match(plain(feesLines(broke)), / −\$1\.80M for breaking a promise$/);
+  assert.equal(brokenNews(apply(broke, end)), "", "it's only news once");
+  const plainQuarter = apply(offered(), end);
+  assert.deepEqual([feesLines(plainQuarter), feesLeft(plainQuarter), brokenNews(plainQuarter), servedNews(plainQuarter), investorsIgnore(plainQuarter), feesInScore(plainQuarter)], ["", 0, "", "", "", ""]);
+  assert.match(investorsIgnore(ends), /Investors ignore the \$3\.90M that contracts paid last quarter/);
+  // The bars show both, as the board counts both.
+  assert.match(revenueChart(ends), /revenue \$[\d.]+M, contracts \$3\.90M, cash/);
+  assert.equal(revenueChart(ends).match(/class="rev fees /g)!.length, 1);
+});
+
+test("the end screen says what contracts paid in all, how many were broken and what that cost, and whether one finished the company", () => {
+  const g = promisedTo(offered(39), ["Halfway Airlines", 2000, 3000, 38, 40], ["The Museum of Lids", 1000, 900, 39, 40]), end: Action = { type: "endQuarter" };
+  const kept = apply(apply(g, end), end);
+  assert.equal(plain(contractsTruth(kept)), "Contracts Signed 2, which paid $7.80M. Broke none");
+  assert.match(feesInScore(kept), /\$3\.90M that contracts paid last quarter, but it adds nothing to what the company is worth/);
+  assert.equal(contractsTruth(apply(g, end)), "", "not while there's still a game to play");
+  assert.equal(contractsTruth(apply(offered(40), end)), "", "nobody signed anything");
+  const broke = apply({ ...g, cash: 100, products: [], researchers: 30, rented: poolLeft(g) - 2500 }, end);
+  assert.equal(broke.outcome, "bankrupt");
+  assert.equal(plain(contractsTruth(broke)), "Contracts Signed 2, which paid $3.00M. Broke 1, which cost $1.80M");
+  assert.match(plain(contractsTruth(apply({ ...g, cash: 100, products: [], researchers: 30, rented: poolLeft(g) }, end))), /Signed 2, which paid nothing\. Broke 2/);
+  assert.equal(promiseInClosing(broke), " That was after $1.80M for breaking the contract with The Museum of Lids.");
+  assert.equal(promiseInClosing({ ...kept, outcome: "bankrupt" }), "");
+});
+
+test("nothing said about contracts depends on how fast usage grows, or tells of an offer still to come", () => {
+  const said = (change: Partial<Game["secret"]>) => {
+    const made = promisedTo(offered(32), HALFWAY), g: Game = { ...made, secret: { ...made.secret, ...change } };
+    return [offerBlurb(g), offerTerms(g), contractLine(g), signingTurnsAway(g), computeView(g, true), turnsAway(g, 7000), turnsAwayWords(g, 7000), sizesFor(g, "train", false), contractLine(apply(g, { type: "sign" }))];
+  };
+  const { offers } = newGame(1).secret, now = 32 - CONFIG.offersFrom;
+  assert.deepEqual(said({ usageRate: 0.06 }), said({ usageRate: 0.14 }));
+  assert.deepEqual(said({ offers: offers.map((o, i) => (i > now ? newGame(2).secret.offers[i]! : o)) }), said({}));
+});
+
+test("the end screen says how fast usage grew, unless the game ended before it did", () => {
+  const over = (quarter: number, usageRate = 0.1): Game => ({ ...at(quarter), outcome: "bankrupt", secret: { ...newGame(1).secret, usageRate } });
+  assert.equal(usageTruth(over(CONFIG.usageFrom)), "");
+  assert.equal(plain(usageTruth(over(CONFIG.usageFrom + 1))), "Usage Grew 10% a quarter from Q1 2023");
+  assert.match(usageTruth(over(CONFIG.quarters, 0.14)), /Grew 14% a quarter/);
+  assert.equal(usageTruth({ ...over(30), outcome: null }), "", "nobody says while there's still a game to play");
+});
+
 test("Train and Experiment say what your machines would save on the job and on customers, or why they can't be used", () => {
   // Serving cost $100k last quarter, and compute is at 85% of its first price.
   const g = owning(9, 400, 8);
   const says = (size: number) => [true, false].map((use) => plain(savingOn(g, size, use)));
   assert.deepEqual(says(1000), ["Use your machines Do 250k, save $213k", "Leave on customers Save $100k on serving"]);
-  assert.deepEqual(says(50), ["Use your machines Do it all, save $43k", "Leave on customers Save $100k on serving"]);
+  // It needs a fifth of them, and the rest can still serve everyone.
+  assert.deepEqual(says(50), ["Use your machines Save $143k, serving too", "Leave on customers Save $100k on serving"]);
+  assert.equal(plain(savingOn(owning(9, 0, 8), 50, true)), "Use your machines Do it all, save $43k", "there's nobody to serve");
   assert.equal(plain(savingOn(owning(9, 0, 8), 50, false)), "Leave on customers Save nothing on serving");
   assert.equal(whyBusy(g), "");
-  const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  const some = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  assert.equal(whyBusy(some), "", "the rest can still be used");
+  assert.equal(plain(savingOn(some, 1000, true)), "Use your machines Do 200k, save $170k");
+  assert.equal(plain(machinesView(some)), "Your machines 1 cluster gives 250k , 50k of it in use, for $50k a quarter. New this quarter. Sell for $400k");
+  const busy = apply(g, { type: "test", family: "Attention", size: 250, machines: true });
   assert.equal(whyBusy(busy), "Your machines are busy until next quarter.");
   // Without any here, there's no choice to explain.
   assert.deepEqual([newGame(1), owning(9, 400, 9)].map(whyBusy), ["", ""]);
@@ -341,9 +849,12 @@ test("Train and Experiment say what your machines would save on the job and on c
 
 test("machines go where they save more as the size changes, until the player chooses, and only when they can be used", () => {
   const g = owning(9, 400, 8);
-  assert.deepEqual([100, 120, 1000].map((size) => onRun(g, size)), [false, true, true]);
-  assert.deepEqual([onRun(g, 100, true), onRun(g, 1000, false)], [true, false]);
-  const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
+  assert.deepEqual([50, 120, 1000].map((size) => onRun(g, size)), [true, true, true]);
+  // With enough customers to fill them, they stay there unless nothing else would make a run possible.
+  const full = { ...owning(9, 1200, 8), cash: 500 };
+  assert.deepEqual([50, 500, 800].map((size) => onRun(full, size)), [false, false, true]);
+  assert.deepEqual([onRun(full, 100, true), onRun(g, 1000, false)], [true, false]);
+  const busy = apply(g, { type: "test", family: "Attention", size: 250, machines: true });
   assert.deepEqual([busy, newGame(1), owning(9, 400, 9)].flatMap((none) => [onRun(none, 1000), onRun(none, 1000, true)]), Array(6).fill(false));
 });
 
@@ -384,7 +895,7 @@ test("selling takes a second step, which says what it leaves and what changes, o
   assert.match(plain(open), /You can't undo it\. Sell the oldest cluster for \$380k$/);
   assert.doesNotMatch(open, /disabled/);
   const busy = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
-  for (const [stuck, why] of [[busy, /worked on a job this quarter/], [owning(9, 400, 9), /until they arrive next quarter/]] as const) {
+  for (const [stuck, why] of [[busy, /Some of your machines' compute has worked on a job this quarter, so none of them can be sold/], [owning(9, 400, 9), /until they arrive next quarter/]] as const) {
     assert.match(machinesView(stuck, true), why);
     assert.match(machinesView(stuck, true), /data-do="sell" disabled/);
   }
@@ -392,9 +903,9 @@ test("selling takes a second step, which says what it leaves and what changes, o
 });
 
 test("the end screen says what machines added to the player's score, and nothing without any", () => {
-  const over = (...bought: number[]): Game => ({ ...owning(32, 400, ...bought), stake: 0.5, outcome: "finished" });
+  const over = (...bought: number[]): Game => ({ ...owning(CONFIG.quarters, 400, ...bought), stake: 0.5, outcome: "finished" });
   assert.equal(machinesInScore(over()), "");
-  assert.equal(machinesInScore(over(31, 30)), " That counts $390k for your machines, at what they'd sell for.");
+  assert.equal(machinesInScore(over(CONFIG.quarters - 1, CONFIG.quarters - 2)), " That counts $390k for your machines, at what they'd sell for.");
 });
 
 test("the office shows the machines you own from the quarter they arrive, and those on their way, apart from rented racks", () => {
@@ -429,7 +940,28 @@ test("the training screen shows whose machines are doing the run: the player's o
   assert.deepEqual(room(500, true, two), [{ racks: 0, owned: 2 }, "Your own machines at work on the run."]);
   assert.deepEqual(room(900, true, two), [{ racks: 2, owned: 2 }, "Your own machines and rented racks at work on the run."]);
   assert.deepEqual(room(900, false, two), [{ racks: 3, owned: 0 }, "Rented racks at work on the run."], "they were left on customers");
+  assert.deepEqual(room(200, true, two), [{ racks: 0, owned: 1 }, "Your own machines at work on the run."], "the other is still on customers");
   assert.deepEqual(room(250, true, [{ bought: 9 }, { bought: 10 }]), [{ racks: 0, owned: 1 }, "Your own machines at work on the run."], "one has yet to arrive");
+});
+
+test("the view of your machines, the office and the training screen agree about which are busy", () => {
+  // Three clusters give 250k each, and jobs fill them one at a time.
+  const start: Game = { ...smooth(), quarter: 10, focus: 9, cash: 1e5, clusters: [{ bought: 9 }, { bought: 9 }, { bought: 9 }] };
+  const [idle, tested, running, killed, next] = play(start, [
+    { type: "test", family: "Attention", size: 100, machines: true }, { type: "train", family: "Attention", size: 300, machines: true }, { type: "kill" }, { type: "endQuarter" },
+  ]) as [Game, Game, Game, Game, Game];
+  const says = (g: Game) => [officeFor(g).busy, /gives?[^.]*?(?=for)/.exec(plain(machinesView(g)))![0].trim(), /3 clusters.*?(?=with)/.exec(describeOffice(officeFor(g)))![0].trim()];
+  assert.deepEqual(says(idle), [0, "give 750k of compute", "3 clusters of your own,"]);
+  assert.deepEqual(says(tested), [1, "give 750k , 100k of it in use,", "3 clusters of your own, 1 working on a job,"]);
+  assert.deepEqual(says(running), [2, "give 750k , 400k of it in use,", "3 clusters of your own, 2 working on a job,"]);
+  assert.equal(roomFor(running).owned, 2, "the rest of the first, and some of the second");
+  assert.deepEqual(says(killed), says(running), "killing the run doesn't free them");
+  assert.equal(officeFor(next).busy, 0);
+  // A run that rents everything leaves the experiment's cluster out of it.
+  assert.equal(roomFor(apply(tested, { type: "train", family: "Attention", size: 300 })).owned, 0);
+  // The run has only what the experiment left, which is all in the third.
+  const third = play(start, [{ type: "test", family: "Attention", size: 500, machines: true }, { type: "train", family: "Attention", size: 400, machines: true }]).at(-1)!;
+  assert.deepEqual([roomFor(third).owned, ...says(third)], [1, 3, "give 750k , all in use,", "3 clusters of your own, all working on a job,"]);
 });
 
 test("the office's description mentions the machines you own, and says which racks are rented", () => {
@@ -454,6 +986,41 @@ test("someone remarks on machines being bought, and again when they arrive", () 
   assert.deepEqual(remarkFor(one!, none!), { who: "you", text: "Who's going to tell the cat?" });
 });
 
+test("the office shows a data centre going up from the quarter it's ordered, then lit, and gone once it's sold", () => {
+  const shown = (g: Game) => { const { centres, rising } = officeFor(g); return [centres, rising]; };
+  const states = play({ ...newGame(1), quarter: 25, cash: 1e6, focus: 9 }, [{ type: "build", size: 2500 }, { type: "endQuarter" }, { type: "build", size: 10000 }, ...Array<Action>(4).fill({ type: "endQuarter" }), { type: "sellCentre" }]);
+  assert.deepEqual(states.map(shown), [
+    [0, []], [0, [0]], [0, [0.25]], [0, [0.25, 0]], [0, [0.5, 0.25]], [0, [0.75, 0.5]], [1, [0.75]], [2, []], [1, []],
+  ]);
+  assert.deepEqual(shown(apply(states.at(-1)!, { type: "sellCentre" })), [0, []]);
+});
+
+test("the office's description says which data centres are lit and which are going up, and nothing without any", () => {
+  const says = (...arrives: number[]) => describeOffice(officeFor(building({ ...newGame(1), quarter: 30, cash: 1e5 }, ...arrives.map((a): [number, number] => [2500, a]))));
+  assert.match(says(), /at work\.$/);
+  assert.match(says(34), /at work\. A data centre going up in the distance\.$/);
+  assert.match(says(31, 33), /at work\. 2 data centres going up in the distance\.$/);
+  assert.match(says(30), /at work\. A data centre of your own, lit up in the distance\.$/);
+  assert.match(says(29, 30, 31), /at work\. 2 data centres of your own, lit up in the distance, and 1 more going up\.$/);
+});
+
+test("someone remarks on a data centre being ordered, on its arrival and on its sale", () => {
+  const states = play({ ...newGame(1), quarter: 25, cash: 1e6, focus: 9 }, [{ type: "build", size: 2500 }, { type: "build", size: 2500 }, ...Array<Action>(5).fill({ type: "endQuarter" }), { type: "sellCentre" }, { type: "sellCentre" }]);
+  assert.deepEqual(states.slice(1).map((g, i) => remarkFor(states[i]!, g)?.text ?? null), [
+    "There's a cow in it.", "There's a cow in it.", null, null, null, "You can see it from here!", null, "Leave the cow.", "Who gets the cow?",
+  ]);
+});
+
+test("nothing the office shows or anyone says about data centres depends on a hidden truth", () => {
+  const seen = (secret: Partial<Game["secret"]>) => {
+    const start = { ...newGame(1), quarter: 25, cash: 1e6, focus: 9 };
+    const states = play({ ...start, secret: { ...start.secret, ...secret } }, [{ type: "build", size: 5000 }, ...Array<Action>(4).fill({ type: "endQuarter" }), { type: "sellCentre" }]);
+    return states.map((g, i) => [officeFor(g), describeOffice(officeFor(g)), i ? remarkFor(states[i - 1]!, g) : null]);
+  };
+  const { profiles } = newGame(1).secret;
+  assert.deepEqual(seen({ usageRate: 0.06, takeoff: 9, hotMarket: "Consumer" }), seen({ usageRate: 0.14, takeoff: 12, hotMarket: "Enterprise", profiles: { ...profiles, text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } } }));
+});
+
 test("until the shortage starts, the office and what people say are the same whenever it will", () => {
   const seen = (shortage: number) => {
     const year = Array<Action[]>(8).fill([{ type: "buy" }, { type: "train", family: "Attention", size: 400 }, { type: "kill" }, { type: "endQuarter" }]).flat();
@@ -467,7 +1034,7 @@ test("until the shortage starts, the office and what people say are the same whe
 
 test("the end screen says when the shortage came, unless the game ended first", () => {
   assert.equal(shortageTruth(shortFrom(15, 14)), "");
-  for (const quarter of [15, 18, 19, 32]) assert.match(shortageTruth(shortFrom(15, quarter)), /Q3 2020/);
+  for (const quarter of [15, 18, 19, CONFIG.quarters]) assert.match(shortageTruth(shortFrom(15, quarter)), /Q3 2020/);
 });
 
 test("what the player reads about a run separates its size from its rent", () => {
@@ -512,6 +1079,19 @@ test("what's said about the chance of a spike is the same whatever the hidden tr
   assert.equal(spikeLine(start, "text", 3200), spikeLine(other, "text", 3200));
 });
 
+test("a run that's a bet while a data centre is still to be paid for says how much of the runway comes after that", () => {
+  /** What a run costing over half the cash says if it leaves this much. Each quarter costs $150k, and $250k more for each data centre once its $5.625M is paid. In a shortage, so that a run can cost enough. */
+  const leaving = (cash: number, ...due: [number, number][]) => {
+    const from = building({ ...shortFrom(24, 26), cash: 1e6 }, ...due), size = 8000;
+    return whatItLeaves({ ...from, cash: cash + rentFor(from, size) }, size);
+  };
+  assert.equal(leaving(6500, [2500, 29]), `<b class="bad">If it fails, the $6.50M left lasts 4.1 quarters, just 1.1 of them after paying for your data centre.</b>`);
+  assert.equal(leaving(6080, [2500, 29]), `<b class="bad">If it fails, the $6.08M left lasts 3.0 quarters, none of them after paying for your data centre.</b>`);
+  assert.equal(leaving(3000, [2500, 29]), `<b class="bad">If it fails, the $3.00M left lasts 2.5 quarters, so you couldn't pay for your data centre.</b>`);
+  assert.match(leaving(3000, [2500, 28], [2500, 29]), /, so you couldn't pay for your data centres\.<\/b>$/);
+  assert.equal(leaving(250), `<b class="bad">If it fails, the $250k left lasts 1.7 quarters.</b>`, "with none to pay for");
+});
+
 test("a run that could finish the company is called a bet, with how long it would last", () => {
   const g = { ...newGame(1), cash: 1100 };
   assert.equal(trainLabel(g, "text", "Attention", 1000), "Bet the company");
@@ -543,6 +1123,23 @@ test("the board of techniques says which products can't do without one", () => {
   const needed = rows.filter((row) => row.includes("Needed for"));
   assert.equal(needed.length, 1);
   assert.match(needed[0]!, /Tool use[\s\S]*Needed for Command line coding and GUI coding\./);
+});
+
+test("agents aren't mentioned before Q1 2024, and then the board says what helps them and what they can't do without", () => {
+  const opens = PRODUCTS.agents.opens;
+  const shown = (quarter: number) => { const g = at(quarter); return [techniqueBoard(g), ...TECHNIQUE_IDS.map((t) => effectLine(g, t))].join(" "); };
+  assert.doesNotMatch(shown(opens - 1), /agents/i);
+  const board = techniqueBoard(at(opens));
+  assert.match(board, /Tool use[^]*Full: GUI coding, Agents\. Half: Command line coding\. Needed for Command line coding, GUI coding and Agents\./);
+  assert.match(board, /Reasoning effort[^]*Only at high effort\. Needed for Agents\./);
+  assert.match(effectLine(at(opens), "context"), /2\.5 to Agents/);
+  assert.match(openingNews(at(opens - 1), at(opens)), /^You can now sell agents/);
+  assert.equal(openingNews(at(opens), at(opens + 1)), "");
+});
+
+test("launching agents says how much compute they take next to everything else, and nothing else needs to", () => {
+  assert.equal(appetiteLine("agents"), "The same sales take three times the compute of other products, but cost no more.");
+  for (const id of PRODUCT_IDS) if (id !== "agents") assert.equal(appetiteLine(id), "");
 });
 
 test("the board says which techniques rivals have, and their quality is a guess until you have a reading", () => {
@@ -664,6 +1261,28 @@ test("the revenue chart has room for every quarter of the game", () => {
   const bars = [...svg.matchAll(/class="rev [^"]*" x="([\d.]+)"[^>]* width="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
   assert.equal(bars.length, CONFIG.quarters);
   bars.forEach(([x, wide], i) => assert.ok(wide > 4 && x + wide <= (bars[i + 1]?.[0] ?? width), `bar ${i + 1} at ${x}`));
+});
+
+test("two runs that land on top of each other at the biggest size are both on the board", () => {
+  const run = { kind: "run", modality: "text", family: "Attention", effective: 43200, size: 32000, cost: 32000, reading: 61, margin: 2, quarter: 28 } as const;
+  for (const width of [300, 420, 520]) {
+    const svg = evidenceBoard({ ...newGame(1), quarter: CONFIG.quarters, evidence: [run, run] }, { width, height: 300 });
+    const marks = [...svg.matchAll(/class="hit" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
+    assert.equal(new Set(marks).size, 2, "none hides another");
+    assert.ok(marks.every((x) => x > 34 && x < width - 5), `${marks} in ${width}`);
+  }
+});
+
+// By 2026 the best rivals are high enough up the board to meet it.
+test("the name of a planned run and the best rival's score aren't written over each other", () => {
+  for (const modality of ["text", "image", "video"] as const) for (const quarter of [25, 32, CONFIG.quarters]) for (const effective of [200, 1600, 6400, 16000]) {
+    const svg = evidenceBoard({ ...newGame(1), quarter }, { width: 450, height: 300, modality, plan: { effective, label: "This run" } });
+    const [plan, rival] = [/class="note" x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)">This run/, /class="note" x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)">Best rival/].map((find) => {
+      const [, x, y, anchor] = find.exec(svg)!;
+      return { y: Number(y), from: Number(x) - { start: 0, middle: 50, end: 100 }[anchor as "start" | "middle" | "end"] };
+    });
+    assert.ok(Math.abs(plan!.y - rival!.y) >= 12 || Math.abs(plan!.from - rival!.from) >= 50, `${modality} in quarter ${quarter} at ${effective}: ${JSON.stringify([plan, rival])}`);
+  }
 });
 
 const IMAGES_OPEN = MODALITIES.image.opens;

@@ -50,6 +50,9 @@ export interface BoardOptions {
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
+/** The sizes with a line on the board. What a run on several data centres counts as can take most of them. */
+const DOUBLINGS = Array.from({ length: 17 }, (_, i) => 12.5 * 2 ** i);
+
 /** The evidence board: capability against size, on a doubling scale. */
 export function evidenceBoard(g: Game, { width: W, height: H, modality = "text", plan = null, reveal = false, from = g }: BoardOptions): string {
   const evidence = evidenceOn(g, modality);
@@ -64,7 +67,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const x = (b: number) => L + ((Math.log2(b) - x0) / (x1 - x0)) * (W - L - R);
   const y = (c: number) => H - B - ((c - y0) / (top - y0)) * (H - T - B);
 
-  const ticksX = [12.5, 25, 50, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].filter((b) => b >= xMin && b <= xMax);
+  const ticksX = DOUBLINGS.filter((b) => b >= xMin && b <= xMax);
   const everyX = (W - L - R) / ticksX.length < 40 ? 2 : 1;
   const ticksY = Array.from({ length: Math.floor(top / 10) + 1 }, (_, i) => i * 10);
   const everyY = (H - T - B) / ticksY.length < 18 ? 2 : 1;
@@ -72,12 +75,12 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
     ticksX.map((b, i) => `<line class="grid" x1="${x(b)}" x2="${x(b)}" y1="${T}" y2="${H - B}"/>${i % everyX ? "" : `<text class="tick" x="${x(b)}" y="${H - B + 15}" text-anchor="middle">${b >= 1000 ? `${b / 1000}M` : `${b}k`}</text>`}`).join("") +
     ticksY.map((c, i) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(c)}" y2="${y(c)}"/>${i % everyY ? "" : `<text class="tick" x="${L - 7}" y="${y(c) + 4}" text-anchor="end">${c}</text>`}`).join("");
 
-  // Readings that would land on top of each other step sideways, oldest nearest the true position.
+  // Readings that would land on top of each other step sideways, oldest nearest the true position and none off the edge.
   const placed: Box[] = [];
   const spots = evidence.map((e) => {
     const [cx, cy, r] = [x(e.effective), y(Math.max(y0 + 1, e.reading)), e.kind === "test" ? 6 : 10];
     const boxAt = (dx: number) => ({ x0: cx + dx - r, x1: cx + dx + r, y0: cy - r, y1: cy + r });
-    const step = [0, 12, -12, 24, -24].find((dx) => !placed.some((p) => overlaps(p, boxAt(dx)))) ?? 0;
+    const step = [0, 12, -12, 24, -24].find((dx) => cx + dx + 5 <= W && !placed.some((p) => overlaps(p, boxAt(dx)))) ?? 0;
     placed.push(boxAt(step));
     return { e, cx: cx + step, cy };
   });
@@ -85,6 +88,9 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const f = frontierAt(g.quarter, modality);
   const bars = spots.map(({ e, cx }): Box => ({ x0: cx - 10, x1: cx + 10, y0: y(e.reading + e.margin) - 6, y1: y(e.reading - e.margin) + 6 }));
   if (plan && ends) bars.push({ x0: x(plan.effective) - 10, x1: x(plan.effective) + 10, y0: y(ends[0]) - 6, y1: y(ends[1]) + 6 });
+  // What a planned run is called goes at the top, on whichever side of its line has room.
+  const px = plan ? x(plan.effective) : 0, flip = px > W - 130;
+  if (plan) bars.push({ x0: flip ? px - 106 : px, x1: flip ? px : px + 106, y0: T - 1, y1: T + 13 });
   const middle = (L + W - R) / 2;
   const blank = !evidence.length && !reveal;
   if (blank) bars.push({ x0: middle - 140, x1: middle + 140, y0: y(38) - 16, y1: y(38) + 26 });
@@ -98,8 +104,6 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   let planned = "";
   if (plan) {
-    const px = x(plan.effective);
-    const flip = px > W - 130;
     planned = `<line class="plan" x1="${px}" x2="${px}" y1="${T}" y2="${H - B}"/><text class="note" x="${px + (flip ? -6 : 6)}" y="${T + 10}" text-anchor="${flip ? "end" : "start"}">${plan.label}</text>`;
     if (likely && ends) {
       const says = `Likely score of this run: ${score(likely.score)} ±${likely.margin.toFixed(1)}`;
@@ -145,20 +149,22 @@ const countsApart = (g: Game, m: Modality) => MODALITIES[m].trainingCost !== 1 |
 /** What to call the sizes on show. */
 const sizeWord = (g: Game, m: Modality) => (countsApart(g, m) ? "What the size counts as" : "Size");
 
-/** Quarterly revenue bars. */
+/** Quarterly revenue bars, with what contracts paid on top, as the board counts both. */
 export function revenueChart(g: Game, from = g, H = 74): string {
   const W = 340, B = 4;
-  const max = Math.max(100, g.board?.target ?? 0, ...g.history.map((h) => h.revenue));
+  const max = Math.max(100, g.board?.target ?? 0, ...g.history.map((h) => h.revenue + (h.contracts?.fees ?? 0)));
   const slot = W / C.quarters;
   // A line where each year begins, to count the bars by.
   const years = Array.from({ length: Math.ceil(C.quarters / 4) - 1 }, (_, i) => (i + 1) * 4 * slot)
     .map((x) => `<line class="grid" x1="${x}" x2="${x}" y1="0" y2="${H - B}"/>`).join("");
   const bars = g.history.map((h, i) => {
-    const height = (h.revenue / max) * (H - B - 6);
-    const tip = `${quarterName(h.quarter)}: revenue ${money(h.revenue)}, cash ${money(h.cash)}`;
+    const fees = h.contracts?.fees ?? 0;
+    const [height, above] = [h.revenue, fees].map((k) => (k / max) * (H - B - 6)) as [number, number];
+    const bar = (kind: string, y: number, high: number) => `<rect class="${kind} ${i >= from.history.length ? "grow" : ""}" x="${(h.quarter - 1) * slot + 1.5}" y="${y}" width="${slot - 3}" height="${high}" rx="1.5"/>`;
+    const tip = `${quarterName(h.quarter)}: revenue ${money(h.revenue)}${fees ? `, contracts ${money(fees)}` : ""}, cash ${money(h.cash)}`;
     return `<g class="mark" tabindex="0" role="img" aria-label="${tip}" data-tip="${tip}">${
-      h.revenue > 0 ? `<rect class="rev ${i >= from.history.length ? "grow" : ""}" x="${(h.quarter - 1) * slot + 1.5}" y="${H - B - height}" width="${slot - 3}" height="${height}" rx="1.5"/>` : ""
-    }<rect class="hit" x="${(h.quarter - 1) * slot}" y="0" width="${slot}" height="${H}"/></g>`;
+      h.revenue > 0 ? bar("rev", H - B - height, height) : ""
+    }${fees ? bar("rev fees", H - B - height - above, above) : ""}<rect class="hit" x="${(h.quarter - 1) * slot}" y="0" width="${slot}" height="${H}"/></g>`;
   }).join("");
   const line = H - B - ((g.board?.target ?? 0) / max) * (H - B - 6);
   const target = g.board

@@ -127,6 +127,11 @@ export const crowd = (from: number, until: number, loud = 0.1): Sound[] => [
 
 // --- Outdoors ---------------------------------------------------------------------------
 
+/** A cow, with nothing to add. */
+export const moo = (at: number, loud = 0.3): Sound[] => [
+  { kind: "voice", at, lasts: 0.95, loud, held: true, pitches: [118, 162, 150, 104], mouth: [0.05, 0.35, 0.45, 0.1] },
+];
+
 export const crickets = (from: number, until: number, loud = 0.02): Sound[] => beats(from, until, 0.42).map((at) => (
   { kind: "tone", wave: "sine", at, lasts: 0.24, loud, held: true, flutter: 32, pitch: 4300 }));
 export const rain = (from: number, until: number, loud = 0.1): Sound[] => [
