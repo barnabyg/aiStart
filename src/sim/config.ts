@@ -220,6 +220,12 @@ export const CONFIG = {
   /** The quarter in which the news says so: Q1 2022. */
   limitNotice: 21,
 
+  /** The one deal a cloud giant offers, and the first quarter it does: Q1 2024. This much compute a quarter for this many quarters, starting the quarter after, for this share of the company. */
+  dealFrom: 29,
+  dealCompute: 4000,
+  dealQuarters: 6,
+  dealShare: 0.08,
+
   /** One step of a project. */
   researchCost: 50,
   researchSteps: 3,

@@ -2,7 +2,7 @@ import "./styles.css";
 import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
-  apply, arrivedClusters, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, consultFee, consultIncome, effectiveSize, engineerBoost, everSold, finalScore,
+  apply, arrivedClusters, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, consultFee, consultIncome, dealOnOffer, effectiveSize, engineerBoost, everSold, finalScore,
   FOCUS_COST, frontierAt, fullShare, isFinished, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
   projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
@@ -13,10 +13,11 @@ import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./ch
 import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
-import { boughtNews, buyLine, machinesInScore, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
+import { boughtNews, buyLine, machinesInScore, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
+import { dealOver, offerLine, signedNews } from "./deal.ts";
 import { count, Live, still } from "./motion.ts";
 import { describeRoom, machineRoom, Office, officeFor, roomFor } from "./office.ts";
 import { biggestRaise, optionsAfterRun, sizesFor } from "./options.ts";
@@ -40,8 +41,12 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
   { id: "buy", name: "Buy", blurb: "Own machines to train or serve" },
+  { id: "deal", name: "Cloud deal", blurb: "Compute for part of the company" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
 ];
+
+/** The actions there are to choose from now. Most are always there, but an offer is only while it lasts. */
+const actionsNow = () => ACTIONS.filter(({ id }) => id !== "deal" || dealOnOffer(game));
 
 document.title = `AI Start: ${yearOf(1)}–${lastYear()}`;
 
@@ -163,7 +168,8 @@ function spoken(kind: Job, size: number) {
 /** The choice of what the player's machines do, with what each would save. It needs only a line, and isn't there for anyone without machines. */
 function machineChoice(kind: Job) {
   if (machinesUnusable(game)) return whyBusy(game) && `<p class="quiet">${whyBusy(game)}</p>`;
-  const size = chosenSize(kind);
+  const size = chosenSize(kind), moot = noNeed(game, size);
+  if (moot) return `<p class="quiet">${moot}</p>`;
   return `<div role="radiogroup" aria-label="Your machines">${radios("job", ["run", "customers"], usesMachines(kind) ? "run" : "customers", (job) => savingOn(game, size, job === "run"))}</div>`;
 }
 
@@ -213,6 +219,7 @@ function consequence(id: Pick): string {
       ? `${money(C.researcherSalary)} a quarter. Makes the compute for every experiment and run go ${percent(C.researcherBoost)} further.${researcherUse()}`
       : `${money(C.engineerSalary)} a quarter. ${engineerUse()}`;
     case "buy": return `${buyLine(game)} ${whatBuyingLeaves(game)}`;
+    case "deal": return offerLine(game);
     case "raise": {
       if (roundClosed(game)) {
         const past = listed(game.rounds.map((r) => `${money(r.amount)} in ${quarterName(r.quarter)}`));
@@ -329,6 +336,7 @@ function confirmLabel(id: Pick): string {
     case "consult": return `Consult for ${money(consultFee(game))}`;
     case "hire": return `Hire ${ui.role === "engineer" ? "an engineer" : "a researcher"}`;
     case "buy": return `Buy a cluster for ${money(clusterPrice(game))}`;
+    case "deal": return `Sign for ${percent(C.dealShare)} of the company`;
     case "raise": return `Raise ${money(chosenRaise())}`;
   }
 }
@@ -353,9 +361,10 @@ function act(a: Action) {
   ui.retiring = ui.tuning = null;
   ui.selling = false;
   // With the last machines gone, so is the control that sold them.
-  place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products", sell: game.clusters.length ? "sell" : "act-buy" }[a.type as string] ?? `act-${a.type}`;
+  // A signed deal is off the list of actions and into the view of compute.
+  place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products", deal: "compute", sell: game.clusters.length ? "sell" : "act-buy" }[a.type as string] ?? `act-${a.type}`;
   // Scouting has nowhere else to show its answer, so it stays open even when the focus is gone.
-  if (a.type === "endQuarter" || (!game.focus && a.type !== "scout")) ui.open = null;
+  if (a.type === "endQuarter" || a.type === "deal" || (!game.focus && a.type !== "scout")) ui.open = null;
   if (a.type === "endQuarter") {
     ui.managing = null;
     ui.machines = {};
@@ -408,6 +417,7 @@ function describe(a: Action, before: Game): string {
     case "hire": return `Your new ${a.role} starts next quarter.`;
     case "buy": return boughtNews(game);
     case "sell": return soldNews(before);
+    case "deal": return signedNews(game);
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
     case "kill": return runNews();
     case "endQuarter": {
@@ -418,17 +428,20 @@ function describe(a: Action, before: Game): string {
       const opening = openingNews(before, game);
       const opened = opening && ` <b class="takeoff">${opening}</b>`;
       const managers = quarterFocus(game) > quarterFocus(before) ? ` Your managers have started, so you now get ${inWords(quarterFocus(game))} focus a quarter.` : "";
+      const over = dealOver(before, game);
+      const deal = over && ` <b>${over}</b>`;
       const net = h.cash - before.cash + burn(before);
       const gigs = consultIncome(before);
       // Running costs only: experiments, training, launches and scouting are one-off spending.
       // What machines saved is in `net` already, and shown on its own.
       const profit = net + gigs - burn(before);
       return `<b>${quarterName(h.quarter)} closed.</b> <span class="ledger"><span class="down">${signed(-burn(before))} costs</span>
-        ${h.revenue ? `<span class="up">${signed(net - h.saved)} net sales</span>` : ""}
+        ${h.revenue ? `<span class="up">${signed(net - h.saved - (h.savedByDeal ?? 0))} net sales</span>` : ""}
+        ${h.savedByDeal ? `<span class="up">${signed(h.savedByDeal)} saved by the cloud deal</span>` : ""}
         ${h.saved ? `<span class="up">${signed(h.saved)} saved by machines</span>` : ""}
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
-        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${turnedAwayNews(game)}${takeoff}${opened}${managers}${board}`;
+        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${turnedAwayNews(game)}${takeoff}${opened}${deal}${managers}${board}`;
     }
     default: return "";
   }
@@ -492,7 +505,7 @@ function actions(from: Game) {
     const dim = game.focus < cost
       || (id === "launch" && unsold(game).every((product) => blocked(game, { type: "launch", product })))
       || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
-      || ((id === "update" || id === "buy" || id === "raise") && blocked(game, chosenAction(id)));
+      || ((id === "update" || id === "buy" || id === "deal" || id === "raise") && blocked(game, chosenAction(id)));
     const done = id !== "test" && pastItsUse(game, id);
     const why = open ? blocked(game, chosenAction(id)) : null;
     return `<li class="${open ? "open" : ""} ${dim ? "dim" : ""}">
@@ -500,11 +513,12 @@ function actions(from: Game) {
       ${open ? `<div class="detail">${id === "test" || id === "train" ? `<div class="board inline" data-board="inline"></div>` : ""}${controls(id, from)}<p id="consequence">${consequence(id)}</p>
         ${done || nothingToSell || (id === "research" && isFinished(game, ui.technique)) ? "" : `<button class="primary" id="confirm" data-do="${id}" ${why ? "disabled" : ""}>${confirmLabel(id)}</button>${why && !(id === "launch" && why === missingFor(game, chosenProduct())) ? `<p class="why">${why}</p>` : ""}`}</div>` : ""}</li>`;
   };
-  const past = ACTIONS.filter(({ id }) => pastItsUse(game, id));
+  const now = actionsNow();
+  const past = now.filter(({ id }) => pastItsUse(game, id));
   const group = !past.length ? "" : `<li class="past">
     <button class="row" id="past" data-toggle="past" aria-expanded="${ui.past}"><b>Less useful now</b><span>${past.map((a) => a.name).join(", ")}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
     ${ui.past ? `<ul>${past.map(row).join("")}</ul>` : ""}</li>`;
-  const rows = ACTIONS.filter((a) => !past.includes(a)).map(row).join("") + group;
+  const rows = now.filter((a) => !past.includes(a)).map(row).join("") + group;
   const notice = `<div class="notice ${ui.notice ? "news-flash" : ""} ${from === game ? "" : "new"}" role="status"><p>${ui.notice || "Spend your focus, then end the quarter."}</p></div>`;
   return `<section class="sheet actions"><div class="head"><h2>This quarter</h2><span class="focus">${pips(game.focus, quarterFocus(game), from.focus)} ${game.focus} focus left</span></div>
     ${ui.pinned ? notice : ""}

@@ -19,7 +19,7 @@ export type Cue =
   | { id: "voice"; score: number }
   | { id: "film"; score: number }
   | { id: "ahead"; score: number; rival: number }
-  | { id: "lost"; rent: number }
+  | { id: "lost"; rent: number; deal?: boolean }
   | { id: "technique"; technique: TechniqueId }
   | { id: "launch"; product: ProductId }
   | { id: "coding"; product: ProductId }
@@ -31,6 +31,7 @@ export type Cue =
   | { id: "hire"; role: Role }
   | { id: "machines" }
   | { id: "waitlist" }
+  | { id: "deal" }
   | { id: "finished"; worth: number }
   | { id: "bankrupt"; quarter: number }
   | { id: "ousted"; quarter: number };
@@ -65,11 +66,12 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     const rival = frontierAt(after.quarter);
     if (ended.score! > rival) cues.push({ id: "ahead", score: ended.score!, rival });
   }
-  if (ended?.kind === "lost") cues.push({ id: "lost", rent: ended.run.rent });
+  if (ended?.kind === "lost") cues.push({ id: "lost", rent: ended.run.rent, ...(ended.run.byDeal && { deal: true }) });
   if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
   if (a.type === "launch") cues.push({ id: "launch", product: a.product });
   if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
   if (a.type === "launch" && a.product === "agents") cues.push({ id: "agents" });
+  if (a.type === "deal") cues.push({ id: "deal" });
   if (a.type === "raise") cues.push({ id: "board", amount: a.amount });
   if (after.outcome === "finished") return [{ id: "finished", worth: finalScore(after) }];
   if (after.outcome) return [{ id: after.outcome, quarter: after.quarter }];
@@ -168,7 +170,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
-      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : "Along with all the work your machines did on it."} On the bright side, nothing was actually on fire.` };
+      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : cue.deal ? "Along with all the compute that went into it." : "Along with all the work your machines did on it."} On the bright side, nothing was actually on fire.` };
     case "technique": return {
       title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
     case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };
@@ -196,6 +198,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first machines", text: "All yours, and ready to serve. The first six customers have let themselves in." };
     case "waitlist": return {
       title: "Your first waiting list", text: "There isn't enough compute for everyone, so they've all taken a number. The cat didn't, and has been seen." };
+    case "deal": return {
+      title: "The cloud giant signs", text: "Compute in return for a slice of the company. The cat has helped itself to another." };
     case "finished": return {
       title: `The last night of ${lastYear()}`, text: `${capital(inWords(yearsLong()))} years ago this was four people in a garage.` };
     case "bankrupt": return {
@@ -217,5 +221,5 @@ export const GALLERY: Cue[] = [
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })), { id: "agents" },
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-  { id: "machines" }, { id: "waitlist" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  { id: "machines" }, { id: "waitlist" }, { id: "deal" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
 ];
