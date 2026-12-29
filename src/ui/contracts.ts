@@ -1,8 +1,8 @@
 /** What the player is told about big customers' contracts: what one asks and pays, what's promised, what would break it, and what they all came to. */
 import { CONFIG as C } from "../sim/config.ts";
 import { CUSTOMERS } from "../sim/customers.ts";
-import { contractsIn, feesPaid, lastOfContract, needFor, noSigning, offerNow, penaltyOn, poolLeft, promised, signingMakes, wouldBreak } from "../sim/game.ts";
-import type { Contract, Game, Offer } from "../sim/game.ts";
+import { feesPaid, lastOfContract, leftOfFees, needFor, noSigning, offerNow, penaltyOn, poolLeft, promised, signingMakes, wouldBreak, wouldKeep } from "../sim/game.ts";
+import type { Contract, ContractMoney, Game, Offer } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { compute, listed, money, quarterName } from "./format.ts";
 
@@ -63,10 +63,10 @@ export function contractNews(g: Game): string {
 
 /** The compute promised this quarter and when the last of it ends, for the view of compute, which has no room to say who to until it's pointed at. Empty with nothing promised, or nothing that can be kept. */
 export function promisedFigure(g: Game): string {
-  const broken = wouldBreak(g), kept = contractsIn(g).filter((c) => !broken.includes(c));
+  const kept = wouldKeep(g);
   if (!kept.length) return "";
   const each = kept.map((c) => `${c.customer}: ${compute(c.size)} to ${quarterName(lastOfContract(c))}, for ${money(c.fee)} a quarter`).join(". ");
-  const until = broken.length ? "" : ` to ${quarterName(Math.max(...kept.map(lastOfContract)))}`;
+  const until = wouldBreak(g).length ? "" : ` to ${quarterName(Math.max(...kept.map(lastOfContract)))}`;
   return `<b class="hint promised" tabindex="0" role="note" aria-label="${each}" data-tip="${each}">${compute(kept.reduce((sum, c) => sum + c.size, 0))}</b>${until}`;
 }
 
@@ -76,7 +76,7 @@ export function aboutToBreak(g: Game): string {
   return broken.length ? `<p class="bad">You're about to break ${broken.length > 1 ? `${inWords(broken.length)} contracts` : contractWith(broken)}, for ${money(penaltyOn(broken))}.</p>` : "";
 }
 
-const NONE = { fees: 0, cost: 0, penalties: 0 };
+const NONE: ContractMoney = { fees: 0, cost: 0, penalties: 0 };
 const lastCame = (g: Game) => g.history.at(-1)?.contracts ?? NONE;
 
 /** What contracts came to in the quarter that has just closed, for its summary: the fees, what serving them would cost to rent, and any penalty. */
@@ -89,10 +89,7 @@ export function feesLines(g: Game): string {
 }
 
 /** What that leaves, for taking out of the rest of the quarter's figures. */
-export function feesLeft(g: Game): number {
-  const { fees, cost, penalties } = lastCame(g);
-  return fees - cost - penalties;
-}
+export const feesLeft = (g: Game) => leftOfFees(lastCame(g));
 
 const brokenLast = (g: Game) => g.contracts.filter((c) => c.broken === g.history.at(-1)?.quarter);
 

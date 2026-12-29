@@ -2,7 +2,7 @@
 import { CONFIG as C } from "../sim/config.ts";
 import { arrivedCentres, arrivedClusters, blocked, centreResale, consultFee, FOCUS_COST, limited, machinesUnusable, maxRaise, poolLeft, promised, rentFor, resalePrice, roundClosed, sizeFor } from "../sim/game.ts";
 import type { Game, Job } from "../sim/game.ts";
-import { compute, money } from "./format.ts";
+import { compute, either, money } from "./format.ts";
 
 const SIZES = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
 /** Only data centres make room for these. */
@@ -40,8 +40,8 @@ export function sizeNear(g: Game, job: Job, machines: boolean, wanted: number): 
 /** The most there is to choose on Raise, which goes in steps of $50k. */
 export const biggestRaise = (g: Game) => Math.floor(maxRaise(g) / 50) * 50;
 
-/** "a run, raising or a gig", leaving out whatever isn't there. */
-const either = (options: (string | number | false)[]) => options.filter(Boolean).join(", ").replace(/, ([^,]*)$/, " or $1");
+/** Joins what's there, and leaves out whatever isn't. */
+const anyOf = (options: (string | false)[]) => either(options.filter((o): o is string => !!o));
 
 /** What selling every cluster that's here would bring, which has to wait for any that are busy. */
 function sale(g: Game): string {
@@ -75,8 +75,8 @@ export function optionsAfterRun(g: Game): string {
   ];
   const missing = size ? (round ? "" : "You can't raise at the moment.") : `You can't afford even the smallest run${round ? "" : ", or raise at the moment"}.`;
   return [
-    either(now) ? `Open now: ${either(now)}.` : "You have no focus left this quarter.",
+    anyOf(now) ? `Open now: ${anyOf(now)}.` : "You have no focus left this quarter.",
     // In the last quarter there's no later one to do any of it in.
-    ...(g.quarter === C.quarters ? [] : [!ready && either(big) && `With ${FOCUS_COST.train} focus: ${either(big)}.`, missing]),
+    ...(g.quarter === C.quarters ? [] : [!ready && anyOf(big) && `With ${FOCUS_COST.train} focus: ${anyOf(big)}.`, missing]),
   ].filter(Boolean).join(" ");
 }

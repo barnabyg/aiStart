@@ -6,6 +6,13 @@ export const inWords = (n: number) => ["none", "one", "two", "three", "four", "f
 /** "a text model", "an image model". */
 export const modelOf = (modality: string) => `${/^[aeiou]/.test(modality) ? "an" : "a"} ${modality} model`;
 
+/** Joins names with commas, and the last with a word instead. */
+const joined = (names: string[], word: string) => names.join(", ").replace(/, ([^,]*)$/, ` ${word} $1`);
+/** "API", "API and Chat", "API, Chat and GUI coding". */
+export const listed = (names: string[]) => joined(names, "and");
+/** The same for a choice: "a run, raising or a gig". */
+export const either = (options: string[]) => joined(options, "or");
+
 export const money = (k: number) => {
   const sign = k < 0 ? "−" : "";
   const n = Math.abs(k);

@@ -9,7 +9,7 @@ import type { Family, Market, Modality, ModalitySettings, ProductId, ProductSett
 import { CUSTOMERS } from "./customers.ts";
 import { Rng } from "./rng.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, headlineFor, limitHeadline, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
-import { compute, inWords, modelOf, money, quarterName } from "./words.ts";
+import { compute, either, inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
 
@@ -148,6 +148,13 @@ export interface RunResult {
   adopted: boolean;
 }
 
+/** What big customers' contracts come to in a quarter: the fees, what the compute for them would all cost to rent, and what breaking any costs. */
+export interface ContractMoney {
+  fees: number;
+  cost: number;
+  penalties: number;
+}
+
 export interface QuarterRecord {
   quarter: number;
   revenue: number;
@@ -165,10 +172,10 @@ export interface QuarterRecord {
   /** The second payments made on data centres as it ended. Missing if there were none. */
   paidOnArrival?: number;
   /**
-   * What big customers' contracts came to, none of which is in `revenue`: the fees, what the compute for them would all cost to rent,
-   * and what breaking any cost. What your own compute spared of that rent is in `saved` and `savedByDeal`. Missing if none was running.
+   * What big customers' contracts came to, none of which is in `revenue`. What your own compute spared of the rent on them is in
+   * `saved` and `savedByDeal`. Missing if none was running.
    */
-  contracts?: { fees: number; cost: number; penalties: number };
+  contracts?: ContractMoney;
   cash: number;
 }
 
@@ -427,10 +434,12 @@ export const centrePrice = (size: number) => size * C.centrePrice;
 /** Half of that is paid when it's ordered, and the same again when it arrives. */
 export const halfPrice = (size: number) => centrePrice(size) / 2;
 
+type MachineKind = "cluster" | "centre";
+
 /** What each of your machines gives this quarter, clusters and then data centres, oldest first. Jobs use them up in that order. */
-const machinesHere = (g: Game) => [
-  ...arrivedClusters(g).map((c) => ({ kind: "cluster", gives: C.clusterCompute * ageing(g, c) })),
-  ...arrivedCentres(g).map((c) => ({ kind: "centre", gives: centreGives(g, c) })),
+const machinesHere = (g: Game): { kind: MachineKind; gives: number }[] => [
+  ...arrivedClusters(g).map((c) => ({ kind: "cluster" as const, gives: C.clusterCompute * ageing(g, c) })),
+  ...arrivedCentres(g).map((c) => ({ kind: "centre" as const, gives: centreGives(g, c) })),
 ];
 
 /** The compute all your machines give this quarter, in clusters and in data centres. */
@@ -466,7 +475,7 @@ export const machinesGave = (g: Game) => machineCompute(g) - freeCompute(g);
  * How many of your clusters or data centres the latest of that compute came from, or all of it unless told otherwise.
  * Jobs use up one at a time, and any that's only partly used counts.
  */
-function atWork(g: Game, kind: string, compute = machinesGave(g)): number {
+function atWork(g: Game, kind: MachineKind, compute = machinesGave(g)): number {
   const to = machinesGave(g);
   let end = 0;
   return machinesHere(g).filter((m) => {
@@ -564,9 +573,15 @@ export const needFor = (g: Game, sales = lastSales(g), usage = usageSeen(g)) =>
 
 /** The share of the customers behind some sales that there's compute for, once contracts have been served. */
 function servedShare(g: Game, sales = lastSales(g), usage = usageSeen(g)): number {
-  const need = needFor(g, sales, usage), left = poolLeft(keepPromises(g).then);
+  const need = needFor(g, sales, usage), left = leftForOthers(g);
   return need > left ? left / need : 1;
 }
+
+/** The compute there is for customers without a contract, once those with one have been served. */
+const leftForOthers = (g: Game) => poolLeft(keepPromises(g).then);
+
+/** What would be left of that once they'd all been served too, going by last quarter's sales and usage. It's less than nothing if they can't be. */
+export const toSpare = (g: Game) => leftForOthers(g) - needFor(g);
 
 /** What it would mean to end the quarter with too little compute for everyone, going by last quarter's sales and usage. */
 export interface Shortfall {
@@ -781,7 +796,7 @@ export const penaltyOn = (contracts: Contract[]) => contracts.reduce((sum, c) =>
  * company once it has served them. They get whatever runs and experiments have left, the oldest first and before any other
  * customers, from your own compute before any that's rented. One that can't be served in full gets none, which leaves it for the rest.
  */
-function keepPromises(g: Game): { kept: Contract[]; broken: Contract[]; bring: { fees: number; cost: number; penalties: number }; then: Game } {
+function keepPromises(g: Game): { kept: Contract[]; broken: Contract[]; bring: ContractMoney; then: Game } {
   const kept: Contract[] = [], broken: Contract[] = [];
   let then = g;
   for (const c of contractsIn(g)) {
@@ -797,13 +812,16 @@ function keepPromises(g: Game): { kept: Contract[]; broken: Contract[]; bring: {
 }
 
 /** What contracts leave of their fees, before what your own compute saves on serving them. It's less than nothing if breaking some costs more. */
-function fromContracts(g: Game): number {
-  const { fees, cost, penalties } = keepPromises(g).bring;
-  return fees - cost - penalties;
-}
+export const leftOfFees = ({ fees, cost, penalties }: ContractMoney) => fees - cost - penalties;
+
+/** The same if this quarter ended now. */
+const fromContracts = (g: Game) => leftOfFees(keepPromises(g).bring);
 
 /** The contracts that a run or an experiment of this size would break, or that those there have been already will. */
 export const wouldBreak = (g: Game, size = 0) => keepPromises(size ? booked(g, size) : g).broken;
+
+/** The contracts that would be kept if the quarter ended now. */
+export const wouldKeep = (g: Game) => keepPromises(g).kept;
 
 /** The company once it has signed this quarter's offer. */
 export const contracted = (g: Game): Game => ({ ...g, contracts: [...g.contracts, { ...offerNow(g)!, signed: g.quarter }] });
@@ -1329,7 +1347,7 @@ export function blocked(g: Game, a: Action): string | null {
       return afford(clusterPrice(g));
     case "build":
       return C.centreSizes.includes(a.size) ? afford(halfPrice(a.size))
-        : `Data centres come in ${inWords(C.centreSizes.length)} sizes: ${C.centreSizes.map(compute).join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
+        : `Data centres come in ${inWords(C.centreSizes.length)} sizes: ${either(C.centreSizes.map(compute))}.`;
     case "consult": case "deal": case "sign":
       return null;
   }
@@ -1571,7 +1589,7 @@ function endQuarter(g: Game, rng: Rng) {
   const usage = usageNow(g);
   // With too little compute for everyone, each product turns away the same share of its customers. Nothing else comes of it.
   const served = servedShare(g, wanted, usage);
-  const short = served < 1, dealt = savedByDeal(g, wanted, usage);
+  const short = served < 1, dealSaved = savedByDeal(g, wanted, usage);
   const sales: Sales = short ? Object.fromEntries(g.products.map(({ id }) => [id, wanted[id]! * served])) : wanted;
   g.revenue = quarterRevenue(g) * served;
   // Nothing is said about a market the player isn't in, or scouting would lose its point.
@@ -1583,7 +1601,7 @@ function endQuarter(g: Game, rng: Rng) {
   g.cash += afterServing(g, wanted, usage) + fromContracts(g) - burn(g) - due;
   g.history.push({
     quarter: g.quarter, revenue: g.revenue, sales, ...(short && { wanted, turnedAway: 1 - served }), saved: savedOnServing(g, wanted, usage),
-    ...(dealt > 0 && { savedByDeal: dealt }), ...(total(wanted) > 0 && { need: needFor(g, wanted, usage), usage }), ...(due && { paidOnArrival: due }), ...(promising && { contracts: bring }), cash: g.cash,
+    ...(dealSaved > 0 && { savedByDeal: dealSaved }), ...(total(wanted) > 0 && { need: needFor(g, wanted, usage), usage }), ...(due && { paidOnArrival: due }), ...(promising && { contracts: bring }), cash: g.cash,
   });
   g.contracts = g.contracts.map((c) => (broken.includes(c) ? { ...c, broken: g.quarter } : c));
 
