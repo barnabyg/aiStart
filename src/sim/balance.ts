@@ -27,6 +27,13 @@ function print(rows: Summary[]) {
     console.log(`| ${name.trim()} | ${pct(turnsAway && turnsAway.some)} | ${((turnsAway?.always ?? 0) * 100).toFixed(1)}% | ${num(medianIfWrong ?? 0)} |`);
   }
 
+  // Whether data centres are paid for, and used once they're here.
+  console.log("\n| Building data centres | Builds | Sunk by the second payment | Quarters with one here that it's partly idle | Of its compute, unused |");
+  console.log("|---|---|---|---|---|");
+  for (const { name, centres } of rows) {
+    if (centres) console.log(`| ${name.trim()} | ${pct(centres.built)} | ${(centres.sunk * 100).toFixed(1)}% | ${pct(centres.idle)} | ${pct(centres.spare)} |`);
+  }
+
   // How the careful player gets on as the game goes by, renting and owning, to show where it runs short of money or of things to do.
   for (const name of ["Experiments at two sizes", "  … and buys machines"]) {
     const { years } = rows.find((s) => s.name === name)!;
