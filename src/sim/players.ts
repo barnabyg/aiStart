@@ -228,7 +228,7 @@ interface Plan {
   owns?: "when it pays" | "from 2017";
   /** Who gets the compute once there's only so much of it, whatever that costs the other. Without this it weighs the two. */
   favours?: Favours;
-  tune?: any;
+  tune?: any; joint?: boolean; drops?: boolean;
 }
 
 type Favours = "training" | "serving";
@@ -284,33 +284,43 @@ function usageIn(g: Game, quarter: number): number {
 
 // --- Sharing out compute, from what the player can see -------------------------------------
 
-/** What a product should sell in some quarter if there's compute for everyone. */
-function wantedIn(g: Game, id: ProductId, quarter: number): number {
-  const then = { ...g, quarter };
-  return marketSize(then, id, false) * timesSize(g, PRODUCTS[id].market, quarter) * shareAt(quality(then, id)! - rivalQuality(then, id)) * (1 + engineerBoost(Math.max(0, spareEngineers(g))));
-}
-
 /** Compute to be had in some quarter: what can be rented, and what its own machines give. */
 interface Compute { rent: number; own: number }
 
 const computeIn = (g: Game, quarter: number): Compute =>
   quarter === g.quarter ? { rent: poolLeft(g) - freeCompute(g), own: freeCompute(g) } : { rent: rentLimit(quarter), own: machineCompute({ ...g, quarter }) };
 
-/** What everything on sale should sell in some quarter with compute for everyone, what serving that costs, and the compute it takes. */
+/** What there should be to sell in some quarter: the size of each product's market, its best rival, and the compute a dollar of serving takes. */
+interface Outlook { quarter: number; market: Record<ProductId, number>; rival: Record<ProductId, number>; usage: number; compute: Compute }
+
+function outlookFor(g: Game, quarter: number): Outlook {
+  const then = { ...g, quarter };
+  const each = (of: (id: ProductId) => number) => Object.fromEntries(PRODUCT_IDS.map((id) => [id, of(id)])) as Record<ProductId, number>;
+  return {
+    quarter, usage: usageIn(g, quarter), compute: computeIn(g, quarter),
+    market: each((id) => marketSize(then, id, false) * timesSize(g, PRODUCTS[id].market, quarter)), rival: each((id) => rivalQuality(then, id)),
+  };
+}
+
+/** The same for every quarter left. */
+const outlooks = (g: Game) => Array.from({ length: C.quarters - g.quarter + 1 }, (_, i) => outlookFor(g, g.quarter + i));
+
+/** What everything on sale should sell with compute for everyone, what serving that costs, and the compute it takes. */
 interface Demand { wanted: number; bill: number; need: number }
 
-function demandFor(g: Game, quarter: number): Demand {
+function demandFor(g: Game, { quarter, market, rival, usage }: Outlook): Demand {
+  const then = { ...g, quarter }, boost = 1 + engineerBoost(Math.max(0, spareEngineers(g)));
   let [wanted, bill] = [0, 0];
   for (const { id } of g.products) {
-    const sales = wantedIn(g, id, quarter);
+    const sales = market[id] * shareAt(quality(then, id)! - rival[id]) * boost;
     wanted += sales;
     bill += sales * servingCost(g, id);
   }
-  return { wanted, bill, need: bill * usageIn(g, quarter) };
+  return { wanted, bill, need: bill * usage };
 }
 
 /** What that should make after serving, with this much compute left for customers. In the last quarter it counts what investors make of it too. */
-function makes(g: Game, quarter: number, { wanted, bill, need }: Demand, { rent, own }: Compute): number {
+function makes(g: Game, { quarter, compute }: Outlook, { wanted, bill, need }: Demand, { rent, own } = compute): number {
   const served = need > rent + own ? (rent + own) / need : 1;
   const income = (wanted - bill) * served + bill * Math.min(served, need ? own / need : 0);
   if (quarter < C.quarters) return income;
@@ -345,10 +355,7 @@ const SCORE_STEP = 1.5;
  * then on, with whatever it should train to replace it. Each quarter it sets what a run could add against its rent and the customers turned away.
  */
 function weighRun(g: Game, family: Family, modality: Modality, cash: number): { size: number; gain: number } {
-  const quarters = Array.from({ length: C.quarters - g.quarter + 1 }, (_, wait) => {
-    const quarter = g.quarter + wait;
-    return { quarter, compute: computeIn(g, quarter), price: computePrice(g) * (1 - C.computePriceFall) ** wait };
-  });
+  const quarters = outlooks(g);
   // From the most there is down to the smallest run, in steps small enough to find about the best, and the most it can do now.
   const sizes = [sizeFor(g, Math.max(0, cash))];
   for (let size = Math.max(...quarters.map(({ compute }) => compute.rent + compute.own)); size >= C.trainMinSize; size /= 1.3) sizes.push(size);
@@ -362,19 +369,20 @@ function weighRun(g: Game, family: Family, modality: Modality, cash: number): { 
   const levels = [g, ...Array.from({ length: Math.ceil((top - from) / SCORE_STEP) }, (_, i) => withModel(g, modality, family, from + (i + 1) * SCORE_STEP))];
   const levelOf = (score: number) => Math.max(0, Math.min(levels.length - 1, Math.round((score - from) / SCORE_STEP)));
   const could = runs.map((run) => run.could.map((o) => ({ level: levelOf(o.score), chance: o.chance })));
-  const income = makes(g, g.quarter, demandFor(g, g.quarter), quarters[0]!.compute);
+  const income = Math.max(0, makes(g, quarters[0]!, demandFor(g, quarters[0]!)));
   /** What each level is worth from the quarter after on. */
   let after = levels.map(() => 0);
   let best = { size: 0, gain: 0 };
-  for (const [wait, { quarter, compute, price }] of [...quarters.entries()].reverse()) {
-    const demand = levels.map((then) => demandFor(then, quarter));
-    const value = levels.map((then, i) => makes(then, quarter, demand[i]!, compute) + after[i]!);
+  for (const [wait, outlook] of [...quarters.entries()].reverse()) {
+    const { compute } = outlook, price = computePrice(g) * (1 - C.computePriceFall) ** wait;
+    const demand = levels.map((then) => demandFor(then, outlook));
+    const value = levels.map((then, i) => makes(then, outlook, demand[i]!) + after[i]!);
     const next = [...value];
     for (const [run, { size }] of runs.entries()) {
       const rented = Math.min(size, compute.rent), cost = rented * price;
-      if (size > compute.rent + compute.own || cost > cash + wait * Math.max(0, income) / 2) continue;
+      if (size > compute.rent + compute.own || cost > cash + wait * income / 2) continue;
       const left = { rent: compute.rent - rented, own: compute.own - (size - rented) };
-      const during = levels.map((then, i) => makes(then, quarter, demand[i]!, left) + after[i]!);
+      const during = levels.map((then, i) => makes(then, outlook, demand[i]!, left) + after[i]!);
       for (const level of wait ? levels.keys() : [0]) {
         const worth = could[run]!.reduce((sum, o) => sum + o.chance * during[Math.max(level, o.level)]!, 0) - cost;
         if (worth > next[level]!) next[level] = worth;
@@ -450,6 +458,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   if (!last) {
     train();
     for (const modality of plan.adds ?? []) workOn(modality);
+    if (limited(t.g) && plan.joint) while (trainBest());
   }
   if (plan.oneMarket) changeMarket();
   launch();
@@ -500,7 +509,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const model = bestModel(g);
     const family = t.family.text!;
     const bets = plan.bets && runway(g) < LAST_BET.runway && !matchesRival(g, "text");
-    if (limited(g) && model && !bets) return shareOut("text", spendable(g));
+    if (limited(g) && model && !bets) return plan.joint ? undefined : shareOut("text", spendable(g));
     const most = bets ? Infinity : !model ? BIGGEST.first : Math.min(BIGGEST.any, sizeToReach(g, family, frontierAt(g.quarter, model.modality) + AIM));
     // Until something sells, it keeps enough back to launch.
     const { size, machines } = book(most, bets ? g.cash - LAST_BET.leaves : spendable(g) - (g.products.length ? 0 : C.launchCost));
@@ -514,6 +523,21 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       if (model.score >= frontierAt(g.quarter, model.modality) + 3 || g.quarter - t.lastTrained.text! < 3) return;
     }
     if (t.try({ type: "train", family, size, machines })) t.lastTrained.text = t.g.quarter;
+  }
+
+  function trainBest(): boolean {
+    const { g } = t;
+    if (inShortage(g)) return false;
+    const cash = spendable(g);
+    let best = { modality: "text" as Modality, size: 0, gain: 0 };
+    for (const modality of ["text", ...plan.adds ?? []] as Modality[]) if (t.family[modality] && (modality !== "text" || bestModel(g))) {
+      const run = weighRun(g, t.family[modality]!, modality, cash);
+      if (run.gain > best.gain) best = { modality, ...run };
+    }
+    if (!best.size) return false;
+    const { size, machines } = book(best.size, cash);
+    if (size < C.trainMinSize || shortfall(g, size).ousts) return false;
+    return t.try({ type: "train", modality: best.modality, family: t.family[best.modality]!, size, machines }) && t.g.focus >= FOCUS_COST.train;
   }
 
   /** Replaces a model once there's only so much compute, with as much of it as the plan gives to training. */
@@ -535,7 +559,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       const { aim, content, gap } = { ...FAVOURS[plan.favours!], ...plan.tune };
       const rival = frontierAt(g.quarter, modality);
       if (model && (model.score >= rival + content || g.quarter - t.lastTrained[modality]! < gap)) return 0;
-      const room = plan.favours === "training" ? poolLeft(g) : Math.max(0, poolLeft(g) - demandFor(g, g.quarter).need);
+      const room = plan.favours === "training" ? poolLeft(g) : Math.max(0, poolLeft(g) - demandFor(g, outlookFor(g, g.quarter)).need);
       return Math.min(room, sizeToReach(g, family, rival + aim, modality));
     }
   }
@@ -561,7 +585,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const { g } = t;
     const family = t.family[modality]!;
     const model = bestModel(g, modality);
-    if (limited(g)) return shareOut(modality, spendable(g) * share);
+    if (limited(g)) return plan.joint ? undefined : shareOut(modality, spendable(g) * share);
     const rival = frontierAt(g.quarter, modality);
     if (model && (model.score >= rival + 3 || inShortage(g))) return;
     const { size, machines } = book(Math.min(BIGGEST.any, sizeToReach(g, family, rival + aim, modality)), spendable(g) * share);
@@ -579,10 +603,28 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     return PRODUCT_IDS
       .filter((id) => !onSale(g, id) && !missingFor(g, id) && (!plan.oneMarket || PRODUCTS[id].market === market))
       .filter((id) => plan.rush || last || income(g, id) >= 0)
+      .filter((id) => !plan.drops || !limited(g) || earnsToEnd({ ...g, products: [...g.products, { id, since: g.quarter, effort: "normal" }] }) > earnsToEnd(g))
       .sort((a, b) => value(b) - value(a));
   }
 
+  function earnsToEnd(g: Game) {
+    return outlooks(t.g).reduce((sum, o) => sum + makes(g, o, demandFor(g, o)), 0);
+  }
+
+  function drop() {
+    const { g } = t;
+    const { easyModalities } = C;
+    const sold = [...new Set(g.products.map((p) => modalityOf(p.id)))];
+    if (!limited(g) || sold.length <= easyModalities) return;
+    const without = (m: Modality) => earnsToEnd({ ...g, products: g.products.filter((p) => modalityOf(p.id) !== m) });
+    const worst = sold.filter((m) => m !== "text").map((m) => ({ m, gain: without(m) - earnsToEnd(g) })).sort((a, b) => b.gain - a.gain)[0];
+    if (!worst || worst.gain <= 0) return;
+    for (const { id } of g.products) if (modalityOf(id) === worst.m) t.try({ type: "retire", product: id });
+    drop();
+  }
+
   function launch() {
+    if (plan.drops) drop();
     if (t.g.models.length && !t.g.products.length) {
       if (plan.oneMarket && !t.g.scouting.length && t.g.cash >= burn(t.g) + C.scoutCost + C.launchCost) t.try({ type: "scout" });
       const product = anyModelRuns(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS));
@@ -634,7 +676,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
    * there isn't enough. Investors value revenue, so in the last quarter that's nearly all that counts.
    */
   function setEfforts() {
-    const earns = (g: Game) => makes(g, g.quarter, demandFor(g, g.quarter), computeIn(g, g.quarter));
+    const now = outlookFor(t.g, t.g.quarter);
+    const earns = (g: Game) => makes(g, now, demandFor(g, now));
     for (const { id, effort } of t.g.products) {
       const change: Action = { type: "setEffort", product: id, effort: effort === "high" ? "normal" : "high" };
       if (!blocked(t.g, change) && earns(apply(t.g, change)) > earns(t.g)) t.try(change);
