@@ -149,7 +149,7 @@ test("players that build or take the deal do it when they mean to, and the caref
   const games = 50;
   /** The quarter of each game's first order or deal, and the first in which it could have made one. */
   const watch = (name: string, act: Action, each: (before: Game, after: Game) => void = () => {}) => {
-    const firsts: { did: number | null; could: number | null; ended: number }[] = [];
+    const firsts: { did: number | null; could: number | null }[] = [];
     for (let seed = 0; seed < games; seed++) {
       let [did, could]: (number | null)[] = [null, null];
       class Watched extends Table {
@@ -165,7 +165,7 @@ test("players that build or take the deal do it when they mean to, and the caref
         player(name).quarter(t);
         t.try({ type: "endQuarter" });
       }
-      firsts.push({ did, could, ended: t.g.quarter });
+      firsts.push({ did, could });
     }
     return firsts;
   };
