@@ -1,10 +1,12 @@
 /** What the player could do with what they have, which is told after a run that came to nothing. Facts only: which of them to choose is up to the player. */
 import { CONFIG as C } from "../sim/config.ts";
-import { arrivedClusters, blocked, consultFee, FOCUS_COST, limited, machinesUnusable, maxRaise, poolLeft, rentFor, resalePrice, roundClosed } from "../sim/game.ts";
+import { arrivedCentres, arrivedClusters, blocked, centreResale, consultFee, FOCUS_COST, limited, machinesUnusable, maxRaise, poolLeft, rentFor, resalePrice, roundClosed } from "../sim/game.ts";
 import type { Game, Job } from "../sim/game.ts";
 import { compute, money } from "./format.ts";
 
 const SIZES = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 13000, 16000, 20000, 25000, 32000];
+/** Only data centres make room for these. */
+const HUGE_SIZES = [40000, 50000, 64000, 80000, 100000];
 
 /**
  * The sizes there are to choose from that the player can get and pay for today, with their machines' help or without.
@@ -12,7 +14,7 @@ const SIZES = [30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 
  */
 export function sizesFor(g: Game, job: Job, machines: boolean): number[] {
   const most = Math.floor(poolLeft(g));
-  const sizes = limited(g) ? [...SIZES.filter((s) => s < most), most] : SIZES;
+  const sizes = limited(g) ? [...[...SIZES, ...HUGE_SIZES].filter((s) => s < most), most] : SIZES;
   return sizes.filter((s) => s >= (job === "test" ? C.testMinSize : C.trainMinSize) && rentFor(g, s, machines) <= g.cash);
 }
 
@@ -29,6 +31,13 @@ function sale(g: Game): string {
   return `selling your ${here.length === 1 ? "cluster" : `${here.length} clusters`} for ${money(here.reduce((sum, c) => sum + resalePrice(g, c), 0))}`;
 }
 
+/** The same for data centres. */
+function centreSale(g: Game): string {
+  if (blocked(g, { type: "sellCentre" })) return "";
+  const here = arrivedCentres(g);
+  return `selling your ${here.length === 1 ? "data centre" : `${here.length} data centres`} for ${money(here.reduce((sum, c) => sum + centreResale(g, c), 0))}`;
+}
+
 /** What's open to the player after a run that was killed or lost, or finished no better than the models they had. Empty after any other. */
 export function optionsAfterRun(g: Game): string {
   if (!g.lastRun || g.lastRun.adopted) return "";
@@ -43,6 +52,7 @@ export function optionsAfterRun(g: Game): string {
     !blocked(g, { type: "test", family: "Attention", size: C.testMinSize, machines }) && "an experiment",
     !blocked(g, { type: "consult" }) && `a ${money(consultFee(g))} gig`,
     sale(g),
+    centreSale(g),
   ];
   const missing = size ? (round ? "" : "You can't raise at the moment.") : `You can't afford even the smallest run${round ? "" : ", or raise at the moment"}.`;
   return [

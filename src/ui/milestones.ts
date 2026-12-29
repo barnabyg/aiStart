@@ -41,9 +41,13 @@ const toldOf = (g: Game): Market | null => g.tookOff[0] ?? null;
 
 /**
  * Whether sales, after serving costs, covered the running costs of the quarter that has just closed.
- * Consulting was paid into `before.cash`, so cash that hasn't fallen since then means they did.
+ * Consulting was paid into `before.cash`, so cash that hasn't fallen since then means they did. Paying for a data centre
+ * isn't a running cost.
  */
-const paidItsWay = (before: Game, after: Game) => after.history.at(-1)!.cash >= before.cash;
+function paidItsWay(before: Game, after: Game): boolean {
+  const { cash, paidOnArrival = 0 } = after.history.at(-1)!;
+  return cash + paidOnArrival >= before.cash;
+}
 
 /** The scene for the first finished model of each modality but text, whose first words come with others of their own. */
 const FIRST_OF_ITS_KIND = [["image", "picture"], ["audio", "voice"], ["video", "film"]] as const satisfies [Modality, Cue["id"]][];

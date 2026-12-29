@@ -210,6 +210,15 @@ export const CONFIG = {
   /** The share of the normal price that a new cluster sells for. It falls with the cluster's compute, and a shortage doesn't raise it. */
   resaleShare: 0.4,
 
+  /** The sizes a data centre comes in, which is the compute it gives in its first quarter. It ages as a cluster does, and sells for the same share of its price. */
+  centreSizes: [2500, 5000, 10000],
+  /** What each unit of that costs to build, half when it's ordered and half when it arrives, and to run each quarter from then on. */
+  centrePrice: 4,
+  centreUpkeep: 0.1,
+  /** The first quarter in which one can be ordered, Q1 2023, and how many quarters it takes to arrive. */
+  centreFrom: 25,
+  centreDelay: 4,
+
   /** The first quarter in which there's only so much compute to go round: Q1 2023. What customers use is counted from then on, and grows. */
   usageFrom: 25,
   /** How much more compute the same sales take each quarter after that. Each game is dealt one of these. */
