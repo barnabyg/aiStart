@@ -19,10 +19,10 @@ export function spikeLine(g: Game, m: Modality, size: number): string {
 /** What an experiment or a run of this size would cost today, on one line. `priceNote` says which way that's going. */
 export function rentLine(g: Game, size: number, machines = false): string {
   const rent = rentFor(g, size, machines);
-  if (!rent) return "Rent today: <b>nothing</b>, as your machines can do it all.";
-  // With machines on it, how much is left for the market to do. There's only room for one line.
-  const { own, rented } = sources(g, size, machines);
-  return `Rent ${own ? `for ${compute(rented)}` : "today"}: <b>${money(rent)}</b>${g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`}.`;
+  const { deal, own, rented } = sources(g, size, machines);
+  if (!rent) return `Rent today: <b>nothing</b>, as ${!deal ? "your machines can do it all" : own ? "the cloud deal and your machines can do it all" : "the cloud deal covers it"}.`;
+  // With machines or the deal on it, how much is left for the market to do. There's only room for one line.
+  return `Rent ${own || deal ? `for ${compute(rented)}` : "today"}: <b>${money(rent)}</b>${g.quarter === 1 ? "" : `, at ${percent(computePrice(g))} of the ${quarterName(1)} price`}.`;
 }
 
 /** A rent in the middle of a sentence, as your own machines may leave none to pay. */
@@ -48,7 +48,7 @@ export function whatItLeaves(g: Game, size: number, machines = false, kind: Job 
 
 /** What the button that kills a run says. */
 export const killChoice = (run: TrainingRun) => !run.rent
-  ? "Kill the run<small>Your machines did it all, so there's no rent to recover. You keep the forecast.</small>"
+  ? `Kill the run<small>${run.byDeal ? "None of it was rented, so there's nothing" : "Your machines did it all, so there's no rent"} to recover. You keep the forecast.</small>`
   : `Kill the run, recover ${money(killRefund(run))}<small>Half of what's unspent. You keep the forecast.</small>`;
 
 /** What a run that has just been killed or lost added to the evidence. */
@@ -61,7 +61,7 @@ export function forecastKept(g: Game): string {
 /** What to say once a run has been killed or lost. */
 export function unfinishedNews(g: Game): string {
   const { kind, refund, run } = g.lastRun!;
-  const back = !run.rent ? (kind === "killed" ? "You killed the run. There was no rent to recover." : "The run was lost, and your machines' quarter with it.")
+  const back = !run.rent ? (kind === "killed" ? "You killed the run. There was no rent to recover." : `The run was lost, and ${run.byDeal ? "the compute that went into it" : "your machines' quarter"} with it.`)
     : kind === "killed" ? `You killed the run and recovered ${money(refund)}, half of what was unspent.` : `The run was lost, and none of its ${money(run.rent)} came back.`;
   return `${back} ${forecastKept(g)}`;
 }

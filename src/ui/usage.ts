@@ -4,8 +4,9 @@
  * when it's over. Until a quarter ends, everything here goes by the last one.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
+import { dealGave, limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, turnedAwayInAll } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
+import { dealView } from "./deal.ts";
 import { machinesLine, machinesView } from "./machines.ts";
 import { compute, money, percent, portion, quarterName } from "./format.ts";
 
@@ -33,12 +34,12 @@ const figure = (name: string, value: string, cls = "") => `<div><dt>${name}</dt>
  */
 export function computeView(g: Game, selling = false): string {
   if (g.quarter < C.limitNotice) return machinesView(g, selling);
-  const sheet = (inside: string) => `<section class="sheet owned compute"><h2>Compute</h2>
-    ${inside} ${machinesLine(g, selling)}</section>`;
+  const sheet = (inside: string) => `<section class="sheet owned compute"><h2 id="compute" tabindex="-1">Compute</h2>
+    ${[inside, dealView(g), machinesLine(g, selling)].filter(Boolean).join(" ")}</section>`;
   if (!limited(g)) return sheet(`<p class="quiet">${warning()}</p>`);
   const { share } = shortfall(g);
   const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(poolLeft(g) - needFor(g))}</b>`);
-  return sheet(`<dl>${figure(g.rented || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${figure("Customers needed", needed(g))} ${left}</dl>
+  return sheet(`<dl>${figure(g.rented || dealGave(g) || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${figure("Customers needed", needed(g))} ${left}</dl>
     <p class="quiet">${rule(g)}</p>`);
 }
 

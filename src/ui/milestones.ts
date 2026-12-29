@@ -19,7 +19,7 @@ export type Cue =
   | { id: "voice"; score: number }
   | { id: "film"; score: number }
   | { id: "ahead"; score: number; rival: number }
-  | { id: "lost"; rent: number }
+  | { id: "lost"; rent: number; deal?: boolean }
   | { id: "technique"; technique: TechniqueId }
   | { id: "launch"; product: ProductId }
   | { id: "coding"; product: ProductId }
@@ -64,7 +64,7 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     const rival = frontierAt(after.quarter);
     if (ended.score! > rival) cues.push({ id: "ahead", score: ended.score!, rival });
   }
-  if (ended?.kind === "lost") cues.push({ id: "lost", rent: ended.run.rent });
+  if (ended?.kind === "lost") cues.push({ id: "lost", rent: ended.run.rent, ...(ended.run.byDeal && { deal: true }) });
   if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
   if (a.type === "launch") cues.push({ id: "launch", product: a.product });
   if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
@@ -165,7 +165,7 @@ export function captionFor(cue: Cue): { title: string; text: string } {
     case "ahead": return {
       title: "Ahead of everyone", text: "Somewhere across town, a much bigger team has just cancelled its weekend." };
     case "lost": return {
-      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : "Along with all the work your machines did on it."} On the bright side, nothing was actually on fire.` };
+      title: "The run is lost", text: `${cue.rent ? `All ${money(cue.rent)} of it.` : cue.deal ? "Along with all the compute that went into it." : "Along with all the work your machines did on it."} On the bright side, nothing was actually on fire.` };
     case "technique": return {
       title: "Your first finished technique", text: `Everything you know about ${TECHNIQUES[cue.technique].name.toLowerCase()} is now in one binder. How much it helps isn't in there.` };
     case "launch": return { title: "Your first launch", text: FIRST_CUSTOMERS[cue.product] };
