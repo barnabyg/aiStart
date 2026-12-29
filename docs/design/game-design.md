@@ -604,7 +604,7 @@ The careful player, year by year:
 | Selling in one market is about as safe as in both, ordinary play | Lost within 5 points | 32% against 22–23% | **Missed** since the game went on to 2026. `npm test` skips it |
 | Researching compared with only retraining * | Higher median | 2.2 times | Met |
 | Best and worst first technique, of six * | Within 1.25 times | 1.02 times | Met |
-| Following the readings compared with the best of all 720 set orders | Higher median | 0.2–0.8% lower | **Missed**: they are level |
+| Following the readings compared with the best of all 720 set orders | Higher median | 0.2–0.8% lower | **Missed**: they are level. The best order was found before compute was limited, and wasn't looked for again |
 | Launching everything at once compared with the careful player | Lower median | 1.2% lower in one set and 0.1% higher in the other | **Missed**: they are level |
 | Adding images compared with staying with text, careful player * | Within 1.25 times | 1.11–1.12 times | Met |
 | Trying every modality compared with the best focused player, who adds video * | Lower median | 2.5–3.0% lower | Met. It was 10–11% before compute was limited |
@@ -644,7 +644,7 @@ What it shows:
 - **Images are worth going into, but skipping them is a respectable way to play.** They're worth 11–12% to the careful player. How far ahead it aims and how much it spends hardly matter.
 - **They have to be learned.** The same player trying each architecture at images only once does no better than one that stays with text.
 - **Audio is worth about the same as images**, 13–15% more than text.
-- **Video is the best choice after text**, worth about 35% more, because the video studio has the most demand of any product and its rivals start late. A company that skips it can still do well, but not as well. Most of this comes from the studio's demand. When the game ended in 2024, at 1 instead of 1.5 it would be worth about 24% more than text, and at 0.75 about the same as images.
+- **Video is the best choice after text**, worth about 35% more, because the video studio has the most demand of any product and its rivals start late. A company that skips it can still do well, but not as well. Most of this comes from the studio's demand. When the game ended in 2024, at 1 instead of 1.5 it was worth about 24% more than text, and at 0.75 about the same as images.
 - **A third modality is a matter of taste, but not for long.** Images and video together score about 1% less than video alone, and trying everything 3% less. Both have more to do up to 2024, but they get there by [swapping one modality for another](#choosing-between-training-and-customers), not by selling in three.
 - Ordinary play has a median of 6,100–6,300 and is ousted in 32% of games, so the game is still winnable for a beginner. One that puts everything into its first run, with no reserve, is lost in more than half its games.
 - Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs costs about 2% at the median, but it's lost in 14–15% of games against 5%: what comes back is only half of what's unspent, and there may not be enough for another try.
@@ -678,8 +678,8 @@ These are the targets for the limit on compute, on two sets of 5,000 games. **No
 | A company with a weaker architecture has a way to do well after 2023 * | Has one, or the figures say not | A median of 170,400–172,100 if it tests the others again, and 53,600–56,800 if it doesn't | Met |
 
 - **The careful player is the one that weighs the two.** Each quarter from 2023 it works back from the end of the game to what a model of each score would be worth, allowing for the luck of a run, spikes and whatever should replace it. It sets that against the rent and the customers turned away while it trains, and starts the run that should do most, or none. It goes by its own evidence, what's shown of rivals and markets, and usage as it has seen it. Until it has seen enough of that to know the rate, it takes the middle one.
-- **The choice is real, but it hardly matters.** Playing the same games, weighing beats always training by about 1,200–1,400 on average, which is five or six times what luck would explain, and still under 1% of the score. Neither a shorter look ahead nor other ways of weighing did better. All three do about as well because a run costs a single quarter's customers, and they all come back.
-- **A weak architecture isn't the end.** Its owner is stuck 18 to 29 points behind if it stays. Two more experiments at a bigger size cost about $1.2M, nearly always find the best architecture, and bring it within 9–12% of a company that had it all along. Nothing on screen suggests doing this.
+- **The choice is real, but it hardly matters.** Playing the same games, weighing beats always training by about 1,200–1,400 on average, which is five or six times what luck would explain, and still under 1% of the score. Other ways of weighing weren't tried. The likely reason all three do about as well is that a run costs a single quarter's customers, and they all come back.
+- **A weak architecture isn't the end.** Its owner is stuck 18 to 29 points behind if it stays. Two more experiments at a bigger size cost about $1.2M, nearly always find the best architecture, and bring it within 9–12% of a company that had it all along.
 
 **Turning everyone away was what used to go wrong.** Going on to 2026 broke three checks, all of which pass again. The first figures are from before the players took any notice of their customers.
 
