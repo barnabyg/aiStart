@@ -487,7 +487,7 @@ const dealing = (quarter: number, signed: number | null, ...bought: number[]): G
 
 test("the cloud deal says what it takes and what the player would still own, how much compute it gives and from when to when", () => {
   assert.equal(offerLine(dealing(29, null)),
-    "A cloud giant offers 4.00M of compute a quarter for six quarters, Q2 2024 to Q3 2025, with no rent to pay. It wants 8% of the company, which would take your share from 40% to 37%. Runs take it before anything you rent, and customers get the rest. Whatever isn't used in a quarter is lost, and you can't sell the deal or end it early.");
+    "A cloud giant offers 4.00M of compute a quarter for six quarters, Q2 2024 to Q3 2025, with no rent to pay. It wants 8% of the company, which would take your share from 40% to 37%. Runs take it before anything you rent, and customers get the rest. What's left over each quarter is lost. You can't sell the deal or end it early.");
 });
 
 test("a deal signed too late for all its quarters says how many are left before it's signed", () => {
@@ -505,12 +505,12 @@ test("signing says what comes when, and the player is told when it's over", () =
 
 test("the view of compute shows the deal, how much of it is in use and when it ends, until it does", () => {
   const says = (g: Game) => plain(dealView(g));
-  assert.equal(says(dealing(29, 29)), "The cloud deal gives 4.00M a quarter from Q2 2024 to the end of Q3 2025.");
-  assert.equal(says(dealing(30, 29)), "The cloud deal gives 4.00M a quarter to the end of Q3 2025.");
-  assert.equal(says(dealing(37, 36)), "The cloud deal gives 4.00M a quarter to the end of Q4 2026.");
-  assert.equal(says(apply(dealing(30, 29), { type: "test", family: "Attention", size: 1500 })), "The cloud deal gives 4.00M a quarter, 1.50M of it in use, to the end of Q3 2025.");
+  assert.equal(says(dealing(29, 29)), "Cloud deal: 4.00M from Q2 2024 to the end of Q3 2025.");
+  assert.equal(says(dealing(30, 29)), "Cloud deal: 4.00M to the end of Q3 2025.");
+  assert.equal(says(dealing(37, 36)), "Cloud deal: 4.00M to the end of Q4 2026.");
+  assert.equal(says(apply(dealing(30, 29), { type: "test", family: "Attention", size: 1500 })), "Cloud deal: 4.00M , 1.50M in use, to the end of Q3 2025.");
   assert.deepEqual([dealing(29, null), dealing(36, 29)].map(says), ["", ""]);
-  assert.match(plain(computeView(dealing(30, 29))), /^Compute Pool 13\.27M .* The cloud deal gives 4\.00M a quarter/);
+  assert.match(plain(computeView(dealing(30, 29))), /^Compute Pool 13\.27M .* Cloud deal: 4\.00M to the end/);
   assert.match(plain(computeView(apply(dealing(30, 29), { type: "test", family: "Attention", size: 1500 }))), /^Compute Pool left 11\.77M /);
 });
 

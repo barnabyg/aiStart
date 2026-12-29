@@ -12,7 +12,7 @@ export function offerLine(g: Game): string {
   const { first, last, quarters } = dealDates(g.quarter);
   const dates = quarters === 1 ? `one quarter, ${quarterName(first)}` : `${inWords(quarters)} quarters, ${quarterName(first)} to ${quarterName(last)}`;
   const short = quarters < C.dealQuarters ? ` <b class="bad">It's a ${inWords(C.dealQuarters)}-quarter deal, but the game ends after ${inWords(quarters)}.</b>` : "";
-  return `A cloud giant offers ${amount()} of compute a quarter for ${dates}, with no rent to pay. It wants ${percent(C.dealShare)} of the company, which would take your share from ${percent(g.stake)} to ${percent(stakeAfterDeal(g))}. Runs take it before anything you rent, and customers get the rest. Whatever isn't used in a quarter is lost, and you can't sell the deal or end it early.${short}`;
+  return `A cloud giant offers ${amount()} of compute a quarter for ${dates}, with no rent to pay. It wants ${percent(C.dealShare)} of the company, which would take your share from ${percent(g.stake)} to ${percent(stakeAfterDeal(g))}. Runs take it before anything you rent, and customers get the rest. What's left over each quarter is lost. You can't sell the deal or end it early.${short}`;
 }
 
 /** When a deal that's been signed gives its compute: all of it before it starts, and then only how long is left. */
@@ -24,11 +24,11 @@ function when(g: Game): string {
 /** What to say once it's signed. */
 export const signedNews = (g: Game) => `You've signed, and own ${percent(g.stake)}. The cloud deal gives ${amount()} of compute a quarter ${when(g)}.`;
 
-/** One line for the view of compute. Empty without a deal, or once it's over. */
+/** What the view of compute says of it, in a few words, as there's no room there for another line. Empty without a deal, or once it's over. */
 export function dealView(g: Game): string {
   if (!g.deal || g.quarter > dealDates(g.deal.signed).last) return "";
   const used = dealGave(g);
-  return `<p>The cloud deal gives <b>${amount()}</b> a quarter${used ? `, ${compute(used)} of it in use,` : ""} ${when(g)}.</p>`;
+  return `<p>Cloud deal: <b>${amount()}</b>${used ? `, ${compute(used)} in use,` : ""} ${when(g)}.</p>`;
 }
 
 /** What to say when a quarter that was the deal's last has ended. Otherwise empty. */

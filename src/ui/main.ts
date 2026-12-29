@@ -41,7 +41,7 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "consult", name: "Consult", blurb: "Rent out your time for quick cash" },
   { id: "hire", name: "Hire", blurb: "Add a researcher or an engineer" },
   { id: "buy", name: "Buy", blurb: "Own machines to train or serve" },
-  { id: "deal", name: "Cloud deal", blurb: "Swap part of the company for compute" },
+  { id: "deal", name: "Cloud deal", blurb: "Compute for part of the company" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
 ];
 

@@ -13,7 +13,8 @@ import { compute, money, percent, portion, quarterName } from "./format.ts";
 const rates = C.usageRates.map(percent).join(", ").replace(/, ([^,]*)$/, " or $1");
 const growth = percent(C.rentLimitGrowth);
 const warning = () => `From ${quarterName(C.usageFrom)} you can rent at most ${compute(C.rentLimit)} a quarter, for runs and customers together. That grows ${growth} a quarter. What the same sales need grows faster.`;
-const rule = (g: Game) => `You can rent ${compute(rentLimit(g.quarter))} this quarter, and ${growth} more each quarter. The same sales need ${rates} more. Nobody says which.`;
+/** The last remark makes way for the cloud deal, so that both fit in the lines there are. */
+const rule = (g: Game) => `You can rent ${compute(rentLimit(g.quarter))} this quarter, and ${growth} more each quarter. The same sales need ${rates} more.${dealView(g) ? "" : " Nobody says which."}`;
 
 /** What the customers of everything still on sale needed in the quarter just ended, and how that compares with the one before it if nothing has changed since. */
 function needed(g: Game): string {
