@@ -5,8 +5,8 @@
 import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
-  apply, appetite, baseServingCost, bestModel, betterOnRun, blocked, burn, clusterPrice, computePrice, consultFee, dealCompute, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, frontierAt, fullShare,
-  inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, newGame, nextToSell, onSale, openModalities, poolLeft, projectLimit, projectOf, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
+  apply, appetite, arrivedCentres, baseServingCost, bestModel, betterOnRun, blocked, burn, centrePrice, clusterPrice, comingCentres, computePrice, consultFee, dealCompute, dealGave, effectiveSize, engineerBoost, everSold, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, fullShare,
+  halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextToSell, onSale, openModalities, poolLeft, projectLimit, projectOf, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
   shareAt, shortfall, sizeFor, spareEngineers, spareNextQuarter, spikeChance, stepCost, trueCapability,
 } from "./game.ts";
 import type { Action, Cluster, Game, Model, TrainingRun } from "./game.ts";
@@ -229,6 +229,13 @@ interface Plan {
    * "from 2017" also buys its first that year, whatever they look worth. Without this it always rents.
    */
   owns?: "when it pays" | "from 2017";
+  /**
+   * Builds data centres: one at a time, once it expects to need more compute than it can get and has the money for both payments. Or
+   * the biggest there is whenever it can make the first payment, again and again or only once. Without this it never builds.
+   */
+  builds?: "when short" | "biggest" | "biggest, once";
+  /** Takes the cloud deal as soon as it's offered. Without this it never does. */
+  deals?: boolean;
   /** Who gets the compute once there's only so much of it, whatever that costs the other. Without this it weighs the two. */
   favours?: Favours;
   /** Tests the other architectures again once there's only so much compute, if its own can't keep up with the best rival. */
@@ -260,6 +267,9 @@ const LATER_ROUND = 250;
 
 /** When it tests the other architectures again: once its own can't get this far ahead of the best rival. And the size it tests them at. */
 const RETHINKING = { margin: 5, size: 1000 };
+
+/** How long after a data centre arrives it should still be needed: to the end of its first year. */
+const CENTRE_USED_FOR = 3;
 
 /** When it buys machines: how many times their price they should bring back, and the cash it keeps after paying. */
 const BUYING = { returns: 1.2, reserve: 500 };
@@ -491,11 +501,14 @@ const ADDING: Record<AddedModality, { sizes: number[]; aim: number; share: numbe
   video: { sizes: [60, 1200], aim: 30, share: 0.3 },
 };
 
+/** What's still to pay on data centres that are being built. */
+const owed = (g: Game) => comingCentres(g).reduce((sum, c) => sum + halfPrice(c.size), 0);
+
 /**
  * The cash it could put into a run and still pay the bills until its products bring in more. Once there's only so much
- * compute it counts on no sales, as a run can leave none for customers.
+ * compute it counts on no sales, as a run can leave none for customers. What it owes on a data centre is put by from the day it orders.
  */
-const spendable = (g: Game) => g.cash - Math.max(0, burn(g) - (limited(g) ? 0 : g.revenue * 0.6));
+const spendable = (g: Game) => g.cash - owed(g) - Math.max(0, burn(g) - (limited(g) ? 0 : g.revenue * 0.6));
 
 /** How likely a market is to be the first to take off, next to the other: a quarter selling there without a takeoff counts against it. */
 function chanceOfTakeoff(g: Game, market: Market): number {
@@ -535,6 +548,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     train();
     for (const modality of plan.adds ?? []) workOn(modality);
     if (limited(t.g)) {
+      if (plan.builds) build();
+      if (plan.deals) t.try({ type: "deal" });
       if (plan.rethinks) rethink();
       if (plan.favours) favour(plan.favours);
       else while (weigh());
@@ -621,6 +636,32 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       if (run.gain > best.gain) best = { modality, ...run };
     }
     return !!best.size && trainLimited(best.modality, best.size, cash);
+  }
+
+  /**
+   * How much more compute it should want in some later quarter than it could get: enough for its customers, if they need more as usage and
+   * markets have been growing, and for a run that would match the best rival. Below nothing if there should be some to spare.
+   */
+  function shortBy(quarter: number): number {
+    const { g } = t;
+    const { compute, usage } = outlookFor(g, quarter), last = g.quarter - 1;
+    const customers = needFor(g) * (usage / usageIn(g, last)) * C.marketGrowth ** (quarter - last);
+    return customers + sizeToReach(g, t.family.text!, frontierAt(quarter)) - compute.rent - compute.own;
+  }
+
+  /** Orders a data centre. The sensible way is the smallest that should cover what it will be short of, or the biggest it can pay for if none would. */
+  function build() {
+    const { g } = t;
+    if (plan.builds !== "when short") {
+      if (plan.builds === "biggest" || !g.centres.length) t.try({ type: "build", size: C.centreSizes.at(-1)! });
+      return;
+    }
+    const until = g.quarter + C.centreDelay + CENTRE_USED_FOR;
+    if (until > C.quarters || comingCentres(g).length || !needFor(g)) return;
+    const short = shortBy(until);
+    const sizes = C.centreSizes.filter((size) => centrePrice(size) <= spendable(g));
+    const size = sizes.find((size) => size >= short) ?? sizes.at(-1);
+    if (short > 0 && size) t.try({ type: "build", size });
   }
 
   /** Trains text whenever its model isn't far enough ahead. One side takes all it can use, and the other only what customers shouldn't need. */
@@ -848,6 +889,11 @@ export const PLAYERS: Player[] = [
   { name: "  … and adds video", quarter: wholeGame({ ...CAREFUL, adds: ["video"] }) },
   { name: "  … and adds images and video", quarter: wholeGame({ ...CAREFUL, adds: ["image", "video"] }) },
   { name: "  … and tries everything", quarter: wholeGame({ ...CAREFUL, adds: ["image", "audio", "video"] }) },
+  { name: "  … and builds when it expects to run short", quarter: wholeGame({ ...CAREFUL, builds: "when short" }) },
+  { name: "  … and always builds the biggest at once", quarter: wholeGame({ ...CAREFUL, builds: "biggest" }) },
+  // The harder test of what a data centre costs, as the one above goes under far more often.
+  { name: "  … and builds the biggest at once, but only one", quarter: wholeGame({ ...CAREFUL, builds: "biggest, once" }) },
+  { name: "  … and takes the cloud deal", quarter: wholeGame({ ...CAREFUL, deals: true }) },
   { name: "  … and sells agents", quarter: wholeGame({ ...CAREFUL, agents: true }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
@@ -872,6 +918,15 @@ export interface Year {
   noWorkAfterLaunch: number | null;
 }
 
+export interface Centres {
+  /** The share of games in which it ordered any, and in which it went bankrupt as it made the second payment on one. */
+  built: number;
+  sunk: number;
+  /** Of the quarters that end with one here, the share in which some of its own compute did nothing, and the share of that compute over them all. Null if none ever arrived. */
+  idle: number | null;
+  spare: number | null;
+}
+
 export interface Summary {
   name: string;
   bankrupt: number;
@@ -889,6 +944,8 @@ export interface Summary {
   noWorkAfterLaunch: number | null;
   /** Of the games that finish, the share in which customers were turned away in some quarter of the last two years, and in every one. Null if none do. */
   turnsAway: { some: number; always: number } | null;
+  /** For a player that builds data centres. Null if it never ordered one. */
+  centres: Centres | null;
   /** The median score of the games in which it had settled on a weaker architecture for text by the time compute was limited. Null if there were none. */
   medianIfWrong: number | null;
   years: Year[];
@@ -898,6 +955,7 @@ export function summarise(player: Player, games: number, from = 0): Summary {
   const scores: number[] = [];
   const wrong: number[] = [];
   const away = { some: 0, always: 0 };
+  const centres = { built: 0, sunk: 0, quarters: 0, idle: 0, spare: 0, gives: 0 };
   const count = { bankrupt: 0, ousted: 0, finished: 0 };
   let chose = 0;
   let right = 0;
@@ -929,9 +987,21 @@ export function summarise(player: Player, games: number, from = 0): Summary {
         year.work += spent - t.g.gigs;
         if (spent === t.g.gigs) year.noWork++;
       }
+      const ending = t.g;
       t.try({ type: "endQuarter" });
+      if (arrivedCentres(ending).length) {
+        // Customers use the cloud deal's compute first, and rent only once the company's own runs out.
+        const spare = Math.max(0, freeCompute(ending) - Math.max(0, (t.g.history.at(-1)!.need ?? 0) - (dealCompute(ending) - dealGave(ending))));
+        centres.quarters++;
+        if (spare > 0) centres.idle++;
+        centres.spare += spare;
+        centres.gives += machineCompute(ending);
+      }
       if (t.g.outcome && t.g.outcome !== "finished") year.lost++;
     }
+    // None of the players sells one, so any it ever ordered are still there.
+    if (t.g.centres.length) centres.built++;
+    if (t.g.outcome === "bankrupt" && t.g.history.at(-1)!.paidOnArrival) centres.sunk++;
     count[t.g.outcome]++;
     scores.push(finalScore(t.g));
     if (weaker) wrong.push(finalScore(t.g));
@@ -959,6 +1029,10 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     idleAfterLaunch: launched.quarters ? launched.idle / launched.quarters : null,
     noWorkAfterLaunch: launched.quarters ? launched.noWork / launched.quarters : null,
     turnsAway: count.finished ? { some: away.some / count.finished, always: away.always / count.finished } : null,
+    centres: centres.built ? {
+      built: centres.built / games, sunk: centres.sunk / games,
+      idle: centres.quarters ? centres.idle / centres.quarters : null, spare: centres.gives ? centres.spare / centres.gives : null,
+    } : null,
     medianIfWrong: wrong[Math.floor(wrong.length / 2)] ?? null,
     years: years.map((y, i) => ({
       year: yearOf(4 * i + 1),
