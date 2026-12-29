@@ -5,6 +5,9 @@ import type { Centre, Game } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters } from "./format.ts";
 import { leavesIn } from "./runs.ts";
 
+/** A payment on one, or several, to the last thousand dollars where that takes a third figure: half of $11.25M is $5.625M. Rounded like other money, the two halves wouldn't add up to the price. */
+const payment = (k: number) => `$${(k / 1000).toFixed(3).replace(/0$/, "")}M`;
+
 const both = (centres: Centre[], of: (c: Centre) => number) => centres.reduce((sum, c) => sum + of(c), 0);
 
 /** Whether Build belongs among the actions. */
@@ -15,7 +18,7 @@ export const centreLabel = (size: string) => `<b>${compute(Number(size))}</b> <s
 
 /** What a data centre of this size costs and gives, for the Build panel. */
 export function buildLine(g: Game, size: number): string {
-  const half = money(halfPrice(size));
+  const half = payment(halfPrice(size));
   return `Costs ${half} now and <b>${half} when it arrives in ${quarterName(g.quarter + C.centreDelay)},</b> which you can't put off or cancel. It gives ${compute(size)} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first, for ${money(centreUpkeep(size))} a quarter, used or not. Your customers needed ${needFor(g) ? compute(needFor(g)) : "none"} last quarter.`;
 }
 
@@ -25,28 +28,29 @@ export function whatOrderingLeaves(g: Game, size: number): string {
   const after = ordered(g, size), left = runway(after);
   const lasts = `The ${money(after.cash)} left lasts ${quarters(left)}`;
   if (left < C.centreDelay) return `<b class="bad">${lasts}, so you couldn't make the second payment.</b>`;
-  return orderBetsCompany(g, size) ? `<b class="bad">${lasts}, with the second payment.</b>` : leavesIn(after);
+  // It's a bet if too little of that is left once it's paid for, however long the whole of it sounds.
+  return orderBetsCompany(g, size) ? `<b class="bad">${lasts}, just ${(left - C.centreDelay).toFixed(1)} of them after the second payment.</b>` : leavesIn(after);
 }
 
 /** What the button that orders one says. */
-export const buildLabel = (g: Game, size: number) => (orderBetsCompany(g, size) ? "Bet the company" : `Order it for ${money(halfPrice(size))} now`);
+export const buildLabel = (g: Game, size: number) => (orderBetsCompany(g, size) ? "Bet the company" : `Order it for ${payment(halfPrice(size))} now`);
 
 /** What to say once one has been ordered. */
 export function orderedNews(g: Game): string {
   const c = g.centres.at(-1)!;
-  return `Your data centre arrives in ${quarterName(arrivalOf(c))}, when the other ${money(halfPrice(c.size))} is due. So far it's a field.`;
+  return `Your data centre arrives in ${quarterName(arrivalOf(c))}, when the other ${payment(halfPrice(c.size))} is due. So far it's a field.`;
 }
 
 /** Those still being built, when each arrives and what's to pay then. Empty without any, and brief, as the view of compute has no room to spare. */
 export function centresDue(g: Game): string {
   const coming = comingCentres(g);
-  return coming.length ? `Data centre${coming.length > 1 ? "s" : ""} due: ${coming.map((c) => `<b>${compute(c.size)}</b> in ${quarterName(arrivalOf(c))} (${money(halfPrice(c.size))} to pay)`).join(", ")}.` : "";
+  return coming.length ? `Data centre${coming.length > 1 ? "s" : ""} due: ${coming.map((c) => `<b>${compute(c.size)}</b> in ${quarterName(arrivalOf(c))} (${payment(halfPrice(c.size))} to pay)`).join(", ")}.` : "";
 }
 
 /** The second payments made as the last quarter ended, for its summary. Empty if there were none. */
 export function paidLine(g: Game): string {
   const paid = g.history.at(-1)?.paidOnArrival;
-  return paid ? `<span class="down">${money(-paid)} for your data centre</span>` : "";
+  return paid ? `<span class="down">−${payment(paid)} for your data centre</span>` : "";
 }
 
 /** What to say in the quarter that some arrive. Empty in any other. */
@@ -62,6 +66,6 @@ export const soldCentreNews = (before: Game) => `You sold a data centre for ${mo
 /** What a data centre had to do with a company running out of money, for the end screen. Empty if it had nothing to pay on one. */
 export function centreInClosing(g: Game): string {
   const paid = g.history.at(-1)?.paidOnArrival, sunk = both(comingCentres(g), (c) => halfPrice(c.size));
-  if (paid) return ` That was after the second payment on your data centre, which took ${money(paid)}.`;
-  return sunk ? ` You'd put ${money(sunk)} into a data centre that never arrived, with as much again still to pay.` : "";
+  if (paid) return ` That was after the second payment on your data centre, which took ${payment(paid)}.`;
+  return sunk ? ` You'd put ${payment(sunk)} into a data centre that never arrived, with as much again still to pay.` : "";
 }

@@ -460,7 +460,7 @@ From Q1 2023 you can build your way out of [the limit on renting](#the-limit-on-
 - **Selling one works as it does for [a cluster](#selling-them)**, with the same second step, which also says if you'd have to turn customers away without it. The oldest goes first, whatever its size, as there's only room for one button.
 - The final score counts them at what they'd sell for. The valuation doesn't.
 - **Runs can be bigger than 32M once there's room for them.** The listed sizes go on to 100M, and the last step is always the most that your cash and what's left allow.
-- Build says what it costs now and later, when it arrives, what it gives next to what your customers needed last quarter, and what it leaves. It says so in red if the money left wouldn't stretch to the second payment. It joins the list of actions in Q1 2023 and goes once it's too late to order one.
+- Build says what it costs now and later, when it arrives, what it gives next to what your customers needed last quarter, and what it leaves. It says so in red if the money left wouldn't stretch to the second payment. If ordering bets the company, it says how much of the runway comes after that payment, as that's what the test counts. It joins the list of actions in Q1 2023 and goes once it's too late to order one.
 
 **They were left out before on purpose.** The spec for training runs and compute, [issue 43](https://github.com/barnabyg/aiStart/issues/43), ruled them out along with chip brands and power supply. Back then you could rent any amount, so they would only have been a bigger cluster. Now there's a limit to escape, and a stretch of the game that needs a bigger bet.
 
