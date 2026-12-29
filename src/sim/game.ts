@@ -328,11 +328,11 @@ const dateShortage = (seed: number) => new Rng(seed ^ 0x2f3a9c61).int(C.shortage
 /** The same again for how fast usage grows. */
 const dealUsageRate = (seed: number) => new Rng(seed ^ 0x6a09e667).pick(C.usageRates);
 
-/** And for what big customers will offer. It's all dealt at the start, so nothing the player does can change what comes. */
+/** And for what big customers will offer. It's all dealt at the start, so nothing the player does can change what comes, and there's one for every customer, however long the game is. */
 function dealOffers(seed: number): Dealt[] {
   const rng = new Rng(seed ^ 0x3b1f5a27);
   const between = ([low, high]: number[]) => low! + rng.next() * (high! - low!);
-  return rng.shuffle(Object.keys(CUSTOMERS)).slice(0, Math.max(0, C.quarters - C.offersFrom + 1)).map((customer) => (
+  return rng.shuffle(Object.keys(CUSTOMERS)).map((customer) => (
     { customer, share: between(C.offerSize), price: between(C.offerPrice), gap: between(C.offerScore), quarters: rng.int(C.offerQuarters[0]!, C.offerQuarters[1]!) }));
 }
 
