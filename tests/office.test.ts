@@ -638,6 +638,11 @@ test("what's said about a job counts what the deal does for it, and asks about m
   assert.match(plain(killChoice(free.run!)), /None of it was rented, so there's nothing to recover/);
   assert.match(unfinishedNews({ ...free, run: null, evidence: runs().evidence, lastRun: { kind: "lost", run: free.run!, refund: 0, score: null, adopted: false } }), /^The run was lost, and the compute that went into it with it\./);
   assert.equal(describeRoom(roomFor(free)), "The cloud giant's racks at work on the run.");
+  const at = (clusters: Game["clusters"], size: number, machines = false) =>
+    describeRoom(roomFor(apply({ ...smooth(), quarter: 30, deal: g.deal, clusters }, { type: "train", family: "Attention", size, machines })));
+  assert.equal(at([], 10000), "The cloud giant's racks and rented racks at work on the run.");
+  assert.equal(at([{ bought: 29 }], 4200, true), "Your own machines and the cloud giant's racks at work on the run.");
+  assert.equal(at([{ bought: 29 }], 6000, true), "Your own machines, the cloud giant's racks and rented racks at work on the run.");
 });
 
 test("Buy says so when the deal leaves another cluster nothing to save", () => {

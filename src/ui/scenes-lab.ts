@@ -1001,14 +1001,15 @@ export function ahead(score: number, rival: number): Scene {
   };
 }
 
-export function lost(rent: number): Scene {
+/** `deal` says that the cloud deal did some of the run, so there may be no machines to speak of. */
+export function lost(rent: number, deal = false): Scene {
   const UP = 1.5, DEAD = 2.5, SPRAY = 4.6;
   const RACKS = [0.4, 1.95, 3.5];
   /** The loss, in pixels across and down from the screen's top left. It doesn't stop at the edge. */
   const curve: [number, number][] = [[4, 12], [14, 32], [26, 42], [40, 47], [50, 44], [58, 28], [63, 6], [66, -14], [68, -32]];
   return {
     length: 6.8, night: true, centre: [4.8, 2.8, 1.8], size: [430, 380],
-    alt: `The team watches a red line on a screen, and a run that cost ${rent ? money(rent) : "no rent, only its machines' time"}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
+    alt: `The team watches a red line on a screen, and a run that cost ${rent ? money(rent) : `no rent, only ${deal ? "the compute that went into it" : "its machines' time"}`}, while the cat sleeps on top of the racks. The line falls, then climbs off the top of the screen and up the wall. Tray by tray the racks go dark, a wisp of smoke rises and the cat wakes up. A colleague runs in with a fire extinguisher, too late, and covers you in foam.`,
     sounds: [
       ...hum(0, DEAD + 0.2, 0.045),
       { kind: "tone", wave: "sine", at: 0.05, lasts: 1.4, loud: 0.07, held: true, pitch: 620, to: 330 }, { kind: "tone", wave: "sine", at: UP, lasts: 1.05, loud: 0.13, held: true, pitch: 330, to: 1700 },

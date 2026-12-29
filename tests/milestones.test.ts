@@ -283,6 +283,9 @@ test("work done wholly on machines of your own earns no scene about a rented rac
   assert.match(captionFor({ id: "lost", rent: 0 }).text, /^Along with all the work your machines did on it\./);
   assert.match(captionFor({ id: "lost", rent: 0, deal: true }).text, /^Along with all the compute that went into it\./);
   assert.doesNotMatch(sceneFor({ id: "lost", rent: 0 }).alt, /\$/);
+  assert.match(sceneFor({ id: "lost", rent: 0 }).alt, /a run that cost no rent, only its machines' time,/);
+  // With the cloud deal doing it all, there may be no machines to speak of.
+  assert.match(sceneFor({ id: "lost", rent: 0, deal: true }).alt, /a run that cost no rent, only the compute that went into it,/);
 });
 
 test("the managers' scene plays in the quarter their extra focus starts, and not when the money lands", () => {
