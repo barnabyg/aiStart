@@ -279,6 +279,13 @@ test("the first quarter that pays for itself gets a scene, and consulting doesn'
   assert.deepEqual(profits(idle, consulting), [false, false, false]);
 });
 
+test("the second payment on a data centre doesn't stop a quarter from paying for itself", () => {
+  const g: Game = { ...busy(), cash: 9000 };
+  const { game, earned } = play({ ...g, centres: [{ size: 2500, ordered: g.quarter + 1 - C.centreDelay }] }, [next]);
+  assert.ok(game.cash < g.cash);
+  assert.ok(earned[0]!.includes("profit"));
+});
+
 test("a quarter whose sales cover the running costs but not the serving costs too isn't in the black", () => {
   const selling = (capability: number): Game => {
     const g = busy();
