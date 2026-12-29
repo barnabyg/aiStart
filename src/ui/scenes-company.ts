@@ -3,7 +3,7 @@ import { CONFIG as C, PRODUCTS } from "../sim/config.ts";
 import type { Market, ProductId } from "../sim/config.ts";
 import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
-import type { Look } from "./iso.ts";
+import type { Iso, Look } from "./iso.ts";
 import {
   BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, RENTED, room, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
@@ -1065,5 +1065,103 @@ export const deal: Scene = {
     }
     s.say(gx - 0.75, gy + 0.75, "Just a slice.", spring(t, TAKES - 0.35, 0.3) * (1 - ease(t, HAS + 0.5, 0.2)), 3.25, 1.35, -44);
     s.say(1.2, 2, "That's not in the contract.", spring(t, 5.95, 0.3), 2, 1.1, -6);
+  },
+};
+
+/** When the roll is put down, when it stops, when you sign, and when the cat sets out and gets to the end of it. */
+const PUT_DOWN = 1.75, UNROLLED = 3.05, YOU_SIGN = 3.3, SETS_OUT = 3.35, SITS = 5.35;
+/** Where the contract lies on the floor. It's read from right to left, by anyone who reads it. */
+const [STARTS, STOPS, NEAR, FAR] = [7.3, 0.9, 4.15, 3.05];
+/** The ink everything is signed in, by hand or otherwise. */
+const BLUE_INK = "#1f6fd6";
+
+/** A roll of paper lying across the floor, or held above it. */
+function paperRoll(s: Iso, x: number, y: number, z: number, long: number, radius: number) {
+  const { ctx } = s, [from, to] = [s.at(x, y, z + radius), s.at(x, y + long, z + radius)], r = radius * UNIT, line = ctx.lineWidth;
+  for (const [width, colour] of [[r * 2 + line * 2, INK], [r * 2, "#e3ead8"]] as const) {
+    ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to);
+    ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.stroke();
+  }
+  ctx.lineWidth = line; ctx.strokeStyle = INK;
+  for (const part of [1, 0.62, 0.28]) { ctx.beginPath(); ctx.arc(...to, r * part, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.stroke(); }
+}
+
+export const contract: Scene = {
+  length: 6.7, night: false, centre: [4.1, 2.75, 0.95], size: [375, 300],
+  alt: "Two people in suits walk into your office, one of them carrying a very fat roll of paper. They put it down and it unrolls right across the floor, covered in small print, until it stops at your feet. You sign the end of it. Then the office cat treads on their ink pad and walks the whole length of the contract, leaving a blue paw print on every clause, and sits down on your signature. One of the suits asks whether that's your lawyer.",
+  sounds: [
+    ...steps(0.1, 1.5, 10), ...steps(0.35, 1.6, 9.4), ...thud(PUT_DOWN, 1.5, 0.45), ...whoosh(PUT_DOWN + 0.1, UNROLLED - PUT_DOWN - 0.1, 0.14, 700, 2200), ...paper(PUT_DOWN + 0.25), ...paper(PUT_DOWN + 0.6), ...paper(UNROLLED - 0.2),
+    ...tap(2.4 + LANDS_AFTER, 900, 0.2), ...scribble(YOU_SIGN, YOU_SIGN + 0.6, 0.13), ...joy(YOU_SIGN + 0.7), ...paws(SETS_OUT, SITS, 12),
+    ...speak(5.55, "Is that your lawyer?", VOICES.suit, 0.32), ...mrow(6.45), ...purr(6.7, 10, 0.1),
+  ],
+  camera: (t) => pan(t, 1.55, 1.4, { centre: [6.2, 2.6, 1.05], closer: 1.55 }, { centre: [4.1, 2.75, 0.95], closer: 1 }),
+  draw(s, t) {
+    room(s, 8.6, 5.4, 3, "#e9efdc", "#c3d2b0");
+    s.on("left", 1, 0, 2.45, (c) => { rect(c, 0, 0, 58, 25, PINE); c.fillStyle = LIME; c.textAlign = "center"; c.font = "800 7.5px Archivo, sans-serif"; c.fillText("WE PROMISE*", 29, 12); c.font = "600 4.5px Archivo, sans-serif"; c.fillText("*SUBJECT TO COMPUTE", 29, 20); });
+    s.on("left", 4.6, 0, 2.6, (c) => {
+      rect(c, 0, 0, 74, 38, "#bcd6dc");
+      for (let i = 0; i < 8; i++) { const h = 9 + noise(i + 3) * 22; rect(c, i * 9.5 + 0.5, 38 - h, 8, h, "#8fa9a4", false); }
+      c.beginPath(); c.moveTo(37, 0); c.lineTo(37, 38); c.stroke();
+    });
+    plant(s, 8, 0.65, 1.1);
+
+    const rolls = ease(t, PUT_DOWN + 0.05, UNROLLED - PUT_DOWN - 0.05), end = STARTS + (STOPS - STARTS) * rolls;
+    const walked = ease(t, SETS_OUT, SITS - SETS_OUT), sat = t >= SITS;
+    const catX = 9.6 + (1.75 - 9.6) * walked;
+    if (t >= PUT_DOWN) {
+      s.poly([[end, FAR, 0.02], [STARTS, FAR, 0.02], [STARTS, NEAR, 0.02], [end, NEAR, 0.02]], PAPER);
+      s.on("top", STOPS, FAR, 0.03, (c) => {
+        const [long, wide] = [(STARTS - STOPS) * UNIT, (NEAR - FAR) * UNIT];
+        c.save();
+        c.beginPath(); c.rect((end - STOPS) * UNIT, 0, long, wide); c.clip();
+        // Small print, in clauses, and one line of it that somebody has marked.
+        for (let i = 0; i * 3.4 < long - 34; i++) {
+          if (i % 9 === 8) continue;
+          if (i === 21) { c.fillStyle = "#ffe07a"; c.fillRect(29 + i * 3.4, 3, 4.4, wide - 6); }
+          c.fillStyle = i % 9 ? "#a9b8ac" : "#5b6c66";
+          c.fillRect(30.4 + i * 3.4, 4, 1.4, (wide - 8) * (i % 9 ? 0.72 + noise(i) * 0.28 : 0.4));
+        }
+        c.strokeStyle = INK;
+        c.beginPath(); c.moveTo(20, 4); c.lineTo(20, wide - 4); c.stroke();
+        c.beginPath(); c.rect(0, 0, 30, 4 + (wide - 8) * ease(t, YOU_SIGN, 0.6)); c.clip();
+        c.strokeStyle = BLUE_INK; c.lineWidth *= 1.3;
+        c.beginPath(); c.moveTo(17, 5); c.bezierCurveTo(8, 9, 22, 12, 13, 15); c.bezierCurveTo(8, 18, 21, 19, 15, 23); c.stroke();
+        c.restore();
+        // Every clause, initialled.
+        c.fillStyle = BLUE_INK;
+        for (let i = 0; i < 14; i++) {
+          const x = 6.8 - i * 0.36;
+          if (catX > x) break;
+          const [u, v] = [(x - STOPS) * UNIT, wide / 2 + (i % 2 ? 4 : -4)];
+          c.beginPath(); c.arc(u, v, 1.9, 0, 7); c.fill();
+          for (const [du, dv] of [[-2.8, -2.2], [-3.5, 0], [-2.8, 2.2]] as const) { c.beginPath(); c.arc(u + du, v + dv, 0.95, 0, 7); c.fill(); }
+        }
+      });
+    }
+
+    const signs = during(t, YOU_SIGN - 0.1, YOU_SIGN + 0.65, 0.2), arrives = t > PUT_DOWN + 0.5;
+    // Everyone watches the paper come, and then the cat go.
+    const watch = (x: number) => clamp(((t > SETS_OUT + 0.4 ? catX : t > PUT_DOWN ? end : 7) - x) / 2.5, -1, 1);
+    s.person(2.75, 1.9, TEAM[1], { ...idle(t, 2), gaze: watch(2.75), mood: sat ? "shock" : arrives && t < UNROLLED + 0.3 ? "shock" : "happy", arms: arrives && t < UNROLLED + 0.3 ? [0.4, 0.4] : [0, 0] });
+    s.person(1.35, 2.55, YOU, { ...idle(t, 0), gaze: signs > 0.3 ? 0 : watch(1.35), droop: signs * 0.9, lean: signs * 0.2, arms: [0, signs * (0.26 + Math.sin(t * 24) * 0.03)], mood: sat ? "sad" : "happy" });
+
+    const suits: { who: Look; x: number; y: number; from: number }[] = [
+      { who: { shirt: SUITS[2]!, hair: HAIR[4]!, skin: SKIN[0]!, tie: "#2f6fb0" }, x: 5.55, y: 1.95, from: 0.35 }, { who: { shirt: SUITS[0]!, hair: HAIR[0]!, skin: SKIN[1]!, tie: "#c8475a" }, x: 7.25, y: 2.15, from: 0.1 }];
+    suits.forEach(({ who, x, y, from }, i) => {
+      const p = ease(t, from, 1.35), px = 10.6 + i * 0.7 + (x - 10.6 - i * 0.7) * p, carries = i === 1 && t < PUT_DOWN;
+      s.fade((10.4 + i * 0.7 - px) * 3, () => {
+        s.person(px, y, who, p < 1 ? { walk: t * 10, gaze: -0.6, ...(carries ? { arms: [0.3, 0.3] } : { carry: "case" }) }
+          : { ...idle(t, i + 5), gaze: watch(x), ...(carries ? { arms: [0.3, 0.3] } : i ? {} : { carry: "case" }), mood: sat ? (i ? "shock" : "sad") : "happy" });
+        // It takes both arms, and then the floor.
+        if (carries) {
+          const falls = ease(t, PUT_DOWN - 0.25, 0.25);
+          paperRoll(s, px + (STARTS - px) * falls, y + 0.25 + (FAR - y - 0.25) * falls, 0.62 * (1 - falls), 0.7 + (NEAR - FAR - 0.7) * falls, 0.42);
+        }
+      });
+    });
+    if (t >= PUT_DOWN) paperRoll(s, end, FAR, 0, NEAR - FAR, 0.42 - 0.3 * rolls);
+    s.drop(t, 2.4, (z) => { s.box(7.55, 3.35, z, 0.7, 0.55, 0.12, STEEL); s.on("top", 7.62, 3.42, z + 0.13, (c) => rect(c, 0, 0, 14.5, 10.5, BLUE_INK)); });
+    s.fade(t < SETS_OUT ? 0 : (8.9 - catX) * 3, () => cat(s, sat ? 1.5 : catX, 3.6, TABBY, t, { size: 1.35, ...(sat ? { gaze: 0.6, blink: t > 6.1 && t < 6.25 } : { walk: t * 13, gaze: -1 }) }));
+    s.say(7.25, 2.15, "Is that your lawyer?", spring(t, 5.55, 0.3), 2, 1.15, -22);
   },
 };

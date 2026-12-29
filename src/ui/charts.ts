@@ -149,20 +149,22 @@ const countsApart = (g: Game, m: Modality) => MODALITIES[m].trainingCost !== 1 |
 /** What to call the sizes on show. */
 const sizeWord = (g: Game, m: Modality) => (countsApart(g, m) ? "What the size counts as" : "Size");
 
-/** Quarterly revenue bars. */
+/** Quarterly revenue bars, with what contracts paid on top, as the board counts both. */
 export function revenueChart(g: Game, from = g, H = 74): string {
   const W = 340, B = 4;
-  const max = Math.max(100, g.board?.target ?? 0, ...g.history.map((h) => h.revenue));
+  const max = Math.max(100, g.board?.target ?? 0, ...g.history.map((h) => h.revenue + (h.contracts?.fees ?? 0)));
   const slot = W / C.quarters;
   // A line where each year begins, to count the bars by.
   const years = Array.from({ length: Math.ceil(C.quarters / 4) - 1 }, (_, i) => (i + 1) * 4 * slot)
     .map((x) => `<line class="grid" x1="${x}" x2="${x}" y1="0" y2="${H - B}"/>`).join("");
   const bars = g.history.map((h, i) => {
-    const height = (h.revenue / max) * (H - B - 6);
-    const tip = `${quarterName(h.quarter)}: revenue ${money(h.revenue)}, cash ${money(h.cash)}`;
+    const fees = h.contracts?.fees ?? 0;
+    const [height, above] = [h.revenue, fees].map((k) => (k / max) * (H - B - 6)) as [number, number];
+    const bar = (kind: string, y: number, high: number) => `<rect class="${kind} ${i >= from.history.length ? "grow" : ""}" x="${(h.quarter - 1) * slot + 1.5}" y="${y}" width="${slot - 3}" height="${high}" rx="1.5"/>`;
+    const tip = `${quarterName(h.quarter)}: revenue ${money(h.revenue)}${fees ? `, contracts ${money(fees)}` : ""}, cash ${money(h.cash)}`;
     return `<g class="mark" tabindex="0" role="img" aria-label="${tip}" data-tip="${tip}">${
-      h.revenue > 0 ? `<rect class="rev ${i >= from.history.length ? "grow" : ""}" x="${(h.quarter - 1) * slot + 1.5}" y="${H - B - height}" width="${slot - 3}" height="${height}" rx="1.5"/>` : ""
-    }<rect class="hit" x="${(h.quarter - 1) * slot}" y="0" width="${slot}" height="${H}"/></g>`;
+      h.revenue > 0 ? bar("rev", H - B - height, height) : ""
+    }${fees ? bar("rev fees", H - B - height - above, above) : ""}<rect class="hit" x="${(h.quarter - 1) * slot}" y="0" width="${slot}" height="${H}"/></g>`;
   }).join("");
   const line = H - B - ((g.board?.target ?? 0) / max) * (H - B - 6);
   const target = g.board

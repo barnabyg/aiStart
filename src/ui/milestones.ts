@@ -33,6 +33,7 @@ export type Cue =
   | { id: "centre" }
   | { id: "waitlist" }
   | { id: "deal" }
+  | { id: "contract" }
   | { id: "finished"; worth: number }
   | { id: "bankrupt"; quarter: number }
   | { id: "ousted"; quarter: number };
@@ -77,6 +78,7 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
   if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
   if (a.type === "launch" && a.product === "agents") cues.push({ id: "agents" });
   if (a.type === "deal") cues.push({ id: "deal" });
+  if (a.type === "sign") cues.push({ id: "contract" });
   if (a.type === "raise") cues.push({ id: "board", amount: a.amount });
   if (after.outcome === "finished") return [{ id: "finished", worth: finalScore(after) }];
   if (after.outcome) return [{ id: after.outcome, quarter: after.quarter }];
@@ -212,6 +214,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first waiting list", text: "There isn't enough compute for everyone, so they've all taken a number. The cat didn't, and has been seen." };
     case "deal": return {
       title: "The cloud giant signs", text: "Compute in return for a slice of the company. The cat has helped itself to another." };
+    case "contract": return {
+      title: "Your first big customer", text: "The contract is six metres long, and you've read the bit with the number on it. The cat has initialled every clause." };
     case "finished": return {
       title: `The last night of ${lastYear()}`, text: `${capital(inWords(yearsLong()))} years ago this was four people in a garage.` };
     case "bankrupt": return {
@@ -233,5 +237,5 @@ export const GALLERY: Cue[] = [
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })), { id: "agents" },
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-  { id: "machines" }, { id: "centre" }, { id: "waitlist" }, { id: "deal" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  { id: "machines" }, { id: "centre" }, { id: "waitlist" }, { id: "deal" }, { id: "contract" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
 ];

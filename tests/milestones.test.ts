@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG as C, MODALITIES, PRODUCT_IDS, PRODUCTS } from "../src/sim/config.ts";
 import type { ProductId } from "../src/sim/config.ts";
-import { apply, burn, frontierAt, newGame } from "../src/sim/game.ts";
+import { apply, burn, frontierAt, newGame, poolLeft } from "../src/sim/game.ts";
 import type { Action, Game, Model } from "../src/sim/game.ts";
 import { captionFor, cuesFor, firstFilm, firstPicture, firstVoice, GALLERY, MOST_AT_ONCE, schedule } from "../src/ui/milestones.ts";
 import type { Cue } from "../src/ui/milestones.ts";
@@ -412,6 +412,17 @@ test("signing the cloud deal gets a scene at once, and nothing that comes of it 
   assert.ok(!earned.slice(1).flat().includes("deal"));
 });
 
+test("signing the first contract gets a scene at once, and neither the next one nor breaking it does", () => {
+  const sign: Action = { type: "sign" };
+  // Good enough for anyone.
+  const start = popular({ quarter: 30, models: [{ ...coder, score: 99 }] });
+  const first = play(start, [next, sign, next, sign]);
+  assert.deepEqual([first.earned[1], first.shown[1]], [["contract"], ["contract"]]);
+  const { earned, game } = play(first.game, [{ ...everything, size: Math.floor(poolLeft(first.game)) }, next]);
+  assert.equal(game.contracts.filter((c) => c.broken).length, 2);
+  assert.ok(![...first.earned.slice(2), ...earned].flat().includes("contract"));
+});
+
 test("the waiting list waits its turn behind a takeoff and the first machines, and gives way to an ending", () => {
   const g = popular({ clusters: [{ bought: 26 }], arriving: { researcher: 1, engineer: 0 } });
   const { shown } = play({ ...g, focus: 9 }, [everything, next, next]);
@@ -439,7 +450,7 @@ test("the gallery has every kind of scene, and each is described and about the r
   // Listed as a record so that adding a scene without showing it here won't compile.
   const every: Record<Cue["id"], true> = {
     garage: true, rack: true, training: true, words: true, picture: true, voice: true, film: true, ahead: true, lost: true, technique: true, launch: true, coding: true, agents: true,
-    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, centre: true, waitlist: true, deal: true, finished: true, bankrupt: true, ousted: true,
+    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, centre: true, waitlist: true, deal: true, contract: true, finished: true, bankrupt: true, ousted: true,
   };
   assert.deepEqual(new Set(GALLERY.map((c) => c.id)), new Set(Object.keys(every)));
   for (const cue of GALLERY) {

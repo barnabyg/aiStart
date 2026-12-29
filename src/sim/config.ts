@@ -235,6 +235,18 @@ export const CONFIG = {
   dealQuarters: 6,
   dealShare: 0.08,
 
+  /** The first quarter in which a big customer offers a contract, Q1 2023. There's one in every quarter from then on. */
+  offersFrom: 25,
+  /** The least and most of what each can be: the compute it wants, as a share of what can be rented; what it pays a quarter for each unit of that, however cheap renting gets; the score it wants, next to the best rival's; and the quarters it lasts. */
+  offerSize: [0.15, 0.45],
+  offerPrice: [0.62, 1.85],
+  offerScore: [-15, 5],
+  offerQuarters: [2, 4],
+  /** No fee is more than this share of what the company's products could have sold last quarter. A bigger offer comes in smaller, at the same price. */
+  offerCap: 0.25,
+  /** How many quarters' fees it costs to break one. */
+  breakFees: 2,
+
   /** One step of a project. */
   researchCost: 50,
   researchSteps: 3,

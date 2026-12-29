@@ -6,6 +6,7 @@
  */
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
 import type { Family, Market, Modality, ModalitySettings, ProductId, ProductSettings, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
+import { CUSTOMERS } from "./customers.ts";
 import { Rng } from "./rng.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, headlineFor, limitHeadline, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
 import { compute, inWords, modelOf, money, quarterName } from "./words.ts";
@@ -33,6 +34,36 @@ export interface Centre {
   size: number;
   /** The quarter it was ordered. */
   ordered: number;
+}
+
+/** What a big customer asks for and pays. */
+export interface Offer {
+  customer: string;
+  /** The compute it wants each quarter, and what it pays each quarter for that. */
+  size: number;
+  fee: number;
+  /** The least your best text model may score. It's checked only when you sign. */
+  score: number;
+  /** How many quarters it lasts, starting with the one it's signed in. */
+  quarters: number;
+}
+
+/** An offer that was signed. */
+export interface Contract extends Offer {
+  signed: number;
+  /** The quarter it was broken in. Missing if it never was. */
+  broken?: number;
+}
+
+/** An offer as it's dealt, before anyone knows how much can be rented by then or how big the company will be. */
+interface Dealt {
+  customer: string;
+  /** The compute it wants, as a share of what can be rented, and what it pays for each unit. */
+  share: number;
+  price: number;
+  /** The score it wants, next to the best rival's. */
+  gap: number;
+  quarters: number;
 }
 
 export type Outcome = "finished" | "bankrupt" | "ousted";
@@ -133,6 +164,11 @@ export interface QuarterRecord {
   usage?: number;
   /** The second payments made on data centres as it ended. Missing if there were none. */
   paidOnArrival?: number;
+  /**
+   * What big customers' contracts came to, none of which is in `revenue`: the fees, what the compute for them would all cost to rent,
+   * and what breaking any cost. What your own compute spared of that rent is in `saved` and `savedByDeal`. Missing if none was running.
+   */
+  contracts?: { fees: number; cost: number; penalties: number };
   cash: number;
 }
 
@@ -159,6 +195,8 @@ export interface Game {
   rented: number;
   /** The cloud deal, once it's signed. It stays here when it's over, as there's only ever one. */
   deal: Deal | null;
+  /** Every contract signed with a big customer, oldest first, including any that's over or was broken. */
+  contracts: Contract[];
   evidence: Evidence[];
   /** Every model you have finished, oldest first, including any that scored worse than the last. */
   models: Model[];
@@ -167,7 +205,7 @@ export interface Game {
   rivalTechniques: TechniqueId[];
   /** What is on sale now. */
   products: Product[];
-  /** Revenue in the quarter that has just ended. */
+  /** What products sold in the quarter that has just ended. What contracts paid is apart, as investors ignore it: see `boardSales`. */
   revenue: number;
   scouting: { market: Market; quarter: number }[];
   /** The markets that have taken off, once the player has sold in them and so seen it, oldest first. */
@@ -195,6 +233,8 @@ export interface Game {
     shortage: number;
     /** How much more compute the same sales take each quarter from Q1 2023 on. Only the end of a quarter may use it. */
     usageRate: number;
+    /** What big customers will offer, a quarter at a time from Q1 2023. Only this quarter's may be shown. */
+    offers: Dealt[];
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
@@ -229,6 +269,8 @@ export type Action =
   // The oldest cluster that has arrived goes first.
   | { type: "sell" }
   | { type: "deal" }
+  // There's only ever one offer, so it goes without saying which.
+  | { type: "sign" }
   | { type: "build"; size: number }
   // The oldest data centre that has arrived goes first, too.
   | { type: "sellCentre" }
@@ -236,7 +278,7 @@ export type Action =
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, raise: 2,
 } as const;
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
@@ -286,6 +328,14 @@ const dateShortage = (seed: number) => new Rng(seed ^ 0x2f3a9c61).int(C.shortage
 /** The same again for how fast usage grows. */
 const dealUsageRate = (seed: number) => new Rng(seed ^ 0x6a09e667).pick(C.usageRates);
 
+/** And for what big customers will offer. It's all dealt at the start, so nothing the player does can change what comes, and there's one for every customer, however long the game is. */
+function dealOffers(seed: number): Dealt[] {
+  const rng = new Rng(seed ^ 0x3b1f5a27);
+  const between = ([low, high]: number[]) => low! + rng.next() * (high! - low!);
+  return rng.shuffle(Object.keys(CUSTOMERS)).map((customer) => (
+    { customer, share: between(C.offerSize), price: between(C.offerPrice), gap: between(C.offerScore), quarters: rng.int(C.offerQuarters[0]!, C.offerQuarters[1]!) }));
+}
+
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const text = dealProfiles(rng);
@@ -310,6 +360,7 @@ export function newGame(seed: number): Game {
     machinesLeft: 0,
     rented: 0,
     deal: null,
+    contracts: [],
     evidence: [],
     models: [],
     projects: [],
@@ -326,7 +377,7 @@ export function newGame(seed: number): Game {
     outcome: null,
     secret: {
       profiles: { text, image: dealt("image"), audio: dealt("audio"), video: dealt("video") }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
-      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), usageRate: dealUsageRate(seed), capabilities: [], run: null,
+      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), usageRate: dealUsageRate(seed), offers: dealOffers(seed), capabilities: [], run: null,
     },
   };
 }
@@ -511,9 +562,9 @@ export const appetite = (id: ProductId) => settingsFor(id).compute ?? 1;
 export const needFor = (g: Game, sales = lastSales(g), usage = usageSeen(g)) =>
   overSales(g, sales, (sold, id) => sold * servingCost(g, id) * appetite(id)) * usage;
 
-/** The share of the customers behind some sales that there's compute for. */
+/** The share of the customers behind some sales that there's compute for, once contracts have been served. */
 function servedShare(g: Game, sales = lastSales(g), usage = usageSeen(g)): number {
-  const need = needFor(g, sales, usage), left = poolLeft(g);
+  const need = needFor(g, sales, usage), left = poolLeft(keepPromises(g).then);
   return need > left ? left / need : 1;
 }
 
@@ -529,12 +580,14 @@ export interface Shortfall {
   valuation: number;
 }
 
-/** What a run or an experiment of this size would do to customers, or what those there have been already will. It makes no difference whose machines do it. */
+/** What a run or an experiment of this size would do to customers without a contract, or what those there have been already will. It makes no difference whose machines do it. */
 export function shortfall(g: Game, size = 0): Shortfall {
   const wants = overSales(g, lastSales(g), (sold) => sold);
-  const share = 1 - servedShare(size ? booked(g, size) : g);
+  const after = size ? booked(g, size) : g;
+  const share = 1 - servedShare(after);
   const sales = wants * share;
-  const missesTarget = share > 0 && !!g.board && g.quarter >= g.board.due && wants - sales < g.board.target;
+  const { broken, bring } = keepPromises(after);
+  const missesTarget = (share > 0 || broken.length > 0) && !!g.board && g.quarter >= g.board.due && wants - sales + bring.fees < g.board.target;
   return { share, sales, missesTarget, ousts: missesTarget && g.board!.confidence === 1, valuation: g.quarter === C.quarters ? C.valuationPerRevenue * sales : 0 };
 }
 
@@ -548,7 +601,7 @@ export function turnedAwayInAll(g: Game): { share: number; sales: number } {
 
 /**
  * What your machines save on serving the customers behind some sales, or as many of them as there's compute for. They cover the same share of the bill as they
- * do of the compute it takes, whatever compute rents for, and any left over is lost. What runs and experiments have
+ * do of the compute it takes, whatever compute rents for, and any left over is lost. Contracts come first, and what machines do for those saves the rent on it. What runs and experiments have
  * taken this quarter can't be used here.
  */
 export const savedOnServing = (g: Game, sales = lastSales(g), usage = usageSeen(g)): number => savings(g, sales, usage).own;
@@ -558,9 +611,10 @@ export const savedByDeal = (g: Game, sales = lastSales(g), usage = usageSeen(g))
 
 function savings(g: Game, sales: Sales, usage: number): { deal: number; own: number } {
   const [bill, need] = [servingBill(g, sales), needFor(g, sales, usage)];
-  const { deal, own } = unrented(g, need, true);
+  const { then } = keepPromises(g), rent = computePrice(g);
+  const { deal, own } = unrented(then, need, true);
   const worth = (compute: number) => (compute === need ? bill : compute * (bill / need));
-  return { deal: worth(deal), own: worth(own) };
+  return { deal: worth(deal) + (dealLeft(g) - dealLeft(then)) * rent, own: worth(own) + (freeCompute(g) - freeCompute(then)) * rent };
 }
 
 /** What a cluster bought now would add to that in the quarter it arrives, if what's on sale sold as it did last quarter. */
@@ -581,13 +635,14 @@ const afterServing = (g: Game, sales: Sales, usage = usageSeen(g)) =>
 
 /**
  * The company once everything that runs and experiments have taken is back, clusters on their way have arrived, and data
- * centres on theirs and the end of the cloud deal are a quarter closer. The rest is as it is now.
+ * centres on theirs and the ends of the cloud deal and of contracts are a quarter closer. Any contract about to be broken is over. The rest is as it is now.
  */
 const settled = (g: Game): Game => ({
   ...g, machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })),
   centres: g.centres.map((c) => (arrivalOf(c) > g.quarter ? { ...c, ordered: c.ordered - 1 } : c)),
   // As everything else stays as it is now, a quarter less to run is the same as having signed a quarter sooner.
   deal: g.deal && { ...g.deal, signed: g.deal.signed - 1, used: null },
+  contracts: keepPromises(g).kept.map((c) => ({ ...c, signed: c.signed - 1 })),
 });
 
 /**
@@ -595,13 +650,14 @@ const settled = (g: Game): Game => ({
  * The rest of this quarter counts as it is. If machines have worked or are on their way, every quarter after it
  * counts with them all here and back with customers, both for what they cost and for what they save. Customers turned
  * away by a run or an experiment are back in the next quarter too. Data centres count from the quarter each arrives, and
- * the second payment on one in the quarter before, as that ends. The cloud deal counts until it's over.
+ * the second payment on one in the quarter before, as that ends. The cloud deal counts until it's over, and so does each
+ * contract, for its fees and for what serving it costs. One that would be broken as things stand costs its penalty instead.
  */
 export function runway(g: Game, cash = g.cash): number {
-  const net = burn(g) - afterServing(g, lastSales(g)) + dueAtTheEnd(g);
+  const net = burn(g) - afterServing(g, lastSales(g)) - fromContracts(g) + dueAtTheEnd(g);
   if (net > 0 && cash < net) return cash / net;
   const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length;
-  if (dealing || coming || machinesWorked(g) || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
+  if (dealing || coming || contractsIn(g).length || machinesWorked(g) || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
 }
 
@@ -685,6 +741,69 @@ export function dealDates(signed: number): { first: number; last: number; quarte
 
 /** The share of the company the player would still own after signing it. */
 export const stakeAfterDeal = (g: Game) => g.stake * (1 - C.dealShare);
+
+// Big customers
+
+/** What this quarter's big customer offers, whether or not your model is good enough, or null if nobody has or you've signed it. This is all anyone may know of what's to come. */
+export function offerNow(g: Game): Offer | null {
+  const dealt = g.secret.offers[g.quarter - C.offersFrom];
+  if (!dealt || g.contracts.some((c) => c.signed === g.quarter)) return null;
+  const { customer, share, price, gap, quarters } = dealt;
+  const size = Math.round(share * rentLimit(g.quarter)), fee = Math.round(size * price);
+  // Whoever asks looks at what your customers wanted, so turning them away for a big run doesn't put it off.
+  const most = Math.floor(total(lastSales(g)) * C.offerCap), part = Math.min(1, most / fee);
+  return most < 1 ? null : { customer, size: Math.round(size * part), fee: Math.min(fee, most), score: Math.round(frontierAt(g.quarter) + gap), quarters };
+}
+
+/** The last quarter of a contract, which the end of the game may cut short. */
+export const lastOfContract = (c: Contract) => Math.min(c.signed + c.quarters - 1, C.quarters);
+
+/** The contracts to be served this quarter, oldest first. */
+export const contractsIn = (g: Game) => g.contracts.filter((c) => c.signed <= g.quarter && g.quarter <= lastOfContract(c) && !c.broken);
+
+/** The compute promised to big customers this quarter. */
+export const promised = (g: Game) => contractsIn(g).reduce((sum, c) => sum + c.size, 0);
+
+/** What it costs to break some contracts. */
+export const penaltyOn = (contracts: Contract[]) => contracts.reduce((sum, c) => sum + c.fee * C.breakFees, 0);
+
+/**
+ * What would become of contracts if the quarter ended now: which are kept, which are broken, what they bring in, and the
+ * company once it has served them. They get whatever runs and experiments have left, the oldest first and before any other
+ * customers, from your own compute before any that's rented. One that can't be served in full gets none, which leaves it for the rest.
+ */
+function keepPromises(g: Game): { kept: Contract[]; broken: Contract[]; bring: { fees: number; cost: number; penalties: number }; then: Game } {
+  const kept: Contract[] = [], broken: Contract[] = [];
+  let then = g;
+  for (const c of contractsIn(g)) {
+    // Rounding could leave a sliver too little, which isn't worth breaking one over.
+    if (c.size > poolLeft(then) + 1e-6) broken.push(c);
+    else {
+      kept.push(c);
+      then = booked(then, c.size, true);
+    }
+  }
+  const sum = (of: (c: Contract) => number) => kept.reduce((all, c) => all + of(c), 0);
+  return { kept, broken, bring: { fees: sum((c) => c.fee), cost: sum((c) => c.size) * computePrice(g), penalties: penaltyOn(broken) }, then };
+}
+
+/** What contracts leave of their fees, before what your own compute saves on serving them. It's less than nothing if breaking some costs more. */
+function fromContracts(g: Game): number {
+  const { fees, cost, penalties } = keepPromises(g).bring;
+  return fees - cost - penalties;
+}
+
+/** The contracts that a run or an experiment of this size would break, or that those there have been already will. */
+export const wouldBreak = (g: Game, size = 0) => keepPromises(size ? booked(g, size) : g).broken;
+
+/** The company once it has signed this quarter's offer. */
+export const contracted = (g: Game): Game => ({ ...g, contracts: [...g.contracts, { ...offerNow(g)!, signed: g.quarter }] });
+
+/** What contracts paid in the quarter that has just ended. */
+export const feesPaid = (g: Game) => g.history.at(-1)?.contracts?.fees ?? 0;
+
+/** What the board takes for sales in that quarter, which counts those too. Investors don't, as none of it lasts. */
+export const boardSales = (g: Game) => g.revenue + feesPaid(g);
 
 /** What a cluster of machines costs to buy now. A shortage doubles it, as it does rents, but it doesn't fall over the years as they do. */
 export const clusterPrice = (g: Game) => C.clusterPrice * (inShortage(g) ? C.shortagePrice : 1);
@@ -1009,7 +1128,7 @@ export const moreToLaunch = (g: Game) => unsold(g).length > 0;
 /** One engineer for each product, one for the next launch if there is one, and as many to spare as still add revenue. */
 const engineerLimit = (g: Game) => g.products.length + (moreToLaunch(g) ? 1 : 0) + C.engineerBoostCap / C.engineerBoost;
 
-/** What investors would pay today. They only see the benchmark score, as you do, and they pay for the sales you made, not the ones you turned away. */
+/** What investors would pay today. They only see the benchmark score, as you do, and they pay for the sales you made, not the ones you turned away, nor what contracts paid. */
 export const valuation = (g: Game) => valuationFor(g, bestModel(g)?.score ?? 0);
 
 export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
@@ -1017,10 +1136,10 @@ export const maxRaise = (g: Game) => Math.floor(valuation(g) * C.maxRaiseShare);
 export const stakeAfterRaise = (g: Game, amount: number) =>
   (g.stake * valuation(g)) / (valuation(g) + amount);
 
-/** It goes by what customers wanted, or turning them all away for a quarter would buy an easy target. */
+/** It goes by what customers wanted, or turning them all away for a quarter would buy an easy target. What contracts paid counts too, as it does towards meeting it. */
 export const boardTargetIfRaised = (g: Game) => {
   const { wanted } = g.history.at(-1) ?? {};
-  return Math.max(C.boardMinTarget, Math.round((wanted ? total(wanted) : g.revenue) * C.boardGrowth));
+  return Math.max(C.boardMinTarget, Math.round(((wanted ? total(wanted) : g.revenue) + feesPaid(g)) * C.boardGrowth));
 };
 
 /** The focus a quarter begins with. Managers start the quarter after the round that pays for them, as any hire would. */
@@ -1039,6 +1158,18 @@ export function noBuilding(g: Game): string | null {
   return g.quarter + C.centreDelay > C.quarters ? "It would arrive after the game ends." : null;
 }
 
+/** Why there's no contract to sign, whatever the focus, or null if there is. */
+export function noSigning(g: Game): string | null {
+  if (g.quarter < C.offersFrom) return `Nobody will offer you a contract until ${quarterName(C.offersFrom)}.`;
+  const offer = offerNow(g);
+  if (!offer) {
+    const next = g.quarter < C.quarters ? ` There'll be another in ${quarterName(g.quarter + 1)}.` : "";
+    return g.contracts.some((c) => c.signed === g.quarter) ? `You've signed this quarter's offer.${next}` : "Nobody offers a contract to a company that sold nothing last quarter.";
+  }
+  const best = bestModel(g);
+  return (best?.score ?? 0) >= offer.score ? null : `They want a text model that scores at least ${offer.score}. ${best ? `Your best scores ${best.score.toFixed(1)}.` : "You haven't one."}`;
+}
+
 /** Why investors won't hear of another round yet, whatever the amount, or null if they would. */
 export function roundClosed(g: Game): string | null {
   const last = g.rounds.at(-1);
@@ -1049,7 +1180,7 @@ export function roundClosed(g: Game): string | null {
   if (opens > C.quarters) return `${wait}, and the game ends before then.`;
   if (g.quarter < opens) return `${wait}. You can raise again from ${quarterName(opens)}, if you're meeting the board's target.`;
   const { target } = g.board!;
-  return g.revenue < target ? `Investors will only put in more after a quarter that meets the board's target: ${money(target)} of revenue.` : null;
+  return boardSales(g) < target ? `Investors will only put in more after a quarter that meets the board's target: ${money(target)} of revenue.` : null;
 }
 
 /**
@@ -1138,6 +1269,7 @@ export function blocked(g: Game, a: Action): string | null {
   const closed = a.type === "raise" ? roundClosed(g) : a.type === "scout" ? nothingToScout(g)
     : a.type === "buy" ? (g.quarter === C.quarters ? "They'd arrive after the game ends." : null)
     : a.type === "deal" ? noDeal(g)
+    : a.type === "sign" ? noSigning(g)
     : a.type === "build" ? noBuilding(g)
     : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") ?? (a.machines ? machinesUnusable(g) : null) : null;
   if (closed) return closed;
@@ -1183,7 +1315,7 @@ export function blocked(g: Game, a: Action): string | null {
     case "build":
       return C.centreSizes.includes(a.size) ? afford(halfPrice(a.size))
         : `Data centres come in ${inWords(C.centreSizes.length)} sizes: ${C.centreSizes.map(compute).join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
-    case "consult": case "deal":
+    case "consult": case "deal": case "sign":
       return null;
   }
 }
@@ -1304,6 +1436,9 @@ export function apply(before: Game, a: Action): Game {
       g.stake = stakeAfterDeal(g);
       g.deal = { signed: g.quarter, used: null, left: 0 };
       break;
+    case "sign":
+      Object.assign(g, contracted(g));
+      break;
     case "raise": {
       const target = boardTargetIfRaised(g);
       g.stake = stakeAfterRaise(g, a.amount);
@@ -1335,6 +1470,7 @@ function copy(g: Game): Game {
     arriving: { ...g.arriving },
     clusters: [...g.clusters],
     centres: [...g.centres],
+    contracts: [...g.contracts],
     evidence: [...g.evidence],
     models: [...g.models],
     projects: [...g.projects],
@@ -1428,14 +1564,16 @@ function endQuarter(g: Game, rng: Rng) {
   g.tookOff.push(...selling.filter((m) => hasTakenOff(g, m) && !g.tookOff.includes(m)));
   // A data centre arrives as the next quarter begins, so whatever this one brought in can go towards it.
   const due = dueAtTheEnd(g);
-  g.cash += afterServing(g, wanted, usage) - burn(g) - due;
+  const { broken, bring } = keepPromises(g), promising = contractsIn(g).length > 0;
+  g.cash += afterServing(g, wanted, usage) + fromContracts(g) - burn(g) - due;
   g.history.push({
     quarter: g.quarter, revenue: g.revenue, sales, ...(short && { wanted, turnedAway: 1 - served }), saved: savedOnServing(g, wanted, usage),
-    ...(dealt > 0 && { savedByDeal: dealt }), ...(total(wanted) > 0 && { need: needFor(g, wanted, usage), usage }), ...(due && { paidOnArrival: due }), cash: g.cash,
+    ...(dealt > 0 && { savedByDeal: dealt }), ...(total(wanted) > 0 && { need: needFor(g, wanted, usage), usage }), ...(due && { paidOnArrival: due }), ...(promising && { contracts: bring }), cash: g.cash,
   });
+  g.contracts = g.contracts.map((c) => (broken.includes(c) ? { ...c, broken: g.quarter } : c));
 
   if (g.board && g.quarter >= g.board.due) {
-    const met = g.revenue >= g.board.target;
+    const met = boardSales(g) >= g.board.target;
     g.board.confidence = Math.min(C.boardConfidence, g.board.confidence + (met ? 1 : -1));
   }
   if (g.cash < 0) g.outcome = "bankrupt";
