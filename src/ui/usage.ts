@@ -8,7 +8,7 @@ import type { ProductId } from "../sim/config.ts";
 import { appetite, contracted, contractsIn, dealGave, limited, machinesWorked, needFor, poolLeft, promised, rentLimit, shortfall, turnedAwayInAll, wouldBreak } from "../sim/game.ts";
 import type { Game, Shortfall } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
-import { breaksLine, breaksWords, promisedView } from "./contracts.ts";
+import { aboutToBreak, breaksLine, breaksWords, promisedFigure } from "./contracts.ts";
 import { dealView } from "./deal.ts";
 import { machinesLine, machinesView } from "./machines.ts";
 import { compute, money, percent, portion, quarterName } from "./format.ts";
@@ -52,10 +52,10 @@ export function computeView(g: Game, selling = false, sellingCentre = false): st
   if (!limited(g)) return sheet(`<p class="quiet">${warning()}</p>`);
   const { share } = shortfall(g);
   // A promise that's about to be broken takes no compute.
-  const given = promised(g) - wouldBreak(g).reduce((sum, c) => sum + c.size, 0);
+  const given = promised(g) - wouldBreak(g).reduce((sum, c) => sum + c.size, 0), toWhom = promisedFigure(g);
   const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(poolLeft(g) - given - needFor(g))}</b>`);
-  return sheet(`<dl>${figure(g.rented || dealGave(g) || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${given ? `${figure("Promised", `<b>${compute(given)}</b>`)} ` : ""}${figure("Customers needed", needed(g))} ${left}</dl>
-    ${[promisedView(g), `<p class="quiet">${rule(g)}</p>`].filter(Boolean).join(" ")}`);
+  return sheet(`<dl>${figure(g.rented || dealGave(g) || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${toWhom ? `${figure("Promised", toWhom)} ` : ""}${figure(toWhom ? "Others needed" : "Customers needed", needed(g))} ${left}</dl>
+    ${[aboutToBreak(g), `<p class="quiet">${rule(g)}</p>`].filter(Boolean).join(" ")}`);
 }
 
 /** What to know about a product whose customers take more compute than others, before launching it. Empty for any that don't. */

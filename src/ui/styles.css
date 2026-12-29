@@ -122,6 +122,8 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .mark { outline-offset: 0; }
 .mark:hover .rev { opacity: 0.75; }
 .rev { fill: var(--press); }
+/* What contracts paid, on top of what products sold. */
+.rev.fees { opacity: 0.5; }
 .views { display: flex; gap: 14px; margin-right: auto; }
 .views [aria-pressed="true"] { color: var(--ink); font-weight: 600; text-decoration-thickness: 2px; }
 .techniques { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; margin-top: 8px; }

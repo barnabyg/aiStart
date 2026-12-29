@@ -1097,7 +1097,7 @@ export const contract: Scene = {
   camera: (t) => pan(t, 1.55, 1.4, { centre: [6.2, 2.6, 1.05], closer: 1.55 }, { centre: [4.1, 2.75, 0.95], closer: 1 }),
   draw(s, t) {
     room(s, 8.6, 5.4, 3, "#e9efdc", "#c3d2b0");
-    s.on("left", 1, 0, 2.45, (c) => { rect(c, 0, 0, 58, 25, PINE); c.fillStyle = LIME; c.textAlign = "center"; c.font = "800 9px Archivo, sans-serif"; c.fillText("WE PROMISE*", 29, 12); c.font = "600 4.5px Archivo, sans-serif"; c.fillText("*SUBJECT TO COMPUTE", 29, 20); });
+    s.on("left", 1, 0, 2.45, (c) => { rect(c, 0, 0, 58, 25, PINE); c.fillStyle = LIME; c.textAlign = "center"; c.font = "800 7.5px Archivo, sans-serif"; c.fillText("WE PROMISE*", 29, 12); c.font = "600 4.5px Archivo, sans-serif"; c.fillText("*SUBJECT TO COMPUTE", 29, 20); });
     s.on("left", 4.6, 0, 2.6, (c) => {
       rect(c, 0, 0, 74, 38, "#bcd6dc");
       for (let i = 0; i < 8; i++) { const h = 9 + noise(i + 3) * 22; rect(c, i * 9.5 + 0.5, 38 - h, 8, h, "#8fa9a4", false); }
@@ -1161,7 +1161,7 @@ export const contract: Scene = {
     });
     if (t >= PUT_DOWN) paperRoll(s, end, FAR, 0, NEAR - FAR, 0.42 - 0.3 * rolls);
     s.drop(t, 2.4, (z) => { s.box(7.55, 3.35, z, 0.7, 0.55, 0.12, STEEL); s.on("top", 7.62, 3.42, z + 0.13, (c) => rect(c, 0, 0, 14.5, 10.5, BLUE_INK)); });
-    s.fade((t - SETS_OUT) * 5, () => cat(s, sat ? 1.5 : catX, 3.6, TABBY, t, { size: 1.35, ...(sat ? { gaze: 0.6, blink: t > 6.1 && t < 6.25 } : { walk: t * 13, gaze: -1 }) }));
+    s.fade(t < SETS_OUT ? 0 : (8.9 - catX) * 3, () => cat(s, sat ? 1.5 : catX, 3.6, TABBY, t, { size: 1.35, ...(sat ? { gaze: 0.6, blink: t > 6.1 && t < 6.25 } : { walk: t * 13, gaze: -1 }) }));
     s.say(7.25, 2.15, "Is that your lawyer?", spring(t, 5.55, 0.3), 2, 1.15, -22);
   },
 };

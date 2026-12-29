@@ -15,12 +15,6 @@ export function offerBlurb(g: Game): string {
   return offer ? `${money(offer.fee)} a quarter for ${compute(offer.size)} of compute` : "";
 }
 
-/** Who's asking, and what they have to say for themselves. Empty without an offer. */
-export function whoAsks(g: Game): string {
-  const offer = offerNow(g);
-  return offer ? `<b>${offer.customer}</b> is asking. ${CUSTOMERS[offer.customer]}` : "";
-}
-
 /** How long an offer would last if it were signed now. */
 function lasts(g: Game, offer: Offer): string {
   const last = lastOfContract({ ...offer, signed: g.quarter }), quarters = last - g.quarter + 1;
@@ -28,13 +22,21 @@ function lasts(g: Game, offer: Offer): string {
   return `for ${inWords(quarters)} quarters, this one to ${quarterName(last)}${quarters < offer.quarters ? ", when the game ends" : ""}`;
 }
 
-/** The offer in full: the pay, the compute next to what there is, how long it lasts, the score it wants and what breaking it costs. */
+/** Who's asking and what they have to say for themselves, what they'd pay and want, and the compute it takes next to what there is. Empty without an offer. */
+export function offerTerms(g: Game): string {
+  const offer = offerNow(g);
+  if (!offer) return "";
+  const { customer, size, fee, score } = offer, given = promised(g), need = needFor(g);
+  return `<p class="quiet"><b>${customer}</b> is asking. ${CUSTOMERS[customer]}</p>
+    <p>It pays <b>${money(fee)} a quarter</b> for <b>${compute(size)}</b> of compute, ${lasts(g, offer)}. It wants a text model that scores at least ${score}.</p>
+    <p>You have ${compute(poolLeft(g))} of compute left${given ? `, with ${compute(given)} of it promised already` : ""}. Your other customers needed ${need ? compute(need) : "none"} last quarter. Renting ${compute(size)} costs ${money(size * computePrice(g))} today.</p>`;
+}
+
+/** What breaking the offer's terms costs, and who cares about its fees. Without an offer, why there's nothing to sign. */
 export function contractLine(g: Game): string {
   const offer = offerNow(g);
   if (!offer) return noSigning(g)!;
-  const { size, fee, score } = offer;
-  const given = promised(g), need = needFor(g);
-  return `It pays <b>${money(fee)} a quarter</b> for <b>${compute(size)}</b> of compute, ${lasts(g, offer)}. It wants a text model that scores at least ${score}. You have ${compute(poolLeft(g))} of compute left${given ? `, with ${compute(given)} of it promised already` : ""}, and your other customers needed ${need ? compute(need) : "none"} last quarter. Renting ${compute(size)} costs ${money(size * computePrice(g))} today. If a quarter ends without enough left for all of it, you've broken the contract: you get no fee, <b>pay ${money(penaltyOn([{ ...offer, signed: g.quarter }]))}</b> and lose the rest. You can't end it early. The board counts fees as sales, but investors ignore them, as they won't last.`;
+  return `If a quarter ends without all of that left, you've broken the contract: you get no fee, <b>pay ${money(penaltyOn([{ ...offer, signed: g.quarter }]))}</b> and lose the rest. You can't end it early. The board counts fees as sales, but investors ignore them, as they won't last.`;
 }
 
 const names = (contracts: Contract[]) => listed(contracts.map((c) => c.customer));
@@ -59,14 +61,19 @@ export function contractNews(g: Game): string {
   return `You've signed. ${c.customer} pays ${money(c.fee)} a quarter for ${compute(c.size)} of compute, to the end of ${quarterName(lastOfContract(c))}.`;
 }
 
-/** Who has been promised compute and until when, for the view of compute, or that a promise is about to be broken. Empty unless a contract is running, and never more than a line. */
-export function promisedView(g: Game): string {
-  const now = contractsIn(g), broken = wouldBreak(g);
-  if (!now.length) return "";
-  if (broken.length) return `<p class="bad">You're about to break ${broken.length > 1 ? `${inWords(broken.length)} contracts` : contractWith(broken)}, for ${money(penaltyOn(broken))}.</p>`;
-  const each = now.map((c) => `${c.customer}: ${compute(c.size)} to ${quarterName(lastOfContract(c))}, for ${money(c.fee)} a quarter`).join(". ");
-  const whom = `<span class="hint" tabindex="0" role="note" aria-label="${each}" data-tip="${each}">${now.length > 1 ? `${inWords(now.length)} big customers` : now[0]!.customer}</span>`;
-  return `<p>Promised to ${whom} until ${quarterName(Math.max(...now.map(lastOfContract)))}.</p>`;
+/** The compute promised this quarter and when the last of it ends, for the view of compute, which has no room to say who to until it's pointed at. Empty with nothing promised, or nothing that can be kept. */
+export function promisedFigure(g: Game): string {
+  const broken = wouldBreak(g), kept = contractsIn(g).filter((c) => !broken.includes(c));
+  if (!kept.length) return "";
+  const each = kept.map((c) => `${c.customer}: ${compute(c.size)} to ${quarterName(lastOfContract(c))}, for ${money(c.fee)} a quarter`).join(". ");
+  const until = broken.length ? "" : ` to ${quarterName(Math.max(...kept.map(lastOfContract)))}`;
+  return `<b class="hint" tabindex="0" role="note" aria-label="${each}" data-tip="${each}">${compute(kept.reduce((sum, c) => sum + c.size, 0))}</b>${until}`;
+}
+
+/** That a promise is about to be broken, for the same place. Empty if none is. */
+export function aboutToBreak(g: Game): string {
+  const broken = wouldBreak(g);
+  return broken.length ? `<p class="bad">You're about to break ${broken.length > 1 ? `${inWords(broken.length)} contracts` : contractWith(broken)}, for ${money(penaltyOn(broken))}.</p>` : "";
 }
 
 const NONE = { fees: 0, cost: 0, penalties: 0 };

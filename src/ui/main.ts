@@ -13,7 +13,7 @@ import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLa
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
-import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, promiseInClosing, servedNews, whoAsks } from "./contracts.ts";
+import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "./contracts.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, machinesInScore, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
@@ -316,7 +316,7 @@ function controls(id: Pick, from: Game): string {
       const note = clusterPriceNote(game);
       return note && `<p class="quiet">${note}</p>`;
     }
-    case "sign": return whoAsks(game) && `<p class="quiet">${whoAsks(game)}</p>`;
+    case "sign": return offerTerms(game);
     case "build": return `<div role="radiogroup" aria-label="Compute a quarter">${radios("centre", C.centreSizes.map(String), String(ui.centre), centreLabel)}</div>`;
     case "raise": {
       return roundClosed(game) ? "" : `<label class="slider"><span>Amount</span><input type="range" id="raise" data-slider="raise" min="250" max="${biggestRaise(game)}" step="50" value="${chosenRaise()}" aria-valuetext="${money(chosenRaise())}"/><output id="amount">${money(chosenRaise())}</output></label>`;
@@ -646,7 +646,7 @@ function side(from: Game) {
     <section class="sheet"><div class="head"><h2>Against the best rival</h2>${several ? "" : `<small>${growth}</small>`}</div>
       ${several ? againstRivals(game, from) : bar("theirs", rival, frontierAt(from.quarter, modality), "Rival") + (model ? bar("yours", model.score, bestModel(from, modality)?.score ?? 0, "You") : "")}
       <p class="quiet">${several ? `<b>${MODALITIES[modality].name}:</b> rival ${growth}. ` : ""}${several && crowded && lifts ? "" : about}${lifts && ` ${lifts}`}</p></section>
-    <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter${feesPaid(game) ? `, and ${money(feesPaid(game))} from contracts` : ""}</small></p>` : ""}</div>
+    <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>${feesPaid(game) ? `plus ${money(feesPaid(game))} in fees` : "last quarter"}</small></p>` : ""}</div>
       ${products()}
       ${everSold(game) && !(choosing && full) ? revenueChart(game, from, selling === PRODUCT_IDS.length ? 44 : crowded ? 50 : undefined) : ""}
       ${choosing || full || (crowded && !waiting) ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
