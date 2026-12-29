@@ -42,7 +42,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 ## Hidden truths
 
-Six things are drawn at random each game. The end screen reveals all but the fourth. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. When rivals adopt each technique and when compute runs short come out in headlines as they happen. How fast usage grows never does: it's for the player to work out.
+Seven things are drawn at random before each game begins. The end screen reveals all but the fourth and the last. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. When rivals adopt each technique and when compute runs short come out in headlines as they happen. Each big customer's offer comes out in its own quarter. How fast usage grows never does: it's for the player to work out.
 
 ### 1. Which architecture scales
 
@@ -117,6 +117,10 @@ The player is told the rule and the three rates in the view of compute, but not 
 - No headline, scene, remark or picture depends on it.
 - The rate has its own random stream, so a seed keeps everything else it had.
 - The end screen says what it was, unless the game ended before there was any growth.
+
+### 7. What big customers will offer
+
+From Q1 2023 there's an offer every quarter. Who asks, how much compute they want, what they pay, the score they need and how long it lasts are all dealt before the game starts, from a random stream of their own. The player sees each offer in its own quarter, and nothing hints at those still to come. The end screen says what came of the contracts they signed, but not what else would have been offered. See [Big customers' contracts](#big-customers-contracts).
 
 ## Actions
 
