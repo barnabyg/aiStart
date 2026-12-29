@@ -42,7 +42,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 ## Hidden truths
 
-Six things are drawn at random each game. The end screen reveals all but the fourth. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. When rivals adopt each technique and when compute runs short come out in headlines as they happen. How fast usage grows never does: it's for the player to work out.
+Seven things are drawn at random before each game begins. The end screen reveals all but the fourth and the last. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. When rivals adopt each technique and when compute runs short come out in headlines as they happen. Each big customer's offer comes out in its own quarter. How fast usage grows never does: it's for the player to work out.
 
 ### 1. Which architecture scales
 
@@ -117,6 +117,10 @@ The player is told the rule and the three rates in the view of compute, but not 
 - No headline, scene, remark or picture depends on it.
 - The rate has its own random stream, so a seed keeps everything else it had.
 - The end screen says what it was, unless the game ended before there was any growth.
+
+### 7. What big customers will offer
+
+From Q1 2023 there's an offer every quarter. Who asks, how much compute they want, what they pay, the score they need and how long it lasts are all dealt before the game starts, from a random stream of their own. The player sees each offer in its own quarter, and nothing hints at those still to come. The end screen says what came of the contracts they signed, but not what else would have been offered. See [Big customers' contracts](#big-customers-contracts).
 
 ## Actions
 
@@ -410,7 +414,7 @@ Once your machines have arrived, Train and Experiment offer one choice: **use th
 - **What's left can also go to another job in the same quarter.** Once it's all used, they're busy until the next, when they go back to customers.
 - **What each choice would save is shown.** On the run it's the rent avoided, plus what the part that stays on customers would save. On customers it's what they'd all save. Both go by last quarter's sales.
 - **The choice starts on whichever saves more**, and follows the size as it changes until you choose for yourself. Each of the two actions remembers your choice until the quarter ends. A size you couldn't pay to rent in full starts on the machines, since nothing else makes it possible.
-- The slider goes as far as your cash and your machines will. Keep the machines on customers and it goes as far as your cash. From Q1 2023 it also stops at the compute that's left, and its last step is exactly that.
+- The slider goes as far as your cash and your machines will. Keep the machines on customers and it goes as far as your cash. From Q1 2023 it also stops at the compute that's left, and its last step is exactly the most that both allow. A size that would take all your cash is never where it starts: you have to choose it.
 - A run too big to rent [uses what machines it must](#the-limit-on-compute), even if you leave them on customers.
 - **Where the compute came from makes no difference to what comes out**: the reading, the score, the likely score and the chance of a spike go by size alone.
 - **Killing returns half of the unspent rent**, and nothing for the machines. The compute they gave is used up until next quarter.
@@ -459,8 +463,8 @@ From Q1 2023 you can build your way out of [the limit on renting](#the-limit-on-
 - You can own as many as you like, each ageing from its own arrival, and clusters can still be bought.
 - **Selling one works as it does for [a cluster](#selling-them)**, with the same second step, which also says if you'd have to turn customers away without it. The oldest goes first, whatever its size, as there's only room for one button.
 - The final score counts them at what they'd sell for. The valuation doesn't.
-- **Runs can be bigger than 32M once there's room for them.** The listed sizes go on to 100M, and the last step is always all that's left.
-- Build says what it costs now and later, when it arrives, what it gives next to what your customers needed last quarter, and what it leaves. It says so in red if the money left wouldn't stretch to the second payment. It joins the list of actions in Q1 2023 and goes once it's too late to order one.
+- **Runs can be bigger than 32M once there's room for them.** The listed sizes go on to 100M, and the last step is always the most that your cash and what's left allow.
+- Build says what it costs now and later, when it arrives, what it gives next to what your customers needed last quarter, and what it leaves. It says so in red if the money left wouldn't stretch to the second payment. If ordering bets the company, it says how much of the runway comes after that payment, as that's what the test counts. It joins the list of actions in Q1 2023 and goes once it's too late to order one.
 
 **They were left out before on purpose.** The spec for training runs and compute, [issue 43](https://github.com/barnabyg/aiStart/issues/43), ruled them out along with chip brands and power supply. Back then you could rent any amount, so they would only have been a bigger cluster. Now there's a limit to escape, and a stretch of the game that needs a bigger bet.
 

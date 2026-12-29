@@ -407,22 +407,23 @@ export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind
 
 /**
  * What's at work on a run: racks for the compute it rents, and as many of the company's own clusters and data centres as it
- * takes any from. `deal` says that some of the racks are the cloud giant's.
+ * takes any from. `deal` says whether the racks are all the cloud giant's, or only some of them. It's missing if none are.
  */
-export interface RunRoom { racks: number; owned: number; centres?: number; deal?: boolean }
+export interface RunRoom { racks: number; owned: number; centres?: number; deal?: "all" | "some" }
 
 export function roomFor(g: Game): RunRoom {
   const run = g.run!;
   // The cloud deal's racks look like any others that aren't the player's own.
   const others = rentedFor(run) + (run.byDeal ?? 0);
   const centres = run.byMachines ? centresAtWork(g, run.byMachines) : 0;
-  return { racks: others ? racksFor(others) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(centres && { centres }), ...(run.byDeal && { deal: true }) };
+  return { racks: others ? racksFor(others) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(centres && { centres }), ...(run.byDeal && { deal: run.rent ? "some" : "all" }) };
 }
 
 export function describeRoom({ racks, owned, centres = 0, deal }: RunRoom): string {
   const own = [owned && "machines", centres && `data centre${centres > 1 ? "s" : ""}`].filter((x) => x !== 0);
-  const others = deal ? "the cloud giant's racks" : "rented racks";
-  return `${own.length ? `Your own ${listed([...own, ...(racks ? [others] : [])])}` : others[0]!.toUpperCase() + others.slice(1)} at work on the run.`;
+  const others = racks ? [...(deal ? ["the cloud giant's racks"] : []), ...(deal === "all" ? [] : ["rented racks"])] : [];
+  const all = listed([...own, ...others]);
+  return `${own.length ? `Your own ${all}` : all[0]!.toUpperCase() + all.slice(1)} at work on the run.`;
 }
 
 /** The machines doing the work, beside the training curve. */

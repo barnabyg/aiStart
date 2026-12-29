@@ -22,7 +22,7 @@ import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, lif
 import { dealOver, offerLine, signedNews } from "./deal.ts";
 import { count, Live, still } from "./motion.ts";
 import { describeRoom, machineRoom, Office, officeFor, roomFor } from "./office.ts";
-import { biggestRaise, optionsAfterRun, sizesFor } from "./options.ts";
+import { biggestRaise, optionsAfterRun, sizeNear, sizesFor } from "./options.ts";
 import { leaves, rentLine, rentWords, trainLabel, unfinishedNews, whatItLeaves } from "./runs.ts";
 import { sceneFor } from "./scenes.ts";
 import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shortage.ts";
@@ -123,16 +123,16 @@ function start(seed: number) {
 
 // --- Choosing an action ---------------------------------------------------------------
 
-/** The sizes on the slider. They go as far as cash and machines will, unless the player has kept the machines on customers. */
+/** Whether machines can help to pay for a size, which they can unless the player has kept them on customers. */
+const helping = (kind: Job) => !machinesUnusable(game) && ui.machines[kind] !== false;
+
+/** The sizes on the slider. They go as far as cash and machines will. */
 const offered = (kind: Job) => {
-  const list = sizesFor(game, kind, !machinesUnusable(game) && ui.machines[kind] !== false);
+  const list = sizesFor(game, kind, helping(kind));
   return list.length ? list : [kind === "test" ? C.testMinSize : C.trainMinSize];
 };
 
-function chosenSize(kind: Job) {
-  const list = offered(kind);
-  return list.filter((s) => s <= ui[kind]).at(-1) ?? list[0]!;
-}
+const chosenSize = (kind: Job) => sizeNear(game, kind, helping(kind), ui[kind]);
 
 /** Whether the player's machines will work on what's chosen. */
 const usesMachines = (kind: Job, size = chosenSize(kind)) => onRun(game, size, ui.machines[kind]);

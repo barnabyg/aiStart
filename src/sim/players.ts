@@ -1061,7 +1061,7 @@ export interface Summary {
   years: Year[];
 }
 
-const middle = (all: number[]) => all.sort((a, b) => a - b)[Math.floor(all.length / 2)] ?? null;
+const middle = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)] ?? null;
 
 export function summarise(player: Player, games: number, from = 0): Summary {
   const scores: number[] = [];
@@ -1143,8 +1143,6 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     }
   }
   scores.sort((a, b) => a - b);
-  wrong.sort((a, b) => a - b);
-  signing.penalties.sort((a, b) => a - b);
   /** Added up over the years in which there was anything to sign. */
   const inAll = (what: "offers" | "signed" | "sales" | "fees") => years.filter((y) => y.offers).reduce((sum, y) => sum + y[what], 0);
   return {
@@ -1165,9 +1163,9 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     } : null,
     signing: signing.signed ? {
       turnedDown: 1 - inAll("signed") / inAll("offers"), ofSales: inAll("fees") / inAll("sales"), broken: signing.broken / signing.signed, games: signing.games / games,
-      penalty: signing.penalties[Math.floor(signing.penalties.length / 2)] ?? null, lost: signing.games ? signing.lost / signing.games : null,
+      penalty: middle(signing.penalties), lost: signing.games ? signing.lost / signing.games : null,
     } : null,
-    medianIfWrong: wrong[Math.floor(wrong.length / 2)] ?? null,
+    medianIfWrong: middle(wrong),
     years: years.map((y, i) => ({
       year: yearOf(4 * i + 1),
       affords: y.playing ? y.affords / y.playing : 0,

@@ -5,15 +5,15 @@
  */
 import { CONFIG as C } from "../sim/config.ts";
 import type { ProductId } from "../sim/config.ts";
-import { appetite, contracted, contractsIn, dealGave, limited, machinesWorked, needFor, poolLeft, promised, rentLimit, shortfall, turnedAwayInAll, wouldBreak } from "../sim/game.ts";
+import { appetite, contracted, contractsIn, dealGave, limited, machinesWorked, needFor, poolLeft, rentLimit, shortfall, toSpare, turnedAwayInAll, wouldBreak } from "../sim/game.ts";
 import type { Game, Shortfall } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { aboutToBreak, breaksLine, breaksWords, promisedFigure } from "./contracts.ts";
 import { dealView } from "./deal.ts";
 import { machinesLine, machinesView } from "./machines.ts";
-import { compute, money, percent, portion, quarterName } from "./format.ts";
+import { compute, either, money, percent, portion, quarterName } from "./format.ts";
 
-const rates = C.usageRates.map(percent).join(", ").replace(/, ([^,]*)$/, " or $1");
+const rates = either(C.usageRates.map(percent));
 const growth = percent(C.rentLimitGrowth);
 const warning = () => `From ${quarterName(C.usageFrom)} you can rent at most ${compute(C.rentLimit)} a quarter, for runs and customers together. That grows ${growth} a quarter. What the same sales need grows faster.`;
 const usageRule = `The same sales need ${rates} more. Nobody says which.`;
@@ -51,9 +51,8 @@ export function computeView(g: Game, selling = false, sellingCentre = false): st
     ${[inside, dealView(g), machinesLine(g, selling, sellingCentre)].filter(Boolean).join(" ")}</section>`;
   if (!limited(g)) return sheet(`<p class="quiet">${warning()}</p>`);
   const { share } = shortfall(g);
-  // A promise that's about to be broken takes no compute.
-  const given = promised(g) - wouldBreak(g).reduce((sum, c) => sum + c.size, 0), toWhom = promisedFigure(g);
-  const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(poolLeft(g) - given - needFor(g))}</b>`);
+  const toWhom = promisedFigure(g);
+  const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(toSpare(g))}</b>`);
   return sheet(`<dl>${figure(g.rented || dealGave(g) || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${toWhom ? `${figure("Promised", toWhom)} ` : ""}${figure(toWhom ? "Others needed" : "Customers needed", needed(g))} ${left}</dl>
     ${[aboutToBreak(g), `<p class="quiet">${rule(g)}</p>`].filter(Boolean).join(" ")}`);
 }

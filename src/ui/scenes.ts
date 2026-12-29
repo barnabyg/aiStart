@@ -19,7 +19,7 @@ export function sceneFor(cue: Cue): Scene {
     case "voice": return voice(cue.score);
     case "film": return film(cue.score);
     case "ahead": return ahead(cue.score, cue.rival);
-    case "lost": return lost(cue.rent);
+    case "lost": return lost(cue.rent, cue.deal);
     case "technique": return technique(cue.technique);
     case "launch": return launch(cue.product);
     case "coding": return coding(cue.product);

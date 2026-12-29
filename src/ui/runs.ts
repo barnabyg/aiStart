@@ -1,7 +1,7 @@
 /** What the player is told about the risks of a run before it starts, ending one early, and what a finished one shows. */
 import { CONFIG as C } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { betsCompany, booked, computePrice, killRefund, leap, rentFor, runway, sources, spikeChance } from "../sim/game.ts";
+import { betsCompany, booked, comingCentres, computePrice, killRefund, leap, rentFor, runway, sources, spikeChance, untilPaid } from "../sim/game.ts";
 import type { Game, Job, TrainingRun } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters, score } from "./format.ts";
 import { modelWord, onWhat } from "./modalities.ts";
@@ -43,8 +43,14 @@ export const leaves = (g: Game, cost: number) => leavesIn({ ...g, cash: g.cash -
 export function whatItLeaves(g: Game, size: number, machines = false, kind: Job = "train"): string {
   const after = booked(g, size, machines);
   if (kind === "test" || !betsCompany(g, size, machines)) return leavesIn(after);
-  return `<b class="bad">If it fails, the ${money(after.cash)} left lasts ${quarters(runway(after))}.</b>`;
+  // While a data centre is still to be paid for, it may only be a bet because of that, however long the runway sounds.
+  const left = runway(after), wait = untilPaid(after), yours = `your data centre${comingCentres(after).length > 1 ? "s" : ""}`;
+  const paying = !wait ? "" : left < wait ? `, so you couldn't pay for ${yours}` : `, ${ofThem(left - wait)} after paying for ${yours}`;
+  return `<b class="bad">If it fails, the ${money(after.cash)} left lasts ${quarters(left)}${paying}.</b>`;
 }
+
+/** How much of a runway comes after something that has to be paid for first: "just 1.1 of them". */
+export const ofThem = (left: number) => `${left.toFixed(1) === "0.0" ? "none" : `just ${left.toFixed(1)}`} of them`;
 
 /** What the button that kills a run says. */
 export const killChoice = (run: TrainingRun) => !run.rent
