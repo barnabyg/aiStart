@@ -14,6 +14,7 @@ import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./ch
 import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "./contracts.ts";
+import { engineersLine } from "./engineers.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, machinesInScore, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
@@ -614,12 +615,12 @@ const servingNote = () => {
 
 function products() {
   if (!game.products.length) return `<p class="quiet">Nothing on sale${everSold(game) ? "" : " yet"}.</p>`;
-  const spare = spareEngineers(game), full = game.products.length > ROOMY;
+  const full = game.products.length > ROOMY;
   // With a product's effort open, its own serving cost is on show and the room is needed. A long list needs all of it.
   if (ui.tuning && full) return productList();
   const serving = ui.tuning || (ui.retiring && full) ? "" : servingNote();
   return `${productList()}
-    <p class="quiet">${spreadLine(game)} ${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${serving}</p>`;
+    <p class="quiet">${spreadLine(game)} ${engineersLine(game)} ${serving}</p>`;
 }
 
 function side(from: Game) {
