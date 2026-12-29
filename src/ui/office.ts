@@ -3,7 +3,8 @@
  * `remarkFor` what people say; both use only what the player already knows, so the picture can't
  * hint at a hidden truth.
  */
-import { arrivedClusters, bestModel, centresAtWork, clustersAtWork, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
+import { CONFIG as C } from "../sim/config.ts";
+import { arrivedCentres, arrivedClusters, bestModel, centresAtWork, clustersAtWork, comingCentres, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { listed, people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
@@ -23,6 +24,9 @@ export interface OfficeView {
   owned: number;
   busy: number;
   coming: number;
+  /** Data centres that have arrived, and how far along each of those being built is, 0 to 1, in the order they were ordered. */
+  centres: number;
+  rising: number[];
   hasModel: boolean;
   leading: boolean;
   /** Revenue each quarter, as a share of the best one. Null until something has gone on sale. */
@@ -48,6 +52,7 @@ export function officeFor(g: Game): OfficeView {
     joining: g.arriving.researcher + g.arriving.engineer,
     racks: rented ? racksFor(rented) : 0,
     owned, busy: clustersAtWork(g), coming: g.clusters.length - owned,
+    centres: arrivedCentres(g).length, rising: comingCentres(g).map((c) => (g.quarter - c.ordered) / C.centreDelay),
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,
@@ -61,6 +66,7 @@ export function describeOffice(v: OfficeView): string {
     `Your ${v.moved ? "office" : "garage"}: you and ${people(v.staff, "colleague")} at work.`,
     v.racks ? `${people(v.racks, "rented server rack")} running.` : "",
     machinesOf(v),
+    centresOf(v),
     v.confidence === null ? "" : v.confidence === 3 ? "The board is content." : `${people(3 - v.confidence, "board member")} out of patience.`,
     v.mood === "fine" ? "" : "The lights are dim: money is short.",
   ].filter(Boolean).join(" ");
@@ -74,6 +80,13 @@ function machinesOf({ owned, busy, coming }: OfficeView): string {
   return "";
 }
 
+/** Its data centres, in words. */
+function centresOf({ centres, rising }: OfficeView): string {
+  const some = (n: number) => (n === 1 ? "A data centre" : `${n} data centres`);
+  if (centres) return `${some(centres)} of your own, lit up in the distance${rising.length ? `, and ${rising.length} more going up` : ""}.`;
+  return rising.length ? `${some(rising.length)} going up in the distance.` : "";
+}
+
 export interface Remark { who: "you" | "team" | "new" | "board"; text: string; cheer?: boolean }
 
 /** What someone says about what has just changed. */
@@ -84,6 +97,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
     if (!everSold(from) && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
+    if (arrivedCentres(to).length > arrivedCentres(from).length) return { who: "you", text: "You can see it from here!", cheer: true };
     if (from.clusters.some((c) => c.bought === from.quarter)) return { who: "you", text: "Mind the paint. They're ours." };
     return null;
   }
@@ -107,6 +121,9 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   if (to.scouting.length > from.scouting.length) return { who: "team", text: `I'd bet on ${to.scouting.at(-1)!.market}.` };
   if (to.clusters.length > from.clusters.length) return { who: "team", text: "Will it fit through the door?" };
   if (to.clusters.length < from.clusters.length) return arrivedClusters(to).length ? { who: "team", text: "Mind the cat!" } : { who: "you", text: "Who's going to tell the cat?" };
+  // It came with the field.
+  if (to.centres.length > from.centres.length) return { who: "team", text: "There's a cow in it." };
+  if (to.centres.length < from.centres.length) return { who: "team", text: arrivedCentres(to).length ? "Leave the cow." : "Who gets the cow?" };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
   if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
   return null;
@@ -180,7 +197,11 @@ export class Office {
       s.ctx.restore();
     };
     const LEFT = [-231, 44] as const, RIGHT = [257, 44] as const;
+    // Those that have arrived come first, so one keeps its place as it's finished.
+    const sites = [...Array<number>(v.centres).fill(1), ...v.rising].slice(0, SITES.length).map((built, i) => ({ built, i, at: SITES[i]! }));
 
+    // The furthest away first, and all of them behind the office.
+    for (const { built, i, at } of [...sites].sort((a, b) => a.at[1] - b.at[1])) aside(...at, () => dataCentre(s, t + i * 1.7, built));
     aside(...LEFT, () => (v.confidence === null ? vacant(s) : boardroom(s, v.confidence)));
     aside(...RIGHT, () => (v.racks || v.owned || v.coming ? serverRoom(s, t, v) : vacant(s)));
     this.mainRoom(s, t, cheering);
@@ -193,6 +214,7 @@ export class Office {
     if (dark > 0.1) {
       for (const [x, y] of SEATS.slice(0, v.staff + 1)) s.glow(x + 1, y + 0.2, 1, 30, "#bfe0ff", dark * 0.7);
       if (v.racks || v.owned) aside(...RIGHT, () => s.glow(1.9, 1.2, 1.2, 75, LIME, dark * 0.7));
+      for (const { built, at } of sites) if (built === 1) aside(...at, () => s.glow(0.7, 0.7, 0.2, 38, WARM, dark * 0.8));
     }
 
     if (!this.remark) return;
@@ -275,6 +297,56 @@ function vacant(s: Iso) {
     c.fillStyle = INK; c.font = "700 10px Archivo, sans-serif"; c.textAlign = "center";
     c.fillText("TO LET", 20, 11);
   });
+}
+
+/** Where data centres stand, in the sky above the server room. There's room for six, and any more go unseen. */
+const SITES: readonly (readonly [number, number])[] = [[178.5, -9], [225.5, -45], [303.5, -59], [163.5, -52], [278, -29], [314, 4]];
+
+/** A data centre a long way off, on the field it came with. `built` is how much of it is there, from 0 when it's ordered to 1, when its lights come on. */
+function dataCentre(s: Iso, t: number, built: number) {
+  const { ctx } = s;
+  const [w, d, h] = [2, 1.2, 0.85], lit = built === 1, FAR = 0.68;
+  ctx.save();
+  ctx.scale(FAR, FAR);
+  s.box(-0.5, -0.4, -0.15, w + 1.2, d + 1.1, 0.15, "#a9c58c");
+  if (built > 0) s.box(-0.1, -0.1, 0, w + 0.2, d + 0.2, 0.06, "#b4c0bd");
+  else {
+    // Tape round the grass, where it'll go.
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    s.poly([[0, 0, 0], [w, 0, 0], [w, d, 0], [0, d, 0]], "rgb(255 226 160 / 0.45)", "#b8643c");
+    ctx.restore();
+  }
+  // It goes up a floor's worth at a time, and only gets its colour and its lights at the end.
+  const up = h * built;
+  s.box(0, 0, 0.06, w, d, up, lit ? OURS : "#c3ccc8");
+  if (built > 0) for (const [face, x, long, seed] of [["left", 0, w, 0], ["right", w, d, 40]] as const) s.on(face, x, d, up + 0.06, (c) => {
+    const across = Math.round(long * 3), gap = (long * UNIT) / across;
+    for (let i = 0; i < across; i++) for (let j = 0; j < 2; j++) {
+      const y = up * UNIT - 9 - j * 8.5;
+      if (y < 1.5) continue;
+      c.fillStyle = !lit ? "#7f8f8a" : noise(seed + i * 7 + j * 3 + Math.floor(t * 0.8 + noise(i + j * 5 + seed) * 4) * 11) > 0.2 ? WARM : "#b98a52";
+      c.fillRect(i * gap + gap * 0.22, y, gap * 0.56, 5);
+    }
+  });
+  if (!lit) {
+    // The crane goes when the builders do.
+    const [mx, my] = [w + 0.35, 0.1], [x, y] = s.at(mx, my, 1.75), swing = Math.sin(t * 0.5) * 4;
+    s.box(mx - 0.06, my - 0.06, 0, 0.12, 0.12, 1.75, "#e3b53a");
+    ctx.beginPath();
+    ctx.moveTo(x + 9, y); ctx.lineTo(x - 34, y); ctx.moveTo(x, y - 7); ctx.lineTo(x - 34, y); ctx.moveTo(x, y - 7); ctx.lineTo(x + 9, y); ctx.moveTo(x, y); ctx.lineTo(x, y - 7);
+    ctx.moveTo(x - 24 + swing, y); ctx.lineTo(x - 24 + swing, y + 9);
+    ctx.stroke();
+    rect(ctx, x - 27 + swing, y + 9, 6, 4, CARD);
+  }
+  // The cow, from here.
+  const [cx, cy] = s.at(0.5, d + 0.4);
+  rect(ctx, cx - 4, cy - 6, 8, 4.5, PAPER);
+  rect(ctx, cx - 6.5, cy - 8, 3.5, 3.5, PAPER);
+  ctx.fillStyle = INK;
+  ctx.fillRect(cx - 1, cy - 6, 3, 2.5);
+  for (const leg of [-3.5, 2.5]) ctx.fillRect(cx + leg, cy - 1.5, 1.2, 2.5);
+  ctx.restore();
 }
 
 function boardroom(s: Iso, confidence: number) {
