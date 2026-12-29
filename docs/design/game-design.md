@@ -627,7 +627,7 @@ Measured with the player that sells them, against the careful player it's based 
 |---|---|---|---|
 | Selling agents compared with leaving them alone, careful player | Higher median, by no more than 1.5 times | 1.07–1.08 times: 174,100–176,600 against 163,300–164,200 | Met |
 | Lost | No target was set | 5.7–5.8%, the same as without them | |
-| Launches them as soon as it can * | In nearly every game | In 79–80% of all games. Nine in ten of those launch in Q1 2024 | Met |
+| Launches them as soon as it can * | In nearly every game that lasts until then | In every one of the 79–80% of games in which it could, within a quarter. Nine in ten of those launch in Q1 2024 | Met |
 
 - **They fill the pool.** The player turns customers away in 23–25% of the quarters of 2025 and 48–53% of those of 2026. Without agents it's 8–9% and 18–19%.
 - **It matters when to stop.** A player that never takes them off sale has a lower median than one that never sells them: 153,400 against 164,500, on 1,000 games.
