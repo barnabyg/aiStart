@@ -314,8 +314,10 @@ test("the players that play the whole game use research, products, updates and r
     assert.deepEqual([...used].sort(), ["high effort", ...TECHNIQUE_IDS].sort(), name);
     assert.deepEqual([...sold].sort(), [...products].sort(), name);
     assert.ok(updates > 0, `${name} should update a model`);
-    // Those with only text to train should usually last. For the others that waits for ticket 66, but enough have to for the check above to mean something.
-    assert.ok(lasted > (products.length > MODALITIES.text.products.length ? 10 : 40), `${name} should last: ${lasted} of 50`);
+    // All of them should usually last. Those with more than text to train don't always since the game went on to 2026, which is for ticket 66
+    // to mend: 36 do with images and 22 with everything. Until then these limits only keep that from getting much worse.
+    const least = name === "tries everything" ? 15 : name === "adds images" ? 30 : 40;
+    assert.ok(lasted > least, `${name} should last: ${lasted} of 50`);
   }
 });
 
