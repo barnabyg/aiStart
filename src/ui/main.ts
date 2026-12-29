@@ -2,8 +2,8 @@ import "./styles.css";
 import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
-  apply, arrivedCentres, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, comingCentres, consultFee, consultIncome, dealOnOffer, effectiveSize, engineerBoost, everSold, finalScore,
-  FOCUS_COST, frontierAt, fullShare, isFinished, machineCompute, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, onSale, pastItsUse, projectLimit,
+  apply, arrivedCentres, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, comingCentres, consultFee, consultIncome, dealOnOffer, effectiveSize, engineerBoost, everSold, feesPaid, finalScore,
+  FOCUS_COST, frontierAt, fullShare, isFinished, machineCompute, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, offerNow, onSale, pastItsUse, projectLimit,
   projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
@@ -13,6 +13,7 @@ import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLa
 import { evidenceBoard, evidenceTable, legend, marker, revenueChart } from "./charts.ts";
 import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
+import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, promiseInClosing, servedNews, whoAsks } from "./contracts.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, machinesInScore, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
@@ -28,7 +29,7 @@ import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shor
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { companyNote, dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
-import { appetiteLine, computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "./usage.ts";
+import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "./usage.ts";
 
 type Pick = keyof typeof FOCUS_COST;
 
@@ -44,11 +45,12 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "buy", name: "Buy", blurb: "Own machines to train or serve" },
   { id: "build", name: "Build", blurb: "A data centre, a year from now" },
   { id: "deal", name: "Cloud deal", blurb: "Compute for part of the company" },
+  { id: "sign", name: "Sign", blurb: "Promise compute to a big customer" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
 ];
 
 /** The actions there are to choose from now. Most are always there, but an offer is only while it lasts. */
-const actionsNow = () => ACTIONS.filter(({ id }) => (id === "deal" ? dealOnOffer(game) : id === "build" ? canBuild(game) : true));
+const actionsNow = () => ACTIONS.filter(({ id }) => (id === "deal" ? dealOnOffer(game) : id === "build" ? canBuild(game) : id === "sign" ? canSign(game) : true));
 
 document.title = `AI Start: ${yearOf(1)}–${lastYear()}`;
 
@@ -228,6 +230,7 @@ function consequence(id: Pick): string {
     case "buy": return `${buyLine(game)} ${whatBuyingLeaves(game)}`;
     case "build": return `${buildLine(game, ui.centre)} ${whatOrderingLeaves(game, ui.centre)}`;
     case "deal": return offerLine(game);
+    case "sign": return `${contractLine(game)} ${offerNow(game) ? signingTurnsAway(game) : ""}`;
     case "raise": {
       if (roundClosed(game)) {
         const past = listed(game.rounds.map((r) => `${money(r.amount)} in ${quarterName(r.quarter)}`));
@@ -237,7 +240,7 @@ function consequence(id: Pick): string {
       const round = game.rounds.length + 1;
       const due = game.quarter + C.boardGrace;
       return `Round ${round} of ${C.rounds}. You'd keep ${percent(stakeAfterRaise(game, amount))} of the company.
-        ${due > C.quarters ? "The game ends before the board would hold you to a new target." : `From ${quarterName(due)}, the board expects ${money(boardTargetIfRaised(game))} revenue a quarter. Three misses in a row and you're out.`}${game.history.at(-1)?.turnedAway ? " Investors go by the sales you made, so turning customers away last quarter means a lower price." : ""}${managersNote(round)}`;
+        ${due > C.quarters ? "The game ends before the board would hold you to a new target." : `From ${quarterName(due)}, the board expects ${money(boardTargetIfRaised(game))} revenue a quarter. Three misses in a row and you're out.`}${game.history.at(-1)?.turnedAway ? " Investors go by the sales you made, so turning customers away last quarter means a lower price." : ""}${investorsIgnore(game)}${managersNote(round)}`;
     }
   }
 }
@@ -313,6 +316,7 @@ function controls(id: Pick, from: Game): string {
       const note = clusterPriceNote(game);
       return note && `<p class="quiet">${note}</p>`;
     }
+    case "sign": return whoAsks(game) && `<p class="quiet">${whoAsks(game)}</p>`;
     case "build": return `<div role="radiogroup" aria-label="Compute a quarter">${radios("centre", C.centreSizes.map(String), String(ui.centre), centreLabel)}</div>`;
     case "raise": {
       return roundClosed(game) ? "" : `<label class="slider"><span>Amount</span><input type="range" id="raise" data-slider="raise" min="250" max="${biggestRaise(game)}" step="50" value="${chosenRaise()}" aria-valuetext="${money(chosenRaise())}"/><output id="amount">${money(chosenRaise())}</output></label>`;
@@ -347,6 +351,7 @@ function confirmLabel(id: Pick): string {
     case "buy": return `Buy a cluster for ${money(clusterPrice(game))}`;
     case "build": return buildLabel(game, ui.centre);
     case "deal": return `Sign for ${percent(C.dealShare)} of the company`;
+    case "sign": return offerNow(game) ? `Sign for ${money(offerNow(game)!.fee)} a quarter` : "Sign";
     case "raise": return `Raise ${money(chosenRaise())}`;
   }
 }
@@ -374,7 +379,7 @@ function act(a: Action) {
   // A signed deal is off the list of actions and into the view of compute.
   place = a.type === "setEffort" ? `effort-${a.product}` : { endQuarter: "end", retire: "products", deal: "compute", sell: game.clusters.length ? "sell" : "act-buy", sellCentre: arrivedCentres(game).length ? "sell-centre" : canBuild(game) ? "act-build" : "act-buy" }[a.type as string] ?? `act-${a.type}`;
   // Scouting has nowhere else to show its answer, so it stays open even when the focus is gone.
-  if (a.type === "endQuarter" || a.type === "deal" || (!game.focus && a.type !== "scout")) ui.open = null;
+  if (a.type === "endQuarter" || a.type === "deal" || a.type === "sign" || (!game.focus && a.type !== "scout")) ui.open = null;
   if (a.type === "endQuarter") {
     ui.managing = null;
     ui.machines = {};
@@ -430,11 +435,12 @@ function describe(a: Action, before: Game): string {
     case "build": return orderedNews(game);
     case "sellCentre": return soldCentreNews(before);
     case "deal": return signedNews(game);
+    case "sign": return contractNews(game);
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
     case "kill": return runNews();
     case "endQuarter": {
       const h = game.history.at(-1)!;
-      const board = game.board && before.board && game.board.confidence < before.board.confidence ? " The board is unhappy: revenue missed its target." : "";
+      const board = game.board && before.board && game.board.confidence < before.board.confidence ? ` The board is unhappy: revenue missed its target${feesPaid(game) ? ", even with what contracts paid" : ""}.` : "";
       const news = takeoffNews(before, game);
       const takeoff = news && ` <b class="takeoff">${news}</b>`;
       const opening = openingNews(before, game);
@@ -443,19 +449,21 @@ function describe(a: Action, before: Game): string {
       const managers = quarterFocus(game) > quarterFocus(before) ? ` Your managers have started, so you now get ${inWords(quarterFocus(game))} focus a quarter.` : "";
       const over = dealOver(before, game);
       const deal = over && ` <b>${over}</b>`;
+      const served = servedNews(game);
       const net = h.cash + (h.paidOnArrival ?? 0) - before.cash + burn(before);
       const gigs = consultIncome(before);
       // Running costs only: experiments, training, launches and scouting are one-off spending.
       // What machines saved is in `net` already, and shown on its own.
       const profit = net + gigs - burn(before);
       return `<b>${quarterName(h.quarter)} closed.</b> <span class="ledger"><span class="down">${signed(-burn(before))} costs</span>
-        ${h.revenue ? `<span class="up">${signed(net - h.saved - (h.savedByDeal ?? 0))} net sales</span>` : ""}
+        ${h.revenue ? `<span class="up">${signed(net - h.saved - (h.savedByDeal ?? 0) - feesLeft(game))} net sales</span>` : ""}
+        ${feesLines(game)}
         ${h.savedByDeal ? `<span class="up">${signed(h.savedByDeal)} saved by the cloud deal</span>` : ""}
         ${h.saved ? `<span class="up">${signed(h.saved)} saved by machines</span>` : ""}
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
         ${paidLine(game)}
-        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${turnedAwayNews(game)}${arrived && ` <b class="takeoff">${arrived}</b>`}${takeoff}${opened}${deal}${managers}${board}`;
+        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${[brokenNews(game), turnedAwayNews(game)].filter(Boolean).join(" ")}${arrived && ` <b class="takeoff">${arrived}</b>`}${takeoff}${opened}${deal}${served && ` ${served}`}${managers}${board}`;
     }
     default: return "";
   }
@@ -513,13 +521,14 @@ function drawBoards(from = game) {
 
 function actions(from: Game) {
   const row = ({ id, name, blurb }: (typeof ACTIONS)[number]) => {
+    if (id === "sign") blurb = offerBlurb(game) || blurb;
     const open = ui.open === id;
     const cost = FOCUS_COST[id];
     const nothingToSell = id === "launch" && !unsold(game).length;
     const dim = game.focus < cost
       || (id === "launch" && unsold(game).every((product) => blocked(game, { type: "launch", product })))
       || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
-      || ((id === "update" || id === "buy" || id === "deal" || id === "raise") && blocked(game, chosenAction(id)))
+      || ((id === "update" || id === "buy" || id === "deal" || id === "sign" || id === "raise") && blocked(game, chosenAction(id)))
       || (id === "build" && C.centreSizes.every((size) => blocked(game, { type: "build", size })));
     const done = id !== "test" && pastItsUse(game, id);
     const why = open ? blocked(game, chosenAction(id)) : null;
@@ -637,7 +646,7 @@ function side(from: Game) {
     <section class="sheet"><div class="head"><h2>Against the best rival</h2>${several ? "" : `<small>${growth}</small>`}</div>
       ${several ? againstRivals(game, from) : bar("theirs", rival, frontierAt(from.quarter, modality), "Rival") + (model ? bar("yours", model.score, bestModel(from, modality)?.score ?? 0, "You") : "")}
       <p class="quiet">${several ? `<b>${MODALITIES[modality].name}:</b> rival ${growth}. ` : ""}${several && crowded && lifts ? "" : about}${lifts && ` ${lifts}`}</p></section>
-    <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
+    <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter${feesPaid(game) ? `, and ${money(feesPaid(game))} from contracts` : ""}</small></p>` : ""}</div>
       ${products()}
       ${everSold(game) && !(choosing && full) ? revenueChart(game, from, selling === PRODUCT_IDS.length ? 44 : crowded ? 50 : undefined) : ""}
       ${choosing || full || (crowded && !waiting) ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
@@ -670,7 +679,7 @@ function render() {
 
 /** Runs the cash figure through what happened to it: at the end of a quarter, costs, then sales, then any second payment on a data centre. */
 function countCash(from: Game) {
-  const closed = game.history.length > from.history.length && game.revenue > 0;
+  const closed = game.history.length > from.history.length && (game.revenue > 0 || feesPaid(game) > 0);
   const paid = game.history.at(-1)?.paidOnArrival;
   const stops = [from.cash, ...(closed ? [from.cash - burn(from)] : []), ...(closed && paid ? [game.cash + paid] : []), game.cash];
   const el = app.querySelector<HTMLElement>("#cash")!;
@@ -831,14 +840,14 @@ function openEnding() {
   const title = { finished: `You made it to the end of ${lastYear()}`, bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
-    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>.${machinesInScore(game)} For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
-    bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have.${centreInClosing(game)} Your share is worth nothing.`,
+    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>.${machinesInScore(game)}${feesInScore(game)} For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
+    bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have.${centreInClosing(game)}${promiseInClosing(game)} Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];
   // The keyboard starts at the title. Starting at the button would scroll past the score to reach it.
   show("letter ending", `<div class="cols"><div><h2 id="ending" tabindex="-1" autofocus>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
-    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}${usageTruth(game)}${turnedAwayTruth(game)}</dl>
+    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}${usageTruth(game)}${turnedAwayTruth(game)}${contractsTruth(game)}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
     <div>${boardViews(game, ui.modality, "reveal")}<p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);

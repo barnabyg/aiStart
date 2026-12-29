@@ -1,6 +1,6 @@
 /** What the player could do with what they have, which is told after a run that came to nothing. Facts only: which of them to choose is up to the player. */
 import { CONFIG as C } from "../sim/config.ts";
-import { arrivedCentres, arrivedClusters, blocked, centreResale, consultFee, FOCUS_COST, limited, machinesUnusable, maxRaise, poolLeft, rentFor, resalePrice, roundClosed } from "../sim/game.ts";
+import { arrivedCentres, arrivedClusters, blocked, centreResale, consultFee, FOCUS_COST, limited, machinesUnusable, maxRaise, poolLeft, promised, rentFor, resalePrice, roundClosed } from "../sim/game.ts";
 import type { Game, Job } from "../sim/game.ts";
 import { compute, money } from "./format.ts";
 
@@ -10,11 +10,13 @@ const HUGE_SIZES = [40000, 50000, 64000, 80000, 100000];
 
 /**
  * The sizes there are to choose from that the player can get and pay for today, with their machines' help or without.
- * Empty if there are none. Once compute is limited, the last is all that's left of it if they can pay for that.
+ * Empty if there are none. Once compute is limited, the last is all that's left of it if they can pay for that. While
+ * anything is promised to big customers, the most that keeps every promise is one of them too.
  */
 export function sizesFor(g: Game, job: Job, machines: boolean): number[] {
   const most = Math.floor(poolLeft(g));
-  const sizes = limited(g) ? [...[...SIZES, ...HUGE_SIZES].filter((s) => s < most), most] : SIZES;
+  const keeps = promised(g) ? [Math.floor(most - promised(g))] : [];
+  const sizes = limited(g) ? [...new Set([...SIZES, ...HUGE_SIZES, ...keeps, most])].filter((s) => s <= most).sort((a, b) => a - b) : SIZES;
   return sizes.filter((s) => s >= (job === "test" ? C.testMinSize : C.trainMinSize) && rentFor(g, s, machines) <= g.cash);
 }
 

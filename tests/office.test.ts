@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
 import type { Market, ProductId, Strength } from "../src/sim/config.ts";
-import { apply, blocked, effectiveSize, newGame } from "../src/sim/game.ts";
+import { apply, blocked, effectiveSize, newGame, offerNow, poolLeft, wouldBreak } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
 import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLabel, orderedNews, paidLine, soldCentreNews, whatOrderingLeaves } from "../src/ui/centres.ts";
+import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, promiseInClosing, servedNews, whoAsks } from "../src/ui/contracts.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
-import { appetiteLine, computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
+import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { cuesFor } from "../src/ui/milestones.ts";
 import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
@@ -650,6 +651,128 @@ test("nothing said about the deal depends on how fast usage grows", () => {
     return [offerLine({ ...g, deal: null }), computeView(g, true), buyLine(g), rentLine(g, 5000, true), savingOn(g, 5000, true), whatItLeaves(g, 9000), turnsAway(g, 12000)];
   };
   assert.deepEqual(said(0.06), said(0.14));
+});
+
+/** A company in some quarter that sold $8.00M through the API last quarter, for 2.50M of compute, and has a model good enough for anyone. */
+const offered = (quarter = 30, more: Partial<Game> = {}): Game => ({
+  ...needing(owning(quarter, 8000), 1.25, 2500), stake: 0.4, cash: 1e5, focus: 9,
+  models: [{ modality: "text", family: "Attention", score: 99, margin: 2, quarter: 1, techniques: [] }],
+  secret: { ...newGame(1).secret, capabilities: [60] }, ...more,
+});
+type Terms = [customer: string, size: number, fee: number, signed: number, last: number];
+/** The same company with contracts signed. */
+const promisedTo = (g: Game, ...contracts: Terms[]): Game => ({
+  ...g, contracts: contracts.map(([customer, size, fee, signed, last]) => ({ customer, size, fee, signed, quarters: last - signed + 1, score: 0 })),
+});
+const HALFWAY: Terms = ["Halfway Airlines", 2000, 3000, 29, 32], LIDS: Terms = ["The Museum of Lids", 1000, 900, 30, 31];
+
+test("Sign is offered from Q1 2023, and goes in the last quarter once there's nothing left to sign", () => {
+  assert.deepEqual([24, 25, 40].map((q) => canSign(offered(q))), [false, true, true]);
+  assert.deepEqual([30, 40].map((q) => canSign(apply(offered(q), { type: "sign" }))), [true, false]);
+});
+
+test("Sign says who's asking, what it pays, the compute it takes next to what's left, how long it lasts and what breaking it costs", () => {
+  const g = offered();
+  assert.equal(offerBlurb(g), "$2.00M a quarter for 2.55M of compute");
+  assert.equal(plain(whoAsks(g)), "Marrow and Pip Grocery is asking. It wants to know why people buy one onion.");
+  assert.equal(plain(contractLine(g)), "It pays $2.00M a quarter for 2.55M of compute, for two quarters, this one to Q3 2024. It wants a text model that scores at least 53. You have 9.27M of compute left, and your other customers needed 2.50M last quarter. Renting 2.55M costs $1.42M today. If a quarter ends without enough left for all of it, you've broken the contract: you get no fee, pay $4.00M and lose the rest. You can't end it early. The board counts fees as sales, but investors ignore them, as they won't last.");
+  assert.match(plain(contractLine(promisedTo(g, HALFWAY))), /You have 9\.27M of compute left, with 2\.00M of it promised already, and/);
+  assert.equal(contractNews(apply(g, { type: "sign" })), "You've signed. Marrow and Pip Grocery pays $2.00M a quarter for 2.55M of compute, to the end of Q3 2024.");
+  // The end of the game cuts it short, and only then.
+  for (const quarter of [37, 38, 39, 40]) {
+    const offer = offerNow(offered(quarter))!, left = CONFIG.quarters - quarter + 1;
+    const says = contractLine(offered(quarter));
+    assert.equal(/when the game ends|as the game then ends/.test(says), left === 1 || offer.quarters > left, `${quarter}`);
+  }
+  assert.match(contractLine(offered(40)), /for this quarter only, as the game then ends/);
+});
+
+test("Sign says why there's nothing to sign, and warns when there isn't the compute", () => {
+  const signed = apply(offered(), { type: "sign" });
+  assert.deepEqual([offerBlurb(signed), whoAsks(signed), contractLine(signed)], ["", "", "You've signed this quarter's offer. There'll be another in Q3 2024."]);
+  assert.equal(signingTurnsAway(offered()), "");
+  const left = (compute: number) => { const g = offered(); return plain(signingTurnsAway({ ...g, rented: poolLeft(g) - compute })); };
+  assert.equal(left(2551), "There isn't enough compute left for it this quarter, so you'd break it at once.");
+  assert.equal(left(2552 + 1250), "Turns away 50% of customers and about $4.00M of sales, by last quarter's figures.");
+  assert.equal(left(2552 + 2501), "");
+});
+
+test("the view of compute shows what's promised only while a contract is running, in no more than a line", () => {
+  const g = offered(), view = (g: Game) => plain(computeView(g));
+  assert.doesNotMatch(view(g), /romised/);
+  assert.match(view(promisedTo(g, HALFWAY)), /^Compute Pool 9\.27M Promised 2\.00M Customers needed 2\.50M To spare 4\.77M Promised to Halfway Airlines until Q4 2024\. You can rent 9\.27M/);
+  const two = promisedTo(g, HALFWAY, LIDS);
+  assert.match(view(two), /Promised 3\.00M .* To spare 3\.77M Promised to two big customers until Q4 2024\./);
+  assert.match(computeView(two), /tabindex="0" role="note" aria-label="Halfway Airlines: 2\.00M to Q4 2024, for \$3\.00M a quarter\. The Museum of Lids: 1\.00M to Q3 2024, for \$900k a quarter"/);
+  // The oldest is served first, and one that will be broken takes no compute.
+  const short = { ...two, rented: poolLeft(two) - 2500 };
+  assert.match(view(short), /Promised 2\.00M .* You're about to break the contract with The Museum of Lids, for \$1\.80M\./);
+  assert.doesNotMatch(view({ ...two, quarter: 33 }), /romised/, "both are over");
+});
+
+test("Train and Experiment say whose contract a run would break and what that costs, before customers are turned away or with nobody else to serve", () => {
+  const g = promisedTo(offered(), HALFWAY, LIDS), left = Math.floor(poolLeft(g));
+  assert.equal(turnsAway(g, 1000), "Leaves enough for every customer, by last quarter's figures.");
+  assert.equal(plain(turnsAway(g, left - 2000)), "Breaks the contract with The Museum of Lids, which costs $1.80M and the rest of its fees. Turns away all your customers and about $8.00M of sales, by last quarter's figures.");
+  assert.match(plain(turnsAway(g, left)), /^Breaks the contracts with Halfway Airlines and The Museum of Lids, which costs \$7\.80M and the rest of their fees\./);
+  assert.equal(turnsAwayWords(g, left), ", breaks the contracts with Halfway Airlines and The Museum of Lids, turns away 100% of customers");
+  const alone = { ...g, products: [], history: [] };
+  assert.deepEqual([turnsAway(alone, 1000), plain(turnsAway(alone, left))], ["", "Breaks the contracts with Halfway Airlines and The Museum of Lids, which costs $7.80M and the rest of their fees."]);
+  // The most that keeps every promise is one of the sizes to choose from, and one more would be allowed.
+  const sizes = sizesFor(g, "test", false);
+  assert.ok(sizes.includes(left - 3000));
+  assert.deepEqual([left - 3000, left - 2999].map((size) => wouldBreak(g, size).length), [0, 1]);
+  assert.equal(blocked(g, { type: "test", family: "Attention", size: left }), null);
+  assert.deepEqual(sizes, [...new Set(sizes)].sort((a, b) => a - b));
+});
+
+test("selling machines or a data centre says if it would break a contract", () => {
+  const g = promisedTo({ ...offered(30), clusters: [{ bought: 29 }] }, HALFWAY);
+  assert.doesNotMatch(whatSellingLeaves(g), /Breaks/);
+  assert.match(plain(whatSellingLeaves({ ...g, rented: poolLeft(g) - 250 - 1900 })), /Breaks the contract with Halfway Airlines, which costs \$6\.00M and the rest of its fees\. You can't undo it\.$/);
+});
+
+test("a quarter's summary says what contracts paid, what serving them cost, and which were broken or have run their course", () => {
+  const g = promisedTo(offered(), HALFWAY, LIDS), end: Action = { type: "endQuarter" };
+  const ends = apply(g, end), h = ends.history.at(-1)!;
+  assert.match(plain(feesLines(ends)), /^\+\$3\.90M from contracts −\$1\.\d\dM serving them$/);
+  assert.equal(feesLeft(ends), h.contracts!.fees - h.contracts!.cost);
+  assert.deepEqual([brokenNews(ends), servedNews(ends)], ["", ""]);
+  assert.equal(servedNews(apply(ends, end)), "The contract with The Museum of Lids is over, and nobody had to call a lawyer.");
+  const broke = apply({ ...g, rented: poolLeft(g) - 2500 }, end);
+  assert.equal(plain(brokenNews(broke)), "You hadn't the compute you'd promised, and broke the contract with The Museum of Lids. That cost $1.80M.");
+  assert.match(plain(feesLines(broke)), / −\$1\.80M for breaking a promise$/);
+  assert.equal(brokenNews(apply(broke, end)), "", "it's only news once");
+  const plainQuarter = apply(offered(), end);
+  assert.deepEqual([feesLines(plainQuarter), feesLeft(plainQuarter), brokenNews(plainQuarter), servedNews(plainQuarter), investorsIgnore(plainQuarter), feesInScore(plainQuarter)], ["", 0, "", "", "", ""]);
+  assert.match(investorsIgnore(ends), /Investors ignore the \$3\.90M that contracts paid last quarter/);
+  // The bars show both, as the board counts both.
+  assert.match(revenueChart(ends), /revenue \$[\d.]+M, contracts \$3\.90M, cash/);
+  assert.equal(revenueChart(ends).match(/class="rev fees /g)!.length, 1);
+});
+
+test("the end screen says what contracts paid in all, how many were broken and what that cost, and whether one finished the company", () => {
+  const g = promisedTo(offered(39), ["Halfway Airlines", 2000, 3000, 38, 40], ["The Museum of Lids", 1000, 900, 39, 40]), end: Action = { type: "endQuarter" };
+  const kept = apply(apply(g, end), end);
+  assert.equal(plain(contractsTruth(kept)), "Contracts Signed 2, which paid $7.80M. Broke none");
+  assert.match(feesInScore(kept), /\$3\.90M that contracts paid last quarter, but it adds nothing to what the company is worth/);
+  assert.equal(contractsTruth(apply(g, end)), "", "not while there's still a game to play");
+  assert.equal(contractsTruth(apply(offered(40), end)), "", "nobody signed anything");
+  const broke = apply({ ...g, cash: 100, products: [], researchers: 30, rented: poolLeft(g) - 2500 }, end);
+  assert.equal(broke.outcome, "bankrupt");
+  assert.equal(plain(contractsTruth(broke)), "Contracts Signed 2, which paid $3.00M. Broke 1, which cost $1.80M");
+  assert.equal(promiseInClosing(broke), " That was after $1.80M for breaking the contract with The Museum of Lids.");
+  assert.equal(promiseInClosing({ ...kept, outcome: "bankrupt" }), "");
+});
+
+test("nothing said about contracts depends on how fast usage grows, or tells of an offer still to come", () => {
+  const said = (change: Partial<Game["secret"]>) => {
+    const made = promisedTo(offered(32), HALFWAY), g: Game = { ...made, secret: { ...made.secret, ...change } };
+    return [offerBlurb(g), whoAsks(g), contractLine(g), signingTurnsAway(g), computeView(g, true), turnsAway(g, 7000), turnsAwayWords(g, 7000), sizesFor(g, "train", false), contractLine(apply(g, { type: "sign" }))];
+  };
+  const { offers } = newGame(1).secret, now = 32 - CONFIG.offersFrom;
+  assert.deepEqual(said({ usageRate: 0.06 }), said({ usageRate: 0.14 }));
+  assert.deepEqual(said({ offers: offers.map((o, i) => (i > now ? newGame(2).secret.offers[i]! : o)) }), said({}));
 });
 
 test("the end screen says how fast usage grew, unless the game ended before it did", () => {
