@@ -334,16 +334,20 @@ function drawRacks(s: Iso, t: number, racks: number, x: number, led: string, lit
 export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind";
 
 /** What's at work on a run: racks for the compute it rents, and as many of the company's own clusters as it takes any from. */
-export interface RunRoom { racks: number; owned: number }
+/** `deal` says that some of the racks are the cloud giant's. */
+export interface RunRoom { racks: number; owned: number; deal?: boolean }
 
 export function roomFor(g: Game): RunRoom {
   const run = g.run!;
-  const rented = rentedFor(run);
-  return { racks: rented ? racksFor(rented) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0 };
+  // The cloud deal's racks look like any others that aren't the player's own.
+  const others = rentedFor(run) + (run.byDeal ?? 0);
+  return { racks: others ? racksFor(others) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(run.byDeal && { deal: true }) };
 }
 
-export const describeRoom = ({ racks, owned }: RunRoom) =>
-  `${!owned ? "Rented racks" : racks ? "Your own machines and rented racks" : "Your own machines"} at work on the run.`;
+export const describeRoom = ({ racks, owned, deal }: RunRoom) => {
+  const others = deal ? "the cloud giant's racks" : "rented racks";
+  return `${!owned ? others[0]!.toUpperCase() + others.slice(1) : racks ? `Your own machines and ${others}` : "Your own machines"} at work on the run.`;
+};
 
 /** The machines doing the work, beside the training curve. */
 export function machineRoom({ racks, owned }: RunRoom, mood: () => RunMood): Scene {

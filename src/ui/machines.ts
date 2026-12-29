@@ -1,6 +1,6 @@
 /** What the player is told about machines of their own: what buying some would mean, and what those they have cost and save. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherWouldSave, anotherWouldServe, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedOnServing, sources, upkeep, usageSeen } from "../sim/game.ts";
+import { anotherWouldSave, anotherWouldServe, apply, arrivedClusters, betterOnRun, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextToSell, resalePrice, runway, savedByDeal, savedOnServing, sources, upkeep, usageSeen } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
 import { compute, money, people, percent, quarterName, quarters } from "./format.ts";
 import { leavesIn } from "./runs.ts";
@@ -14,9 +14,11 @@ export function buyLine(g: Game): string {
   if (g.quarter === C.quarters) return "Machines arrive the quarter after you buy them.";
   const more = anotherWouldSave(g);
   // Those still on their way count here, as another would arrive no sooner.
-  const covered = savedOnServing({ ...g, quarter: g.quarter + 1 }) > 0;
+  const next = { ...g, quarter: g.quarter + 1 };
+  const covered = savedOnServing(next) > 0;
   const saves = more ? `At last quarter's sales it would save ${covered ? "another " : ""}${money(more)} a quarter.`
     : covered ? "At last quarter's sales it would save nothing more, as the machines you've bought cover it all."
+    : savedByDeal(next) ? "At last quarter's sales it would save nothing while the cloud deal lasts, as that covers it all."
     : "Nothing you sell earned anything last quarter, so it would save nothing yet.";
   const serves = anotherWouldServe(g);
   const wins = serves ? `It would also serve customers you'd have to turn away, worth ${money(serves)} of sales a quarter.` : "";
@@ -24,17 +26,21 @@ export function buyLine(g: Game): string {
 }
 
 /** Whether machines will work on an experiment or a run of this size: as the player chose, or until they do, wherever saves more. */
-export const onRun = (g: Game, size: number, chosen?: boolean) => !machinesUnusable(g) && (chosen ?? betterOnRun(g, size));
+export const onRun = (g: Game, size: number, chosen?: boolean) => !machinesUnusable(g) && !noNeed(g, size) && (chosen ?? betterOnRun(g, size));
+
+/** Why there's nothing to choose for an experiment or a run of this size, if the cloud deal has compute enough for all of it. Otherwise empty. */
+export const noNeed = (g: Game, size: number) => (sources(g, size).deal === size ? "The cloud deal can do this without your machines, so they stay on customers." : "");
 
 /** One side of the choice between using machines and leaving them on customers, with all it would save. Two short lines, so both sides fit next to each other. */
 export function savingOn(g: Game, size: number, use: boolean): string {
   const { run, customers } = machinesWouldSave(g, size);
-  const free = freeCompute(g);
+  const free = freeCompute(g), { deal, own } = sources(g, size);
+  // The cloud deal does what it can before them.
+  const rest = size - deal;
   // What the job doesn't need still serves, which counts here too.
-  const doing = size < free && customers ? `Save ${money(run)}, serving too` : `Do ${size > free ? compute(free) : "it all"}, save ${money(run)}`;
+  const doing = rest < free && customers ? `Save ${money(run)}, serving too` : `Do ${rest > free ? compute(free) : deal ? "the rest" : "it all"}, save ${money(run)}`;
   if (use) return `<b>Use your machines</b> <small>${doing}</small>`;
   // What's too big to rent needs some of them whatever the player would rather.
-  const { own } = sources(g, size);
   const saves = !own ? `Save ${customers ? money(customers) : "nothing"} on serving` : own === free ? "The run needs them all" : `All but ${compute(own)}, save ${money(customers)}`;
   return `<b>Leave on customers</b> <small>${saves}</small>`;
 }
