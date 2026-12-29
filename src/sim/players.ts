@@ -885,11 +885,17 @@ export interface Summary {
   idleAfterLaunch: number | null;
   /** The share in which they used none except on gigs. */
   noWorkAfterLaunch: number | null;
+  /** Of the games that finish, the share in which customers were turned away in some quarter of the last two years, and in every one. Null if none do. */
+  turnsAway: { some: number; always: number } | null;
+  /** The median score of the games in which it had settled on a weaker architecture for text by the time compute was limited. Null if there were none. */
+  medianIfWrong: number | null;
   years: Year[];
 }
 
 export function summarise(player: Player, games: number, from = 0): Summary {
   const scores: number[] = [];
+  const wrong: number[] = [];
+  const away = { some: 0, always: 0 };
   const count = { bankrupt: 0, ousted: 0, finished: 0 };
   let chose = 0;
   let right = 0;
@@ -898,8 +904,10 @@ export function summarise(player: Player, games: number, from = 0): Summary {
   for (let seed = from; seed < from + games; seed++) {
     const t = new Table(seed, player.onRun ?? rollBack);
     let afforded = 0;
+    let weaker = false;
     while (!t.g.outcome) {
       const start = t.g;
+      if (start.quarter === C.usageFrom && t.family.text) weaker = start.secret.profiles.text[t.family.text] !== "scaler";
       const year = years[Math.floor((start.quarter - 1) / 4)]!;
       if (start.quarter % 4 === 1) year.playing++;
       player.quarter(t);
@@ -924,12 +932,19 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     }
     count[t.g.outcome]++;
     scores.push(finalScore(t.g));
+    if (weaker) wrong.push(finalScore(t.g));
+    if (t.g.outcome === "finished") {
+      const late = t.g.history.filter((h) => h.quarter > C.quarters - 8);
+      if (late.some((h) => h.turnedAway)) away.some++;
+      if (late.every((h) => h.turnedAway)) away.always++;
+    }
     if (t.family.text) {
       chose++;
       if (t.g.secret.profiles.text[t.family.text] === "scaler") right++;
     }
   }
   scores.sort((a, b) => a - b);
+  wrong.sort((a, b) => a - b);
   return {
     name: player.name,
     bankrupt: count.bankrupt / games,
@@ -941,6 +956,8 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     workAfterLaunch: launched.quarters ? (launched.focus - launched.gigs) / launched.quarters : null,
     idleAfterLaunch: launched.quarters ? launched.idle / launched.quarters : null,
     noWorkAfterLaunch: launched.quarters ? launched.noWork / launched.quarters : null,
+    turnsAway: count.finished ? { some: away.some / count.finished, always: away.always / count.finished } : null,
+    medianIfWrong: wrong[Math.floor(wrong.length / 2)] ?? null,
     years: years.map((y, i) => ({
       year: yearOf(4 * i + 1),
       affords: y.playing ? y.affords / y.playing : 0,
