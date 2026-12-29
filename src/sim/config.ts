@@ -137,7 +137,7 @@ export const NEEDS: Partial<Record<ProductId, { technique: TechniqueId; score: n
 
 export const CONFIG = {
   /** How long the game lasts. Everything that names the last year or the number of years follows this. */
-  quarters: 32,
+  quarters: 40,
   focus: 3,
   startCash: 1000,
   startResearchers: 2,
@@ -276,9 +276,9 @@ export const CONFIG = {
  */
 export const SCORES_TO_BEAT = {
   /** "Only consults" */
-  safe: 3520,
+  safe: 3400,
   /** "Experiments at two sizes" */
-  careful: 125461,
+  careful: 164161,
   /** "Knows the answer" */
-  knowing: 173510,
+  knowing: 229939,
 };

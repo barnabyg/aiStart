@@ -869,6 +869,18 @@ test("two runs that land on top of each other at the biggest size are both on th
   }
 });
 
+// By 2026 the best rivals are high enough up the board to meet it.
+test("the name of a planned run and the best rival's score aren't written over each other", () => {
+  for (const modality of ["text", "image", "video"] as const) for (const quarter of [25, 32, CONFIG.quarters]) for (const effective of [200, 1600, 6400, 16000]) {
+    const svg = evidenceBoard({ ...newGame(1), quarter }, { width: 450, height: 300, modality, plan: { effective, label: "This run" } });
+    const [plan, rival] = [/class="note" x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)">This run/, /class="note" x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)">Best rival/].map((find) => {
+      const [, x, y, anchor] = find.exec(svg)!;
+      return { y: Number(y), from: Number(x) - { start: 0, middle: 50, end: 100 }[anchor as "start" | "middle" | "end"] };
+    });
+    assert.ok(Math.abs(plan!.y - rival!.y) >= 12 || Math.abs(plan!.from - rival!.from) >= 50, `${modality} in quarter ${quarter} at ${effective}: ${JSON.stringify([plan, rival])}`);
+  }
+});
+
 const IMAGES_OPEN = MODALITIES.image.opens;
 const at = (quarter: number, change: Partial<Game> = {}): Game => ({ ...newGame(1), quarter, ...change });
 

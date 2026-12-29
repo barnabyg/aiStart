@@ -85,6 +85,9 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const f = frontierAt(g.quarter, modality);
   const bars = spots.map(({ e, cx }): Box => ({ x0: cx - 10, x1: cx + 10, y0: y(e.reading + e.margin) - 6, y1: y(e.reading - e.margin) + 6 }));
   if (plan && ends) bars.push({ x0: x(plan.effective) - 10, x1: x(plan.effective) + 10, y0: y(ends[0]) - 6, y1: y(ends[1]) + 6 });
+  // What a planned run is called goes at the top, on whichever side of its line has room.
+  const px = plan ? x(plan.effective) : 0, flip = px > W - 130;
+  if (plan) bars.push({ x0: flip ? px - 106 : px, x1: flip ? px : px + 106, y0: T - 1, y1: T + 13 });
   const middle = (L + W - R) / 2;
   const blank = !evidence.length && !reveal;
   if (blank) bars.push({ x0: middle - 140, x1: middle + 140, y0: y(38) - 16, y1: y(38) + 26 });
@@ -98,8 +101,6 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
 
   let planned = "";
   if (plan) {
-    const px = x(plan.effective);
-    const flip = px > W - 130;
     planned = `<line class="plan" x1="${px}" x2="${px}" y1="${T}" y2="${H - B}"/><text class="note" x="${px + (flip ? -6 : 6)}" y="${T + 10}" text-anchor="${flip ? "end" : "start"}">${plan.label}</text>`;
     if (likely && ends) {
       const says = `Likely score of this run: ${score(likely.score)} ±${likely.margin.toFixed(1)}`;
