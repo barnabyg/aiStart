@@ -228,16 +228,14 @@ interface Plan {
   owns?: "when it pays" | "from 2017";
   /** Who gets the compute once there's only so much of it, whatever that costs the other. Without this it weighs the two. */
   favours?: Favours;
-  tune?: any; joint?: boolean; drops?: boolean;
+  /** Tests the other architectures again once there's only so much compute, if its own can't keep up with the best rival. */
+  rethinks?: boolean;
 }
 
 type Favours = "training" | "serving";
 
-/** How far ahead of the best rival those that favour one side aim, how far ahead they leave a model alone, and the fewest quarters between runs. */
-const FAVOURS: Record<Favours, { aim: number; content: number; gap: number }> = {
-  training: { aim: 32, content: 3, gap: 2 },
-  serving: { aim: 32, content: 8, gap: 2 },
-};
+/** How far ahead of the best rival a model has to be before a player that favours one side leaves it alone, and the fewest quarters between its runs. The best of 72 settings between the two. */
+const FAVOURS: Record<Favours, { content: number; gap: number }> = { training: { content: 3, gap: 2 }, serving: { content: 14, gap: 2 } };
 
 const CAREFUL: Plan = { sizes: [30, 120], pick: bySlope, rounds: 2, raiseUpTo: 550, study: byReadings };
 
@@ -256,6 +254,9 @@ const LAST_BET = { runway: 8, leaves: 100 };
 
 /** What it asks for in a later round. It wants the managers, and its shares are worth more to it than the cash. */
 const LATER_ROUND = 250;
+
+/** When it tests the other architectures again: once its own can't get this far ahead of the best rival. And the size it tests them at. */
+const RETHINKING = { margin: 5, size: 1000 };
 
 /** When it buys machines: how many times their price they should bring back, and the cash it keeps after paying. */
 const BUYING = { returns: 1.2, reserve: 500 };
@@ -480,7 +481,11 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   if (!last) {
     train();
     for (const modality of plan.adds ?? []) workOn(modality);
-    if (limited(t.g) && plan.joint) while (trainBest());
+    if (limited(t.g)) {
+      if (plan.rethinks) rethink();
+      if (plan.favours) favour(plan.favours);
+      else while (weigh());
+    }
   }
   if (plan.oneMarket) changeMarket();
   launch();
@@ -531,7 +536,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const model = bestModel(g);
     const family = t.family.text!;
     const bets = plan.bets && runway(g) < LAST_BET.runway && !matchesRival(g, "text");
-    if (limited(g) && model && !bets) return plan.joint ? undefined : shareOut("text", spendable(g));
+    if (limited(g) && model && !bets) return;
     const most = bets ? Infinity : !model ? BIGGEST.first : Math.min(BIGGEST.any, sizeToReach(g, family, frontierAt(g.quarter, model.modality) + AIM));
     // Until something sells, it keeps enough back to launch.
     const { size, machines } = book(most, bets ? g.cash - LAST_BET.leaves : spendable(g) - (g.products.length ? 0 : C.launchCost));
@@ -547,43 +552,50 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     if (t.try({ type: "train", family, size, machines })) t.lastTrained.text = t.g.quarter;
   }
 
-  function trainBest(): boolean {
+  /** Once there's only so much compute, starts whichever run of any kind should do most for the company, if there is one. Returns whether to look for another. */
+  function weigh(): boolean {
     const { g } = t;
-    if (inShortage(g)) return false;
     const cash = spendable(g);
     let best = { modality: "text" as Modality, size: 0, gain: 0 };
-    for (const modality of ["text", ...plan.adds ?? []] as Modality[]) if (t.family[modality] && (modality !== "text" || bestModel(g))) {
-      const run = weighRun(g, t.family[modality]!, modality, cash);
+    for (const modality of openModalities(g)) {
+      const family = t.family[modality], model = bestModel(g, modality);
+      // Its first text model is for `train`, and a better one of any kind can wait until compute is back to its usual price.
+      if (!family || (model ? inShortage(g) : modality === "text")) continue;
+      const run = weighRun(g, family, modality, cash);
       if (run.gain > best.gain) best = { modality, ...run };
     }
-    if (!best.size) return false;
-    const { size, machines } = book(best.size, cash);
-    if (size < C.trainMinSize || shortfall(g, size).ousts) return false;
-    return t.try({ type: "train", modality: best.modality, family: t.family[best.modality]!, size, machines }) && t.g.focus >= FOCUS_COST.train;
+    return !!best.size && trainLimited(best.modality, best.size, cash);
   }
 
-  /** Replaces a model once there's only so much compute, with as much of it as the plan gives to training. */
-  function shareOut(modality: Modality, cash: number) {
+  /** Trains text whenever its model isn't far enough ahead. One side takes all it can use, and the other only what customers shouldn't need. */
+  function favour(side: Favours) {
     const { g } = t;
-    const family = t.family[modality]!;
-    const model = bestModel(g, modality);
-    // A better model can wait until compute is back to its usual price.
-    if (model && inShortage(g)) return;
-    const most = plan.favours ? favoured() : weighRun(g, family, modality, cash).size;
-    const { size, machines } = book(most, cash);
-    if (size < C.trainMinSize || (plan.favours && model && expected(g, family, effectiveSize(g, size, modality), modality) < model.score + 3)) return;
-    // Whatever it favours, it won't have the board replace it.
-    if (shortfall(g, size).ousts) return;
-    if (t.try({ type: "train", modality, family, size, machines })) t.lastTrained[modality] = g.quarter;
+    const model = bestModel(g), family = t.family.text!;
+    const { content, gap } = FAVOURS[side];
+    if (!model || inShortage(g) || model.score >= frontierAt(g.quarter) + content || g.quarter - t.lastTrained.text! < gap) return;
+    const room = poolLeft(g) - (side === "serving" ? demandFor(g, outlookFor(g, g.quarter)).need : 0);
+    const size = Math.min(room, sizeToReach(g, family, frontierAt(g.quarter) + AIM), sizeFor(g, Math.max(0, spendable(g))));
+    if (size >= C.trainMinSize && expected(g, family, effectiveSize(g, size)) >= model.score + 3) trainLimited("text", size, spendable(g));
+  }
 
-    /** Both of these train whenever their model isn't far enough ahead. One takes all it can use, and the other what customers shouldn't need. */
-    function favoured(): number {
-      const { aim, content, gap } = { ...FAVOURS[plan.favours!], ...plan.tune };
-      const rival = frontierAt(g.quarter, modality);
-      if (model && (model.score >= rival + content || g.quarter - t.lastTrained[modality]! < gap)) return 0;
-      const room = plan.favours === "training" ? poolLeft(g) : Math.max(0, poolLeft(g) - demandFor(g, outlookFor(g, g.quarter)).need);
-      return Math.min(room, sizeToReach(g, family, rival + aim, modality));
+  /** Starts a run of up to some size, unless Train says it would have the board replace it. */
+  function trainLimited(modality: Modality, most: number, cash: number): boolean {
+    const { size, machines } = book(most, cash);
+    if (size < C.trainMinSize || shortfall(t.g, size).ousts || !t.try({ type: "train", modality, family: t.family[modality]!, size, machines })) return false;
+    t.lastTrained[modality] = t.g.quarter;
+    return true;
+  }
+
+  /** Tests each architecture at a size that tells them apart, if all the compute there is wouldn't put its own ahead of the best rival. Then it goes with whichever should do best with that much. */
+  function rethink() {
+    const { g } = t;
+    const reaches = (f: Family) => expected(g, f, effectiveSize(g, poolLeft(g)));
+    if (!bestModel(g) || reaches(t.family.text!) >= frontierAt(g.quarter) + RETHINKING.margin) return;
+    for (const family of FAMILIES) {
+      if (evidenceOf(t.g, family, "text").every((e) => e.size < RETHINKING.size)) afford({ type: "test", family, size: RETHINKING.size }, rentFor(t.g, RETHINKING.size), 3);
     }
+    if (FAMILIES.some((f) => !evidenceOf(t.g, f, "text").length)) return;
+    t.family.text = bestBy((f) => expected(t.g, f, effectiveSize(t.g, rentLimit(t.g.quarter))));
   }
 
   /** The size of a run it would book, up to some size and with this much to spend on rent, and whether its own machines should help. */
@@ -595,7 +607,10 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     return { size: machines ? sized(true) : rented, machines };
   }
 
-  /** Starts again from scratch: two sizes of experiment, then a run that should stay ahead for a while, and another once rivals catch up. */
+  /**
+   * Starts again from scratch: two sizes of experiment, then a run that should stay ahead for a while, and another once rivals
+   * catch up. Once there's only so much compute it only experiments here, and weighs its runs with all the others.
+   */
   function workOn(modality: AddedModality) {
     const { sizes, aim, share } = ADDING[modality];
     if (!openModalities(t.g).includes(modality)) return;
@@ -607,7 +622,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const { g } = t;
     const family = t.family[modality]!;
     const model = bestModel(g, modality);
-    if (limited(g)) return plan.joint ? undefined : shareOut(modality, spendable(g) * share);
+    if (limited(g)) return;
     const rival = frontierAt(g.quarter, modality);
     if (model && (model.score >= rival + 3 || inShortage(g))) return;
     const { size, machines } = book(Math.min(BIGGEST.any, sizeToReach(g, family, rival + aim, modality)), spendable(g) * share);
@@ -620,22 +635,24 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   function waiting(): ProductId[] {
     const { g } = t;
     if (!g.products.length) return [];
+    const worth = worthSelling(g);
     const { market } = PRODUCTS[g.products[0]!.id];
     const value = (id: ProductId) => PRODUCTS[id].demand * promise(g, PRODUCTS[id].market);
     return PRODUCT_IDS
       .filter((id) => !onSale(g, id) && !missingFor(g, id) && (!plan.oneMarket || PRODUCTS[id].market === market))
       .filter((id) => plan.rush || last || income(g, id) >= 0)
-      .filter((id) => !plan.drops || worthSelling(g).includes(modalityOf(id)))
+      .filter((id) => worth.includes(modalityOf(id)))
       .sort((a, b) => value(b) - value(a));
   }
 
+  /** Gives up any modality that's no longer worth selling in. */
   function drop() {
     const keeps = worthSelling(t.g);
     for (const { id } of t.g.products) if (!keeps.includes(modalityOf(id))) t.try({ type: "retire", product: id });
   }
 
   function launch() {
-    if (plan.drops) drop();
+    drop();
     if (t.g.models.length && !t.g.products.length) {
       if (plan.oneMarket && !t.g.scouting.length && t.g.cash >= burn(t.g) + C.scoutCost + C.launchCost) t.try({ type: "scout" });
       const product = anyModelRuns(t.g.scouting[0]?.market ?? t.rng.pick(MARKETS));
@@ -760,6 +777,10 @@ export const PLAYERS: Player[] = [
   { name: "  … and pushes through spikes", quarter: CAREFULLY, onRun: pushOn },
   { name: "  … and kills poor runs", quarter: CAREFULLY, onRun: killBad },
   { name: "  … and bets everything when money is short", quarter: wholeGame({ ...CAREFUL, bets: true }) },
+  // The careful player weighs training against customers. These two always put one first.
+  { name: "  … and always trains", quarter: wholeGame({ ...CAREFUL, favours: "training" }) },
+  { name: "  … and always serves customers first", quarter: wholeGame({ ...CAREFUL, favours: "serving" }) },
+  { name: "  … and tests the others again if it falls behind", quarter: wholeGame({ ...CAREFUL, rethinks: true }) },
   { name: "  … and buys machines", quarter: wholeGame({ ...CAREFUL, owns: "when it pays" }) },
   // The machines take most of what it raises, so it does best asking for twice as much, and then selling them again within the year.
   { name: "  … and buys machines in 2017", quarter: wholeGame({ ...CAREFUL, owns: "from 2017", raiseUpTo: 1100 }) },
@@ -876,5 +897,3 @@ export function summarise(player: Player, games: number, from = 0): Summary {
     })),
   };
 }
-
-export { CAREFUL, wholeGame };
