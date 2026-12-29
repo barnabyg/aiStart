@@ -2,7 +2,7 @@
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PLAYERS, summarise } from "./players.ts";
-import type { Summary } from "./players.ts";
+import type { Player, Summary } from "./players.ts";
 
 const HERE = fileURLToPath(import.meta.url);
 const PROCESSES = 4;
@@ -16,13 +16,13 @@ const playApart = (player: number, games: number, from: number) =>
       .once("disconnect", () => reject(new Error(`No result for "${PLAYERS[player]!.name}".`)));
   });
 
-/** What each player makes of the same games, in the order of `PLAYERS`. */
-export async function playAll(games: number, from = 0): Promise<Summary[]> {
+/** What each of these players makes of the same games, in the same order. */
+export async function playAll(games: number, from = 0, players: Player[] = PLAYERS): Promise<Summary[]> {
   const rows: Summary[] = [];
   // From the last back, as the slowest are near the end and shouldn't be left until everyone else is done.
-  const queue = [...PLAYERS.keys()].reverse().values();
+  const queue = [...players.keys()].reverse().values();
   await Promise.all(Array.from({ length: PROCESSES }, async () => {
-    for (const player of queue) rows[player] = await playApart(player, games, from);
+    for (const i of queue) rows[i] = await playApart(PLAYERS.indexOf(players[i]!), games, from);
   }));
   return rows;
 }
