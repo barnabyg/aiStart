@@ -833,6 +833,13 @@ function openRestart() {
     <div class="answers"><button class="primary" data-restart="yes">Start again</button><button class="ghost" data-restart="no" autofocus>Keep playing</button></div>`);
 }
 
+/** Asks first, as focus that isn't used by the end of a quarter is gone. */
+function openLeftover() {
+  show("letter leftover", `<h2>End ${quarterName(game.quarter)} with ${game.focus} focus left?</h2>
+    <p>Focus you don't use is lost. If nothing else, a consulting gig would bring in ${money(consultFee(game))}.</p>
+    <div class="answers"><button class="primary" data-end="yes">End the quarter</button><button class="ghost" data-end="no" autofocus>Keep playing</button></div>`);
+}
+
 /** Money to two figures, as in "$3.8M" and "$29M". */
 const roughly = (k: number) => `$${Number((k / 1000).toPrecision(2))}M`;
 
@@ -857,7 +864,7 @@ function openEnding() {
 // --- Events ---------------------------------------------------------------------------
 
 document.addEventListener("click", (e) => {
-  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-tune],[data-manage],[data-do],[data-toggle],[data-run],[data-close],[data-scene],[data-restart]");
+  const el = (e.target as Element).closest<HTMLElement>("[data-open],[data-board-view],[data-retire],[data-tune],[data-manage],[data-do],[data-toggle],[data-run],[data-close],[data-scene],[data-restart],[data-end]");
   if (!el) return;
   const d = el.dataset;
   if (d.open) {
@@ -889,8 +896,13 @@ document.addEventListener("click", (e) => {
     ui.tuning = ui.tuning === d.tune ? null : (d.tune as ProductId);
     ui.retiring = null;
     render();
-  } else if (d.do === "end") act({ type: "endQuarter" });
-  else if (d.do === "retire") act({ type: "retire", product: d.product as ProductId });
+  } else if (d.do === "end") {
+    if (game.focus) openLeftover();
+    else act({ type: "endQuarter" });
+  } else if (d.end) {
+    modal.close();
+    if (d.end === "yes") act({ type: "endQuarter" });
+  } else if (d.do === "retire") act({ type: "retire", product: d.product as ProductId });
   else if (d.do === "effort") act({ type: "setEffort", product: d.product as ProductId, effort: d.effort as Effort });
   else if (d.do === "sell" || d.do === "sellCentre") act({ type: d.do });
   else if (d.do) act(chosenAction(d.do as Pick));
@@ -958,14 +970,14 @@ app.addEventListener("input", (e) => {
   drawBoards();
 });
 
-// Overlays are decisions, not notices, so Escape doesn't dismiss them. It does skip a scene, and back out of a restart.
+// Overlays are decisions, not notices, so Escape doesn't dismiss them. It does skip a scene, and back out of a restart or of ending a quarter early.
 // Browsers ignore `cancel` being prevented twice running, so the key itself is caught too.
 modal.addEventListener("cancel", (e) => e.preventDefault());
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !modal.open) return;
   e.preventDefault();
   if (cinema && !e.repeat) nextScene();
-  else if (modal.classList.contains("restart")) modal.close();
+  else if (modal.matches(".restart, .leftover")) modal.close();
 });
 
 function showTip(e: Event) {
