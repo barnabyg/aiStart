@@ -88,6 +88,9 @@ const OPENINGS: Record<Exclude<Modality, "text">, string> = {
   video: "Models can now make films, and rival labs have all begun. In every one of them, somebody walks through a door that isn't there.",
 };
 
+/** What it says when agents can first be sold. */
+export const AGENTS_ARRIVE = "Models can now do whole jobs by themselves, and rival labs all sell agents. One was asked to tidy a calendar, and has cancelled Tuesday.";
+
 export const openingHeadline = (modality: Exclude<Modality, "text">) => OPENINGS[modality];
 
 /** What the news says when compute runs short, and when there's enough again. Neither uses any dice. */

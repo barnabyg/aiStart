@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
-import { apply, betsCompany, finishedTechniques, freeCompute, inShortage, machinesWouldSave, newGame, rentFor, sizeOf } from "../src/sim/game.ts";
+import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { apply, betsCompany, finishedTechniques, freeCompute, inShortage, machinesWouldSave, missingFor, modalityOf, newGame, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { yearOf } from "../src/sim/words.ts";
 import { PLAYERS, rollBack, summarise, Table } from "../src/sim/players.ts";
@@ -294,7 +294,9 @@ test("a third modality is a matter of taste: it scores about the same as the bes
 });
 
 test("the players that play the whole game use research, products, updates and reasoning effort", () => {
-  for (const [name, products] of [["Experiments at two sizes", MODALITIES.text.products], ["Knows the answer", MODALITIES.text.products], ["adds images", [...MODALITIES.text.products, ...MODALITIES.image.products]], ["tries everything", PRODUCT_IDS]] as const) {
+  // Only one of them sells agents.
+  const others = PRODUCT_IDS.filter((id) => id !== "agents"), text = others.filter((id) => modalityOf(id) === "text");
+  for (const [name, products] of [["Experiments at two sizes", text], ["Knows the answer", text], ["sells agents", MODALITIES.text.products], ["adds images", [...text, ...MODALITIES.image.products]], ["tries everything", others]] as const) {
     const used = new Set<string>();
     const sold = new Set<string>();
     let updates = 0;
@@ -319,6 +321,23 @@ test("the players that play the whole game use research, products, updates and r
     const least = name === "tries everything" ? 15 : name === "adds images" ? 30 : 40;
     assert.ok(lasted > least, `${name} should last: ${lasted} of 50`);
   }
+});
+
+test("a player that sells agents launches them in the first quarter it can, in nearly every game that lasts until then", () => {
+  let [reached, sold] = [0, 0];
+  for (let seed = 0; seed < 50; seed++) {
+    let could: number | null = null, did: number | null = null;
+    playThrough("sells agents", seed, (before, after) => {
+      if (before.quarter >= PRODUCTS.agents.opens && !missingFor(before, "agents")) could ??= before.quarter;
+      if (after.products.some((p) => p.id === "agents")) did ??= before.quarter;
+    });
+    if (could === null) continue;
+    reached++;
+    // It may have to wait for an engineer to start.
+    if (did !== null && did <= could + 1) sold++;
+  }
+  assert.ok(reached > 35, `could in ${reached} of 50`);
+  assert.ok(sold > reached * 0.9, `sold them in ${sold} of ${reached}`);
 });
 
 test("the player with a set order of research leaves no technique out of it", () => {

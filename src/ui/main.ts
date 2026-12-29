@@ -28,7 +28,7 @@ import { clusterPriceNote, priceNote, shortageRule, shortageTruth } from "./shor
 import { takeoffBrief, takeoffNews, takeoffNote, takeoffRule, takeoffTruths } from "./takeoffs.ts";
 import { companyNote, dealLine, effectLine, neededLine, readingMeans, rivalIsGuess, servingLine, techniqueBoard, techniqueChoice, techniqueTruths } from "./techniques.ts";
 import { Theatre } from "./theatre.ts";
-import { computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "./usage.ts";
+import { appetiteLine, computeView, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "./usage.ts";
 
 type Pick = keyof typeof FOCUS_COST;
 
@@ -218,7 +218,7 @@ function consequence(id: Pick): string {
       const [now, then] = [engineerBoost(spare), engineerBoost(spare - 1)];
       const less = game.products.length && spare > 0 && then < now ? ` Using a spare engineer cuts the boost to all your revenue from ${percent(now)} to ${percent(then)}.` : "";
       const needs = NEEDS[chosenProduct()];
-      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} ${spreadWarning(game, chosenProduct())} Better ${modelWord(game, modalityOf(chosenProduct()))}s you train later go live automatically${needs ? `, as long as they have ${TECHNIQUES[needs.technique].name.toLowerCase()} too` : ""}.`;
+      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} ${spreadWarning(game, chosenProduct())} ${appetiteLine(chosenProduct())} Better ${modelWord(game, modalityOf(chosenProduct()))}s go live automatically${needs ? `, if they have ${techniqueNames([...needs.techniques])} too` : ""}.`;
     }
     case "scout": return nothingToScout(game) ?? `Costs ${money(C.scoutCost)}. Says which market takes off first, and is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
@@ -306,7 +306,7 @@ function controls(id: Pick, from: Game): string {
     case "launch": return (unsold(game).length ? radios("product", unsold(game), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote(game)}</p>` + scoutNotes();
     case "research": return `<p class="quiet"><span class="deal">${dealLine()} </span>Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
       + radios("technique", TECHNIQUE_IDS, ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
-      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
+      + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(game, ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
     case "scout": return scoutFinding(from) + scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
     case "buy": {
@@ -605,9 +605,10 @@ const servingNote = () => {
 
 function products() {
   if (!game.products.length) return `<p class="quiet">Nothing on sale${everSold(game) ? "" : " yet"}.</p>`;
-  const spare = spareEngineers(game);
-  // With a product's effort open, its own serving cost is on show and the room is needed.
-  const serving = ui.tuning ? "" : servingNote();
+  const spare = spareEngineers(game), full = game.products.length > ROOMY;
+  // With a product's effort open, its own serving cost is on show and the room is needed. A long list needs all of it.
+  if (ui.tuning && full) return productList();
+  const serving = ui.tuning || (ui.retiring && full) ? "" : servingNote();
   return `${productList()}
     <p class="quiet">${spreadLine(game)} ${spare ? `${people(spare, "spare engineer")} ${spare === 1 ? "adds" : "add"} ${percent(engineerBoost(spare))} to all of it.` : `No spare engineers. Each adds ${percent(C.engineerBoost)}.`} ${serving}</p>`;
 }
@@ -638,7 +639,7 @@ function side(from: Game) {
       <p class="quiet">${several ? `<b>${MODALITIES[modality].name}:</b> rival ${growth}. ` : ""}${several && crowded && lifts ? "" : about}${lifts && ` ${lifts}`}</p></section>
     <section class="sheet selling ${crowded ? "crowded" : ""}"><div class="head"><h2 id="products" tabindex="-1">Products</h2>${game.products.length ? `<p class="big">${money(game.revenue)} <small>last quarter</small></p>` : ""}</div>
       ${products()}
-      ${everSold(game) && !(choosing && full) ? revenueChart(game, from, crowded ? 50 : undefined) : ""}
+      ${everSold(game) && !(choosing && full) ? revenueChart(game, from, selling === PRODUCT_IDS.length ? 44 : crowded ? 50 : undefined) : ""}
       ${choosing || full || (crowded && !waiting) ? "" : `<p class="quiet">${takeoffBrief(game)}</p>`}</section>
     <section class="sheet news"><div class="head"><h2>Headlines</h2><button class="link" id="scenes" data-toggle="scenes">Turn cut-scenes ${scenesOn ? "off" : "on"}</button></div><ol>${game.headlines.map((h) => `<li><time>${quarterName(h.quarter)}</time>${h.text}</li>`).join("")}</ol></section></div>`;
 }

@@ -23,6 +23,7 @@ export type Cue =
   | { id: "technique"; technique: TechniqueId }
   | { id: "launch"; product: ProductId }
   | { id: "coding"; product: ProductId }
+  | { id: "agents" }
   | { id: "takeoff"; market: Market }
   | { id: "profit" }
   | { id: "board"; amount: number }
@@ -73,6 +74,7 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
   if (a.type === "research" && isFinished(after, a.technique)) cues.push({ id: "technique", technique: a.technique });
   if (a.type === "launch") cues.push({ id: "launch", product: a.product });
   if (a.type === "launch" && CODING.includes(a.product)) cues.push({ id: "coding", product: a.product });
+  if (a.type === "launch" && a.product === "agents") cues.push({ id: "agents" });
   if (a.type === "deal") cues.push({ id: "deal" });
   if (a.type === "raise") cues.push({ id: "board", amount: a.amount });
   if (after.outcome === "finished") return [{ id: "finished", worth: finalScore(after) }];
@@ -151,6 +153,7 @@ const FIRST_CUSTOMERS: Record<ProductId, string> = {
   image: "Total strangers are using it. Nearly all of them have asked for their dog, as a king.",
   voice: "Total strangers are talking to it. Most of them want an egg timer.",
   studio: "Somewhere across town, a marketing team loves it and asks if the logo could be bigger.",
+  agents: "Somewhere across town, somebody has asked it to do their job, and is wondering whether to say so.",
 };
 
 const capital = (words: string) => words[0]!.toUpperCase() + words.slice(1);
@@ -179,6 +182,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first coding product", text: cue.product === "cli"
         ? "It fixed the bug, then wrote a longer apology than you would have."
         : "Someone who has never written a line of code has shipped an app. It's for their cat." };
+    case "agents": return {
+      title: "Your first agents", text: "You asked for lunch. It compared 212 caterers, hired a van and booked ten years of it. The cat has started on Thursday." };
     case "takeoff": return {
       title: `${cue.market} takes off`, text: cue.market === "Enterprise"
         ? "Last quarter nobody returned your calls. This quarter there's a queue, and it has brought its own lawyers."
@@ -217,7 +222,7 @@ export const GALLERY: Cue[] = [
   ...[12, 28, 45].map((score): Cue => ({ id: "voice", score })), ...[12, 28, 45].map((score): Cue => ({ id: "film", score })),
   { id: "ahead", score: 27.4, rival: 25 }, { id: "lost", rent: 400 },
   { id: "technique", technique: "feedback" },
-  ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })),
+  ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })), { id: "agents" },
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
   { id: "machines" }, { id: "waitlist" }, { id: "deal" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },

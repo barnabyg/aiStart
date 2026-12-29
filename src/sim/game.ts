@@ -5,9 +5,9 @@
  * `state.secret` holds what the player must not see until the game is over.
  */
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { Family, Market, Modality, ModalitySettings, ProductId, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
+import type { Family, Market, Modality, ModalitySettings, ProductId, ProductSettings, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { Rng } from "./rng.ts";
-import { adoptionHeadline, headlineFor, limitHeadline, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
+import { adoptionHeadline, AGENTS_ARRIVE, headlineFor, limitHeadline, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
 import { compute, inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
@@ -128,7 +128,7 @@ export interface QuarterRecord {
   /** What your machines saved on serving customers, and what the cloud deal did. The second isn't there if it did nothing. */
   saved: number;
   savedByDeal?: number;
-  /** The compute its customers needed, turned away or not, and how much that was for each dollar of what serving them costs. Neither is there if nobody wanted anything. */
+  /** The compute its customers needed, turned away or not, and how much a dollar of serving cost took, for a product with the usual appetite. Neither is there if nobody wanted anything. */
   need?: number;
   usage?: number;
   /** The second payments made on data centres as it ended. Missing if there were none. */
@@ -332,9 +332,14 @@ export function newGame(seed: number): Game {
 }
 
 const settingsOf = (modality: Modality): ModalitySettings => MODALITIES[modality];
+const settingsFor = (id: ProductId): ProductSettings => PRODUCTS[id];
 
 /** The modalities you can work on by now. */
 export const openModalities = (g: Game) => MODALITY_IDS.filter((m) => settingsOf(m).opens <= g.quarter);
+
+/** The products that anyone can sell by now, given a model for them. */
+export const openProducts = (g: Game) =>
+  openModalities(g).flatMap((m) => settingsOf(m).products).filter((id) => (settingsFor(id).opens ?? 1) <= g.quarter);
 
 /** Why a modality can't be worked on yet, or null if it can. */
 const notOpen = (g: Game, modality: Modality) =>
@@ -493,14 +498,18 @@ const overSales = (g: Game, sales: Sales, each: (sold: number, id: ProductId) =>
 /** What it costs to serve the customers behind some sales, before your machines help. */
 const servingBill = (g: Game, sales: Sales) => overSales(g, sales, (sold, id) => sold * servingCost(g, id));
 
-/** The compute that a dollar of serving cost really takes this quarter. Hidden until the quarter ends, so nothing on show may use it. */
+/** The compute that a dollar of serving cost really takes this quarter, for a product with the usual appetite. Hidden until the quarter ends, so nothing on show may use it. */
 const usageNow = (g: Game) => (1 + g.secret.usageRate) ** Math.max(0, g.quarter - C.usageFrom);
 
 /** The same as the player last saw it, when a quarter in which they sold something ended. Everything shown before this one ends goes by it. */
 export const usageSeen = (g: Game) => g.history.filter((h) => h.usage !== undefined).at(-1)?.usage ?? 1;
 
+/** How many times the usual compute a product's customers take for the same sales. It makes no difference to the bill. */
+export const appetite = (id: ProductId) => settingsFor(id).compute ?? 1;
+
 /** The compute it takes to serve the customers behind some sales. */
-export const needFor = (g: Game, sales = lastSales(g), usage = usageSeen(g)) => servingBill(g, sales) * usage;
+export const needFor = (g: Game, sales = lastSales(g), usage = usageSeen(g)) =>
+  overSales(g, sales, (sold, id) => sold * servingCost(g, id) * appetite(id)) * usage;
 
 /** The share of the customers behind some sales that there's compute for. */
 function servedShare(g: Game, sales = lastSales(g), usage = usageSeen(g)): number {
@@ -894,7 +903,7 @@ export const modalityOf = (id: ProductId): Modality => MODALITY_IDS.find((m) => 
  */
 const canRun = (model: Model, id: ProductId) => {
   const needs = NEEDS[id];
-  return model.modality === modalityOf(id) && (!needs || (model.techniques.includes(needs.technique) && model.score >= needs.score));
+  return model.modality === modalityOf(id) && (!needs || (needs.techniques.every((t) => model.techniques.includes(t)) && model.score >= needs.score));
 };
 
 /** How good a product would be on a model, as far as anyone can see. */
@@ -923,18 +932,27 @@ const trainFirst = (g: Game, modality: Modality) =>
 
 /** What has to happen before a product can be launched at all, in words for the player, or null if nothing does. */
 export function missingFor(g: Game, id: ProductId): string | null {
+  const { name, opens = 1 } = settingsFor(id);
+  if (g.quarter < opens) return `Nobody can make ${name.toLowerCase()} yet.`;
   if (modelFor(g, id)) return null;
   const modality = modalityOf(id);
   const needs = NEEDS[id];
   if (!needs) return notOpen(g, modality) ?? trainFirst(g, modality);
-  const technique = TECHNIQUES[needs.technique].name.toLowerCase();
+  const { techniques, score } = needs;
   const models = g.models.filter((m) => m.modality === modality);
-  const skilled = models.some((m) => m.techniques.includes(needs.technique));
-  const strong = models.some((m) => m.score >= needs.score);
-  if (skilled && strong) return `Needs one model that has ${technique} and scores at least ${needs.score}. Yours do one each.`;
-  if (skilled) return `Needs a score of at least ${needs.score} from a model that has ${technique}.`;
-  if (strong) return `Needs a model that has ${technique}. Your score is high enough.`;
-  return `Needs a model that has ${technique} and scores at least ${needs.score}.`;
+  const named = (ts: readonly TechniqueId[]) => ts.map((t) => TECHNIQUES[t].name.toLowerCase()).join(" and ");
+  const held = techniques.filter((t) => models.some((m) => m.techniques.includes(t)));
+  const lacking = techniques.filter((t) => !held.includes(t));
+  const strong = models.some((m) => m.score >= score);
+  const scores = `${techniques.length > 1 ? "," : ""} and scores at least ${score}.`;
+  if (lacking.length) {
+    // What no model has yet comes first, as that's what there is to work on.
+    const has = held.length ? `${named(lacking)} as well as ${named(held)}` : named(lacking);
+    return strong ? `Needs a model that has ${has}. Your score is high enough.` : `Needs a model that has ${has}${scores}`;
+  }
+  const skilled = models.some((m) => techniques.every((t) => m.techniques.includes(t)));
+  if (skilled && !strong) return `Needs a score of at least ${score} from a model that has ${named(techniques)}.`;
+  return `Needs one model that has ${named(techniques)}${scores} ${techniques.length > 1 ? "Yours each do only part of that." : "Yours do one each."}`;
 }
 
 /** A product's quality as far as anyone can see, or null if you have no model for it. */
@@ -983,7 +1001,7 @@ export const engineerBoost = (spare: number) => Math.min(C.engineerBoostCap, C.e
 export const everSold = (g: Game) => g.history.some((h) => h.revenue > 0);
 
 /** What isn't on sale, of everything that could be by now. */
-export const unsold = (g: Game) => openModalities(g).flatMap((m) => settingsOf(m).products).filter((id) => !onSale(g, id));
+export const unsold = (g: Game) => openProducts(g).filter((id) => !onSale(g, id));
 
 /** Whether there's anything left to launch. */
 export const moreToLaunch = (g: Game) => unsold(g).length > 0;
@@ -1356,7 +1374,7 @@ function finishRun(g: Game, rng: Rng) {
   g.models.push(model);
   g.secret.capabilities.push(final);
   // Each product picks its own model, so a better one goes straight into them.
-  const adopted = bestModel(g, run.modality) === model || PRODUCT_IDS.some((id) => modelFor(g, id) === model);
+  const adopted = bestModel(g, run.modality) === model || openProducts(g).some((id) => modelFor(g, id) === model);
   endRun(g, { kind: "finished", score, refund: 0, adopted });
 }
 
@@ -1440,6 +1458,7 @@ function endQuarter(g: Game, rng: Rng) {
   for (const m of openModalities(g)) {
     if (m !== "text" && settingsOf(m).opens === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: openingHeadline(m) });
   }
+  if (g.quarter === PRODUCTS.agents.opens) g.headlines.unshift({ quarter: g.quarter, text: AGENTS_ARRIVE });
   const shortage = shortageSoFar(g);
   if (shortage?.from === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_STARTS });
   if (shortage?.until === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_ENDS });
