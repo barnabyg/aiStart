@@ -29,7 +29,7 @@ export function offerTerms(g: Game): string {
   const { customer, size, fee, score } = offer, given = promised(g), need = needFor(g), makes = signingMakes(g);
   return `<p class="quiet"><b>${customer}</b> is asking. ${CUSTOMERS[customer]}</p>
     <p>It pays <b>${money(fee)} a quarter</b> for <b>${compute(size)}</b> of compute, ${lasts(g, offer)}. It wants a text model that scores at least ${score}.</p>
-    <p>You have ${compute(poolLeft(g))} of compute left${given ? `, with ${compute(given)} of it promised already` : ""}. Your other customers needed ${need ? compute(need) : "none"} last quarter. Signing ${makes < 0 ? "costs" : "adds"} ${money(Math.abs(makes))} this quarter.</p>`;
+    <p>You have ${compute(poolLeft(g))} of compute left${given ? `, with ${compute(given)} of it promised already` : ""}. Your other customers needed ${need ? compute(need) : "none"} last quarter. Signing ${makes < 0 ? "costs" : "adds"} about ${money(Math.abs(makes))} this quarter, by last quarter's figures.</p>`;
 }
 
 /** What breaking the offer's terms costs, and who cares about its fees. Without an offer, why there's nothing to sign. */
