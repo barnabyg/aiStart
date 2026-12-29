@@ -9,6 +9,7 @@ import {
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
+import { engineersLine } from "../src/ui/engineers.ts";
 import type { Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Contract, Evidence, Game } from "../src/sim/game.ts";
 
@@ -205,6 +206,21 @@ test("engineers are limited to one per product, one for the next launch if there
   assert.deepEqual([none, one, two].map(limit), [3, 4, 5]);
   const everything = play(withModels([40, "tools"]), launch("api"), launch("chat"), launch("cli"), launch("gui"));
   assert.equal(limit({ ...everything, engineers: 4 }), 6);
+});
+
+test("the line about engineers says where they are, what any to spare add, and how many are still to start", () => {
+  const line = (engineers: number, joining: number, quarter = 5) => engineersLine({
+    ...withModel(20), quarter, engineers, arriving: { researcher: 3, engineer: joining },
+    products: (engineers === 1 ? ["api"] as const : ["api", "chat"] as const).map((id) => ({ id, since: 1, effort: "normal" })),
+  });
+  assert.equal(line(1, 0), "1 engineer on 1 product, none spare.");
+  assert.equal(line(2, 0), "2 engineers on 2 products, none spare.");
+  assert.equal(line(2, 1), "2 engineers on 2 products, 1 joining.");
+  assert.equal(line(3, 0), "1 spare engineer adds 25% to all of it.");
+  assert.equal(line(3, 1), "1 spare engineer adds 25%, 1 joining.");
+  assert.equal(line(5, 0), "3 spare engineers add 50% to all of it.");
+  // Nobody hired in the last quarter ever starts.
+  assert.equal(line(2, 1, C.quarters), line(2, 0, C.quarters));
 });
 
 test("each engineer beyond one per product adds 25% to the revenue of every product, up to 50%", () => {
