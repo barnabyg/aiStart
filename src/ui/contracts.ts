@@ -124,5 +124,5 @@ export function promiseInClosing(g: Game): string {
 export function contractsTruth(g: Game): string {
   if (!g.outcome || !g.contracts.length) return "";
   const paid = g.history.reduce((sum, h) => sum + (h.contracts?.fees ?? 0), 0), broken = g.contracts.filter((c) => c.broken);
-  return `<div><dt>Contracts</dt><dd>Signed ${g.contracts.length}, which paid ${money(paid)}. ${broken.length ? `Broke ${broken.length}, which cost ${money(penaltyOn(broken))}` : "Broke none"}</dd></div>`;
+  return `<div><dt>Contracts</dt><dd>Signed ${g.contracts.length}, which paid ${paid ? money(paid) : "nothing"}. ${broken.length ? `Broke ${broken.length}, which cost ${money(penaltyOn(broken))}` : "Broke none"}</dd></div>`;
 }

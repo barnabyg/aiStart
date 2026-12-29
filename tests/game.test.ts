@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   centresAtWork, clustersAtWork, orderBetsCompany,
-  anotherWouldSave, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, wouldBreak,
+  anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, wouldBreak,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
@@ -982,6 +982,16 @@ test("what machines save counts the rent they spare on contracts, for keeping th
   // Next quarter it's a year older and there's one more.
   near(anotherWouldSave(g), 162.5 * computePrice({ ...g, quarter: 31 }));
   assert.equal(anotherWouldSave({ ...g, quarter: 31 }), 0, "the contract is over by the time it arrives");
+  // Whatever a run has rented this quarter is back by then, so nothing it breaks now changes the answer.
+  const mixed: Game = { ...promising(serving(30), contract(4000, 900, 29, 4)), centres: [{ size: 4000, ordered: 20 }] };
+  const busy = { ...mixed, rented: 8000 * 1.03 ** 5 - 100 };
+  assert.deepEqual([mixed, busy].map((x) => wouldBreak(x).length), [0, 1]);
+  assert.ok(anotherWouldSave(mixed) > 0);
+  assert.deepEqual([anotherWouldSave(busy), anotherWouldServe(busy)], [anotherWouldSave(mixed), anotherWouldServe(mixed)]);
+  // Nor does a promise that only another cluster would keep.
+  const full = 8000 * 1.03 ** 6, over: Game = { ...g, clusters: [], contracts: [contract(full - 1000, 900, 30, 3), contract(1100, 900, 30, 3)] };
+  assert.equal(anotherWouldSave(over), 250 * computePrice({ ...g, quarter: 31 }));
+  assert.equal(anotherWouldServe(over), 0);
   const { run, customers } = machinesWouldSave(g, 100);
   near(run, customers);
 });

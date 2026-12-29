@@ -730,6 +730,11 @@ test("selling machines or a data centre says if it would break a contract", () =
   const g = promisedTo({ ...offered(30), clusters: [{ bought: 29 }] }, HALFWAY);
   assert.doesNotMatch(whatSellingLeaves(g), /Breaks/);
   assert.match(plain(whatSellingLeaves({ ...g, rented: poolLeft(g) - 250 - 1900 })), /Breaks the contract with Halfway Airlines, which costs \$6\.00M and the rest of its fees\. You can't undo it\.$/);
+  // The machines left go back to customers, which can save more than the contract did.
+  const many = { ...g, clusters: Array.from({ length: 6 }, () => ({ bought: 29 })) };
+  const sale = plain(whatSellingLeaves({ ...many, rented: poolLeft(many) - 1500 - 500 }));
+  assert.match(sale, /a quarter\. .*Breaks the contract with Halfway Airlines/);
+  assert.doesNotMatch(sale, /serving costs/);
 });
 
 test("a quarter's summary says what contracts paid, what serving them cost, and which were broken or have run their course", () => {
@@ -761,6 +766,7 @@ test("the end screen says what contracts paid in all, how many were broken and w
   const broke = apply({ ...g, cash: 100, products: [], researchers: 30, rented: poolLeft(g) - 2500 }, end);
   assert.equal(broke.outcome, "bankrupt");
   assert.equal(plain(contractsTruth(broke)), "Contracts Signed 2, which paid $3.00M. Broke 1, which cost $1.80M");
+  assert.match(plain(contractsTruth(apply({ ...g, cash: 100, products: [], researchers: 30, rented: poolLeft(g) }, end))), /Signed 2, which paid nothing\. Broke 2/);
   assert.equal(promiseInClosing(broke), " That was after $1.80M for breaking the contract with The Museum of Lids.");
   assert.equal(promiseInClosing({ ...kept, outcome: "bankrupt" }), "");
 });

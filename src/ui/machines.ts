@@ -1,6 +1,6 @@
 /** What the player is told about machines of their own: what buying some would mean, and what those they have cost and save. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherWouldSave, anotherWouldServe, apply, arrivalOf, arrivedCentres, arrivedClusters, betterOnRun, centreResale, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextCentreToSell, nextToSell, resalePrice, runway, savedByDeal, savedOnServing, shortfall, sources, upkeep, usageSeen, wouldBreak } from "../sim/game.ts";
+import { anotherWouldSave, anotherWouldServe, apply, arrivalOf, arrivedCentres, arrivedClusters, betterOnRun, centreResale, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextCentreToSell, nextToSell, resalePrice, runway, savedByDeal, savedOnServing, shortfall, sources, upkeep, usageSeen, whenItArrives, wouldBreak } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
 import { centresDue } from "./centres.ts";
 import { breaksLine } from "./contracts.ts";
@@ -16,7 +16,7 @@ export function buyLine(g: Game): string {
   if (g.quarter === C.quarters) return "Machines arrive the quarter after you buy them.";
   const more = anotherWouldSave(g);
   // Those still on their way count here, as another would arrive no sooner.
-  const next = { ...g, quarter: g.quarter + 1 };
+  const next = whenItArrives(g);
   const covered = savedOnServing(next) > 0;
   const saves = more ? `At last quarter's sales it would save ${covered ? "another " : ""}${money(more)} a quarter.`
     : covered ? "At last quarter's sales it would save nothing more, as the machines you've bought cover it all."
@@ -85,7 +85,7 @@ export function whatSellingLeaves(g: Game, a = SELL): string {
   const [now, then] = [g, after].map((x) => quarters(runway(x)).toLowerCase()) as [string, string];
   const lost = savedOnServing(g) - savedOnServing(after);
   const away = shortfall(after).sales - shortfall(g).sales;
-  return `Leaves ${money(after.cash)}. Runway ${now === then ? `stays ${then === "profitable" ? "" : "at "}${then}` : `goes from ${then === "profitable" ? now : now.replace(" quarters", "")} to ${then}`}. Upkeep falls by ${money(upkeep(g) - upkeep(after))} a quarter${lost ? `, but serving costs ${money(lost)} more` : ""}.${away > 0 ? ` It would also turn away customers worth ${money(away)} of sales a quarter.` : ""}${wouldBreak(after).length > wouldBreak(g).length ? ` <b class="bad">${breaksLine(after)}</b>` : ""} You can't undo it.`;
+  return `Leaves ${money(after.cash)}. Runway ${now === then ? `stays ${then === "profitable" ? "" : "at "}${then}` : `goes from ${then === "profitable" ? now : now.replace(" quarters", "")} to ${then}`}. Upkeep falls by ${money(upkeep(g) - upkeep(after))} a quarter${lost > 0 ? `, but serving costs ${money(lost)} more` : ""}.${away > 0 ? ` It would also turn away customers worth ${money(away)} of sales a quarter.` : ""}${wouldBreak(after).length > wouldBreak(g).length ? ` <b class="bad">${breaksLine(after)}</b>` : ""} You can't undo it.`;
 }
 
 /** The second step of a sale, or why there can't be one. */

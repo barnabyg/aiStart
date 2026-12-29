@@ -617,15 +617,21 @@ function savings(g: Game, sales: Sales, usage: number): { deal: number; own: num
   return { deal: worth(deal) + (dealLeft(g) - dealLeft(then)) * rent, own: worth(own) + (freeCompute(g) - freeCompute(then)) * rent };
 }
 
+/** The company in the quarter in which anything bought now arrives: nothing's been rented yet, and any promise that couldn't be kept even so is over. */
+export function whenItArrives(g: Game): Game {
+  const next = { ...g, rented: 0, quarter: g.quarter + 1 };
+  return { ...next, contracts: keepPromises(next).kept };
+}
+
 /** What a cluster bought now would add to that in the quarter it arrives, if what's on sale sold as it did last quarter. */
 export function anotherWouldSave(g: Game): number {
-  const next = { ...g, quarter: g.quarter + 1 };
+  const next = whenItArrives(g);
   return savedOnServing({ ...next, clusters: [...g.clusters, { bought: g.quarter }] }) - savedOnServing(next);
 }
 
 /** The sales it would add next quarter, by serving customers there'd be no compute for without it. */
 export function anotherWouldServe(g: Game): number {
-  const next = { ...g, machinesUsed: null, rented: 0, quarter: g.quarter + 1 };
+  const next = whenItArrives(g);
   return shortfall(next).sales - shortfall({ ...next, clusters: [...g.clusters, { bought: g.quarter }] }).sales;
 }
 
