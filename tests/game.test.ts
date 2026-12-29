@@ -356,7 +356,7 @@ test("high effort, efficient serving and what's on sale change what customers ne
 });
 
 test("machines cover the share of the serving bill that they cover of what customers need", () => {
-  for (const [quarter, usage] of [[24, 1], [25, 1], [26, 1.14], [28, 1.481544]] as const) {
+  for (const [quarter, usage] of [[24, 1], [25, 1], [26, 1.14], [28, 1.481544], [40, 7.137937978388]] as const) {
     const g = withUsage(serving(quarter, quarter - 1), 0.14);
     const after = apply(g, end), { revenue, saved } = after.history.at(-1)!;
     const bill = revenue * 0.25;
@@ -364,7 +364,7 @@ test("machines cover the share of the serving bill that they cover of what custo
     near(saved, 250 / usage);
     near(kept(g, after), revenue - bill + 250 / usage);
     // With machines to spare, the whole bill, however much each customer uses.
-    const plenty = withMachines(g, ...Array<number>(9).fill(quarter - 1));
+    const plenty = withMachines(g, ...Array<number>(29).fill(quarter - 1));
     near(apply(plenty, end).history.at(-1)!.saved, bill);
   }
 });
@@ -439,7 +439,7 @@ const quiet = (g: Game) => apply(g, end).history.at(-1)!;
 /** An experiment of any size, for taking compute from customers. */
 const experiment = (size: number, machines = false): Action => ({ type: "test", family: "Attention", size, ...(machines && { machines }) });
 /** The most a company without machines can rent, by the design's table: 8M in Q1 2023, and 3% more each quarter. */
-const LIMITS = [[25, 8000], [26, 8240], [28, 8741.816], [32, 9838.990923399]] as const;
+const LIMITS = [[25, 8000], [26, 8240], [28, 8741.816], [32, 9838.990923399], [40, 12463.739332806]] as const;
 
 test("from Q1 2023 only so much compute can be rented each quarter, and 3% more each quarter after", () => {
   assert.equal(poolLeft({ ...newGame(1), quarter: 24 }), Infinity);
@@ -1518,24 +1518,14 @@ test("doing nothing goes bankrupt in quarter 7", () => {
   assert.deepEqual([g.outcome, g.quarter, finalScore(g)], ["bankrupt", 7, 0]);
 });
 
-test("the game ends after Q4 2024 and scores true capability, not the benchmark", () => {
-  const g = withModel(60);
-  g.quarter = C.quarters;
+test("the game plays on past 2024, ends after Q4 2026 and scores true capability, not the benchmark", () => {
+  const g = withModel(70);
   g.models[0]!.score = 90;
-  const over = apply(g, end);
-  assert.deepEqual([over.outcome, over.quarter], ["finished", 32]);
-  near(finalScore(over), 3000 + 250 * (60 - 62.5 + 8) + 850);
-});
-
-test("a longer game plays on past 2024, and ends as the shorter one does", () => {
-  lasting(40, () => {
-    const g = withModel(60);
-    assert.equal(apply({ ...g, quarter: 32 }, end).quarter, 33);
-    const over = apply({ ...g, quarter: 40 }, end);
-    assert.deepEqual([over.outcome, over.quarter], ["finished", 40]);
-    // The best rival is at 74.5 by then, too far ahead for the model to count for anything.
-    near(finalScore(over), 3000 + 850);
-  });
+  assert.equal(apply({ ...g, quarter: 32 }, end).quarter, 33);
+  const over = apply({ ...g, quarter: 40 }, end);
+  assert.deepEqual([over.outcome, over.quarter, quarterName(over.quarter)], ["finished", 40, "Q4 2026"]);
+  // The best rival is at 74.5 by then.
+  near(finalScore(over), 3000 + 250 * (70 - 74.5 + 8) + 850);
 });
 
 test("strengths are one breakthrough, one dead end and four solid, and any technique can be either extreme", () => {
