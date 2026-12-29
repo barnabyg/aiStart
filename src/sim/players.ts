@@ -316,31 +316,43 @@ const outlooks = (g: Game) => Array.from({ length: C.quarters - g.quarter + 1 },
 /** What some products should sell with compute for everyone, what serving that costs, and the compute it takes. */
 interface Demand { wanted: number; bill: number; need: number }
 
-/** That for everything on sale, and then for everything but agents if they're on sale, as they can go whenever the rest needs their compute more. */
-function demandFor(g: Game, { quarter, market, rival, usage }: Outlook): Demand[] {
-  const then = { ...g, quarter }, boost = 1 + engineerBoost(Math.max(0, spareEngineers(g)));
-  const all = { wanted: 0, bill: 0, need: 0 };
-  let others: Demand | null = null;
-  const agentsLast = [...g.products].sort((a, b) => +(a.id === "agents") - +(b.id === "agents"));
-  for (const { id } of agentsLast) {
-    if (id === "agents") others = { ...all };
-    const sales = market[id] * shareAt(quality(then, id)! - rival[id]) * boost, cost = sales * servingCost(g, id);
-    all.wanted += sales;
-    all.bill += cost;
-    all.need += cost * appetite(id) * usage;
-  }
-  return others ? [all, others] : [all];
+/** That in each of some quarters for everything on sale, and then for everything but agents if they're on sale, as they can go whenever the rest needs their compute more. */
+function demandOver(g: Game, quarters: Outlook[]): Demand[][] {
+  const boost = 1 + engineerBoost(Math.max(0, spareEngineers(g)));
+  const products = g.products.map(({ id }) => ({ id, cost: servingCost(g, id), appetite: appetite(id) })).sort((a, b) => +(a.id === "agents") - +(b.id === "agents"));
+  const others = openModalities(g).filter((m) => m !== "text" && bestModel(g, m));
+  // A product's quality stays as it is until another modality's model falls behind and stops lifting it, so it's only worked out again then.
+  let lifting: number | null = null;
+  let qualities: number[] = [];
+  return quarters.map(({ quarter, market, rival, usage }) => {
+    const then = { ...g, quarter }, lifts = others.filter((m) => matchesRival(then, m)).length;
+    if (lifts !== lifting) [lifting, qualities] = [lifts, products.map(({ id }) => quality(then, id)!)];
+    let [wanted, bill, need] = [0, 0, 0];
+    let without: Demand | null = null;
+    for (const [i, { id, cost, appetite }] of products.entries()) {
+      if (id === "agents") without = { wanted, bill, need };
+      const sales = market[id] * shareAt(qualities[i]! - rival[id]) * boost;
+      wanted += sales;
+      bill += sales * cost;
+      need += sales * cost * appetite * usage;
+    }
+    return without ? [{ wanted, bill, need }, without] : [{ wanted, bill, need }];
+  });
 }
 
 /** What the better of those should make after serving, with this much compute left for customers. In the last quarter it counts what investors make of it too. */
 function makes(g: Game, { quarter, compute }: Outlook, demand: Demand[], { rent, own } = compute): number {
   const last = quarter === C.quarters;
-  const most = Math.max(...demand.map(({ wanted, bill, need }) => {
+  let most = -Infinity;
+  for (const { wanted, bill, need } of demand) {
     const served = need > rent + own ? (rent + own) / need : 1;
-    return (wanted - bill) * served + bill * Math.min(served, need ? own / need : 0) + (last ? C.valuationPerRevenue * wanted * served : 0);
-  }));
+    most = Math.max(most, (wanted - bill) * served + bill * Math.min(served, need ? own / need : 0) + (last ? C.valuationPerRevenue * wanted * served : 0));
+  }
   return most + (last ? C.valuationPerLead * Math.max(0, (bestModel(g)?.score ?? 0) - frontierAt(quarter) + C.leadOffset) : 0);
 }
+
+/** The same over all of those quarters. */
+const makesOver = (g: Game, quarters: Outlook[]) => demandOver(g, quarters).reduce((sum, demand, i) => sum + makes(g, quarters[i]!, demand), 0);
 
 /** What a run could score and how likely each is: with a spike and a rollback or without, and with good luck, bad luck or neither. */
 function outcomes(g: Game, family: Family, size: number, modality: Modality): { score: number; chance: number }[] {
@@ -375,7 +387,7 @@ function worthSelling(g: Game, agents?: boolean, ahead = outlooks): Modality[] {
   const earns = (set: Modality[]) => {
     const products = PRODUCT_IDS.filter((id) => set.includes(modalityOf(id)) && (onSale(g, id) || (wants(id, agents) && !missingFor(g, id))))
       .map((id) => g.products.find((p) => p.id === id) ?? { id, since: g.quarter, effort: "normal" as const });
-    return quarters.reduce((sum, o) => sum + makes({ ...g, products }, o, demandFor({ ...g, products }, o)), 0);
+    return makesOver({ ...g, products }, quarters);
   };
   return sets.map((set) => ({ set, earns: earns(set) })).reduce((a, b) => (b.earns > a.earns ? b : a)).set;
 }
@@ -408,13 +420,14 @@ function weighRun(g: Game, family: Family, modality: Modality, cash: number, age
   })];
   const levelOf = (score: number) => Math.max(0, Math.min(levels.length - 1, Math.round((score - from) / SCORE_STEP)));
   const could = runs.map((run) => run.could.map((o) => ({ level: levelOf(o.score), chance: o.chance })));
-  const income = Math.max(0, makes(g, quarters[0]!, demandFor(g, quarters[0]!)));
+  const demands = levels.map((then) => demandOver(then, quarters));
+  const income = Math.max(0, makes(g, quarters[0]!, demands[0]![0]!));
   /** What each level is worth from the quarter after on. */
   let after = levels.map(() => 0);
   let best = { size: 0, gain: 0 };
   for (const [wait, outlook] of [...quarters.entries()].reverse()) {
     const { compute } = outlook, price = computePrice(g) * (1 - C.computePriceFall) ** wait;
-    const demand = levels.map((then) => demandFor(then, outlook));
+    const demand = demands.map((d) => d[wait]!);
     const value = levels.map((then, i) => makes(then, outlook, demand[i]!) + after[i]!);
     const next = [...value];
     for (const [run, { size }] of runs.entries()) {
@@ -422,8 +435,9 @@ function weighRun(g: Game, family: Family, modality: Modality, cash: number, age
       if (size > compute.rent + compute.own || cost > cash + wait * income / 2) continue;
       const left = { rent: compute.rent - rented, own: compute.own - (size - rented) };
       const during = levels.map((then, i) => makes(then, outlook, demand[i]!, left) + after[i]!);
-      for (const level of wait ? levels.keys() : [0]) {
-        const worth = could[run]!.reduce((sum, o) => sum + o.chance * during[Math.max(level, o.level)]!, 0) - cost;
+      for (let level = 0; level < (wait ? levels.length : 1); level++) {
+        let worth = -cost;
+        for (const o of could[run]!) worth += o.chance * during[Math.max(level, o.level)]!;
         if (worth > next[level]!) next[level] = worth;
         if (!wait && worth - value[0]! > best.gain) best = { size, gain: worth - value[0]! };
       }
@@ -496,6 +510,8 @@ function chanceOfTakeoff(g: Game, market: Market): number {
  */
 const wholeGame = (plan: Plan) => (t: Table) => {
   const last = t.g.quarter === C.quarters;
+  /** The modalities worth selling in, going by the models it has now. */
+  let sells: Modality[] = [];
   /** Takes an action if there would still be this many quarters of cash. */
   const afford = (a: Action, cost: number, quarters: number) =>
     runway(t.g, t.g.cash - cost) >= Math.min(quarters, C.quarters + 1 - t.g.quarter) && t.try(a);
@@ -610,7 +626,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const model = bestModel(g), family = t.family.text!;
     const { content, gap } = FAVOURS[side];
     if (!model || inShortage(g) || model.score >= frontierAt(g.quarter) + content || g.quarter - t.lastTrained.text! < gap) return;
-    const room = poolLeft(g) - (side === "serving" ? demandFor(g, outlookFor(g, g.quarter))[0]!.need : 0);
+    const room = poolLeft(g) - (side === "serving" ? demandOver(g, [outlookFor(g, g.quarter)])[0]![0]!.need : 0);
     const size = Math.min(room, sizeToReach(g, family, frontierAt(g.quarter) + AIM), sizeFor(g, Math.max(0, spendable(g))));
     if (size >= C.trainMinSize && expected(g, family, effectiveSize(g, size)) >= model.score + 3) trainLimited("text", size, spendable(g));
   }
@@ -672,20 +688,19 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   function waiting(): ProductId[] {
     const { g } = t;
     if (!g.products.length) return [];
-    const worth = worthSelling(g, plan.agents);
     const { market } = PRODUCTS[g.products[0]!.id];
     const value = (id: ProductId) => PRODUCTS[id].demand * promise(g, PRODUCTS[id].market);
     return PRODUCT_IDS
       .filter((id) => !onSale(g, id) && !missingFor(g, id) && wants(id, plan.agents) && (id !== "agents" || agentsAdd(g) >= C.launchCost) && (!plan.oneMarket || PRODUCTS[id].market === market))
       .filter((id) => plan.rush || last || income(g, id) >= 0)
-      .filter((id) => worth.includes(modalityOf(id)))
+      .filter((id) => sells.includes(modalityOf(id)))
       .sort((a, b) => value(b) - value(a));
   }
 
   /** Gives up any modality that's no longer worth selling in. */
   function drop() {
-    const keeps = worthSelling(t.g, plan.agents);
-    for (const { id } of t.g.products) if (!keeps.includes(modalityOf(id))) t.try({ type: "retire", product: id });
+    sells = worthSelling(t.g, plan.agents);
+    for (const { id } of t.g.products) if (!sells.includes(modalityOf(id))) t.try({ type: "retire", product: id });
   }
 
   function launch() {
@@ -741,8 +756,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
    * there isn't enough. Investors value revenue, so in the last quarter that's nearly all that counts.
    */
   function setEfforts() {
-    const now = outlookFor(t.g, t.g.quarter);
-    const earns = (g: Game) => makes(g, now, demandFor(g, now));
+    const now = [outlookFor(t.g, t.g.quarter)];
+    const earns = (g: Game) => makesOver(g, now);
     for (const { id, effort } of t.g.products) {
       const change: Action = { type: "setEffort", product: id, effort: effort === "high" ? "normal" : "high" };
       if (!blocked(t.g, change) && earns(apply(t.g, change)) > earns(t.g)) t.try(change);
