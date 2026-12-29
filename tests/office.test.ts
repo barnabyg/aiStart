@@ -696,7 +696,7 @@ test("Sign says why there's nothing to sign, and warns when there isn't the comp
   assert.equal(signingTurnsAway(offered()), "");
   const left = (compute: number) => { const g = offered(); return plain(signingTurnsAway({ ...g, rented: poolLeft(g) - compute })); };
   assert.equal(left(2551), "There isn't enough compute left for it this quarter, so you'd break it at once.");
-  assert.equal(left(2552 + 1250), "Turns away 50% of customers and about $4.00M of sales, by last quarter's figures. Its effect on cash is then a rougher guess.");
+  assert.equal(left(2552 + 1250), "Turns away 50% of customers and about $4.00M of sales, by last quarter's figures. Signing's effect on cash is then a rougher guess.");
   assert.equal(left(2552 + 2501), "");
 });
 

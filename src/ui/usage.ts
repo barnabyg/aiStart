@@ -75,7 +75,7 @@ export function turnsAway(g: Game, size: number): string {
 export function signingTurnsAway(g: Game): string {
   const after = contracted(g), would = shortfall(after);
   if (wouldBreak(after).includes(after.contracts.at(-1)!)) return `<b class="bad">There isn't enough compute left for it this quarter, so you'd break it at once.</b>`;
-  return would.share ? `${trouble(after, would)} Its effect on cash is then a rougher guess.` : "";
+  return would.share ? `${trouble(after, would)} Signing's effect on cash is then a rougher guess.` : "";
 }
 
 function trouble(g: Game, { share, sales, missesTarget, ousts, valuation }: Shortfall, broken = ""): string {

@@ -512,7 +512,7 @@ From Q1 2023 a big customer offers a contract every quarter: a fee, for compute 
 - The price stays the same as rent falls, so a contract pays better in 2026, when there's least else to do.
 - **[Runway](#owning-machines) counts each contract until it ends**: its fee, what serving it costs and what your own compute saves on that. One you're about to break counts as what breaking it costs.
 - A contract can't be ended early, but the end of the game cuts it short, and the offer says so.
-- **Sign says what the contract would add to this quarter's cash or take from it**, by last quarter's figures. That's more than the fee less the rent: compute of your own that goes to a big customer no longer serves the others, whose bill can grow by more than the rent, and any you'd have to turn away take their sales with them. It says whose figures those are, and that the answer is rougher when customers would be turned away: usage and markets have moved on since. In 150 games of the player that uses everything new it was typically out by under $1k with room for everyone, and by about $330k without.
+- **Sign says what the contract would add to this quarter's cash or take from it**, by last quarter's figures. That's more than the fee less the rent: compute of your own that goes to a big customer no longer serves the others, whose bill can grow by more than the rent, and any you'd have to turn away take their sales with them. It says whose figures those are, and that the answer is rougher when customers would be turned away: usage and markets have moved on since. In 1,200 games of the player that uses everything new it was right to within $1k about half the time with room for everyone, though out by $500k or more one time in ten. When some would be turned away it was typically out by about $580k.
 - **An offer is dealt before the game starts, from its own random stream.** So a seed keeps everything else it had, and nothing you do changes which offers come, only how the cap shrinks them. Nothing hints at those to come. Every customer is invented, none asks twice, and their names say nothing about the offer.
 - The quarter's summary has the fees, what serving them costs at that quarter's rent and anything paid for a broken promise, each on its own. What your own compute saves on them is in the lines for machines and the cloud deal.
 
@@ -712,7 +712,7 @@ What it doesn't show:
 
 The game used to end in 2024. Rivals, markets, the price of compute, usage and the limit on renting all carry on at the same rates, and **nothing about the rules changed**. A game played by the same actions is the same to the end of 2024 as it was, and `npm test` checks that. Only things that would have come after the old end are now allowed, such as raising a round or buying machines late in 2024.
 
-**These are all the targets for the years with limited compute**, measured together once everything was in place, on two sets of 5,000 games. The second was never used to choose anything. No number in the rules had to change. "Only just" means that a small change could undo it. The sections below have the details.
+**These are all the targets for the years with limited compute**, measured together once everything was in place, on two sets of 5,000 games. The second was never used to choose anything. No number in the rules had to change this time. "Only just" means that a small change could undo it. The sections below have the details.
 
 | Check | Target | First set | Second set | |
 |---|---|---|---|---|
@@ -751,7 +751,7 @@ The game used to end in 2024. Rivals, markets, the price of compute, usage and t
 | … if it builds when it expects to run short, not when it pays | 0.95 times | 6% | 12% | 23% | 44% |
 | … if it adds video | 1.15 times | 0% | 8% | 20% | 30–31% |
 
-- **2026 passes because of a habit that costs the player score.** It judges agents a quarter at a time, so it often takes them off sale around a run or for a contract, and launches them again in 48% of its games. In 2026, bringing them back is all it does in 4% of quarters. Leaving them on sale is better, by 2% at the median and by an average that's nine times what luck would explain, and then 48% of 2026 is empty. So count 2026 as missed. The player was left as it was, and both are in the report.
+- **2026 passes because of a habit that costs the player score.** It judges agents a quarter at a time, so it often takes them off sale around a run or for a contract, and launches them again in 45% of its games. In 2026, bringing them back is all it does in 4% of quarters. Leaving them on sale is better, by 2% at the median and by an average that's nine times what luck would explain, and then 48% of 2026 is empty. So count 2026 as missed. The player was left as it was, and both are in the report.
 - **2024 and 2025 pass because it tests the other architectures again.** About one company in four has picked a weaker one by 2023. If it stays with that, most offers are out of its reach.
 - **Much of what's left is one click.** This is the share of its quarters with more in them than gigs, signing a contract or bringing agents back:
 
@@ -849,7 +849,7 @@ Measured with the player that sells them, against the careful player it's based 
 
 - **They fill the pool.** The player turns customers away in 24% of the quarters of 2025 and 39% of those of 2026. Without agents it's 12–13% and 9%.
 - **It matters when to stop, unless there's more compute to be had.** The careful player's median is about 2% lower if it never takes them off sale, though still above never selling them. For a player that uses everything new it's [2% higher](#what-fills-the-late-years).
-- **They do get switched off and on.** The careful player takes them off sale in one game in five and brings them back in 11–12%. The player that uses everything new does it far more, as it has more to fit in: off in half its games and back in 48%, two times in three within two quarters. That's cheap, at $60k and 1 focus, but it isn't a trick worth learning, as leaving them on sale scores more. Nor is dropping them for good: that's 10% worse.
+- **They do get switched off and on.** Of the games in which it sells them, the careful player takes them off sale in one in five and brings them back in 12%. The player that uses everything new does it far more, as it has more to fit in: off in 47–48% of all its games and back in 45%, two times in three within two quarters. That's cheap, at $60k and 1 focus, but it isn't a trick worth learning, as leaving them on sale scores more. Nor is dropping them for good: that's 10% worse.
 
 ### Signing contracts
 
