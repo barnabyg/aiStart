@@ -496,6 +496,7 @@ test("Build says what it costs now and later, when it arrives, what it gives nex
   assert.equal(whatOrderingLeaves(idle(20000), 2500), "Leaves $14.38M: 20+ quarters of runway.");
   assert.equal(whatOrderingLeaves(idle(13250), 2500), "Leaves $7.63M: 7.5 quarters of runway.");
   assert.equal(whatOrderingLeaves(idle(12250), 2500), `<b class="bad">The $6.63M left lasts 5.0 quarters, just 1.0 of them after the second payment.</b>`);
+  assert.equal(whatOrderingLeaves(idle(11850), 2500), `<b class="bad">The $6.22M left lasts 4.0 quarters, none of them after the second payment.</b>`);
   assert.equal(whatOrderingLeaves(idle(11250), 2500), `<b class="bad">The $5.63M left lasts 3.9 quarters, so you couldn't make the second payment.</b>`);
   assert.equal(whatOrderingLeaves(idle(5624), 2500), "");
   assert.deepEqual([13250, 12250].map((cash) => buildLabel(idle(cash), 2500)), ["Order it for $5.625M now", "Bet the company"]);

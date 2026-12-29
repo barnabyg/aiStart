@@ -29,7 +29,8 @@ export function whatOrderingLeaves(g: Game, size: number): string {
   const lasts = `The ${money(after.cash)} left lasts ${quarters(left)}`;
   if (left < C.centreDelay) return `<b class="bad">${lasts}, so you couldn't make the second payment.</b>`;
   // It's a bet if too little of that is left once it's paid for, however long the whole of it sounds.
-  return orderBetsCompany(g, size) ? `<b class="bad">${lasts}, just ${(left - C.centreDelay).toFixed(1)} of them after the second payment.</b>` : leavesIn(after);
+  const then = (left - C.centreDelay).toFixed(1);
+  return orderBetsCompany(g, size) ? `<b class="bad">${lasts}, ${then === "0.0" ? "none" : `just ${then}`} of them after the second payment.</b>` : leavesIn(after);
 }
 
 /** What the button that orders one says. */
