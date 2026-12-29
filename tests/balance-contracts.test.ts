@@ -20,6 +20,12 @@ test("choosing between contracts beats signing none and signing every one", () =
   assert.ok(chooses > all * 1.03, `${chooses} against ${all} with all of them`);
 });
 
+test("a company that uses everything new is no more likely to be lost than a careful one should be, and runs short of compute in most games but not all the time", () => {
+  const everything = run("uses everything new"), { some, always } = everything.turnsAway!;
+  assert.ok(lost(everything) >= 0.02 && lost(everything) <= 0.12, `lost ${lost(everything)}`);
+  assert.ok(some > 0.8 && always < 0.15, `turned customers away in ${some} of games in 2025 or 2026, and in every quarter of both in ${always}`);
+});
+
 test("choosing between contracts means turning down at least one in five that it could sign", () => {
   const { turnedDown } = run("uses everything new").signing!;
   assert.ok(turnedDown >= 0.2, `turns down ${turnedDown}`);
@@ -44,6 +50,7 @@ test("agents are still worth selling to a company with contracts", () => {
   assert.ok(sells > leaves * 1.05 && sells <= leaves * 1.5, `${sells} against ${leaves}`);
 });
 
+// The margin in 2026 is a point or two, and it's there only because this player often drops agents and brings them back. The design doc has what happens if it doesn't.
 test("a company that uses everything new has something to do in most quarters to the end", () => {
   const { years } = run("uses everything new");
   for (const [year, most] of [[2023, 0.2], [2024, 0.2], [2025, 0.2], [2026, 0.4]] as const) {
@@ -100,4 +107,20 @@ test("a report says how many offers were turned down, what contracts brought in,
   // With $1k to its name, the penalty is what finishes it.
   assert.equal(summarise(signs([25], 25, 1), 1).signing!.lost, 1);
   assert.equal(summarise(signs([], 0), 1).signing, null);
+});
+
+test("a report says what a company typically has in the bank and how big its runs are, year by year", () => {
+  const sizes: Record<number, number> = { 1: 1000, 5: 200, 6: 3000, 7: 400 };
+  const { years } = summarise({
+    name: "Trains now and then",
+    quarter: (t) => {
+      t.g = { ...t.g, cash: 1e5 };
+      const size = sizes[t.g.quarter];
+      if (size) assert.ok(t.try({ type: "train", family: "Attention", size }));
+      t.g = { ...t.g, cash: t.g.quarter * 1000 };
+    },
+  }, 1);
+  assert.deepEqual(years.slice(0, 3).map((y) => y.run), [1000, 400, null]);
+  // The starting team costs $150k a quarter, and nothing is on sale.
+  assert.deepEqual(years.slice(0, 2).map((y) => y.cash), [2850, 6850]);
 });

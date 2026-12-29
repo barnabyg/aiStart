@@ -2,7 +2,7 @@
 import { playAll } from "./apart.ts";
 import { CONFIG } from "./config.ts";
 import type { Summary } from "./players.ts";
-import { yearOf } from "./words.ts";
+import { compute, money, yearOf } from "./words.ts";
 
 const games = Number(process.argv[2] ?? 5000);
 /** Another first seed gives a separate set of games, to tell a real difference from luck. */
@@ -43,12 +43,12 @@ function print(rows: Summary[]) {
     if (signing) console.log(`| ${name.trim()} | ${pct(signing.turnedDown)} | ${pct(signing.ofSales)} | ${(signing.broken * 100).toFixed(1)}% | ${pct(signing.games)} | ${pct(signing.penalty)} | ${pct(signing.lost)} |`);
   }
 
-  // The years with a limit on compute, for those who use all that came with it.
-  console.log("\n| Year by year | Nothing but gigs | Nothing but signing | Of its sales, from contracts | Turns down, of what it could sign |");
-  console.log("|---|---|---|---|---|");
-  for (const { name, years } of rows.filter((s) => s.name.includes("uses everything new"))) {
+  // The years with a limit on compute, for the careful player and those who use all that came with it.
+  console.log("\n| Year by year | Nothing but gigs | Nothing but signing | Of its sales, from contracts | Turns down, of what it could sign | Typically in the bank | Typical size of a run |");
+  console.log("|---|---|---|---|---|---|---|");
+  for (const { name, years } of rows.filter((s) => s.name === "Experiments at two sizes" || s.name.includes("uses everything new"))) {
     for (const y of years.filter((y) => y.year >= yearOf(CONFIG.usageFrom))) {
-      console.log(`| ${name.trim()}: ${y.year} | ${pct(y.noWorkAfterLaunch)} | ${pct(y.onlySigning)} | ${pct(y.fromContracts)} | ${pct(y.turnedDown)} |`);
+      console.log(`| ${name.trim()}: ${y.year} | ${pct(y.noWorkAfterLaunch)} | ${pct(y.onlySigning)} | ${pct(y.fromContracts)} | ${pct(y.turnedDown)} | ${y.cash === null ? "n/a" : money(y.cash)} | ${y.run === null ? "n/a" : compute(y.run)} |`);
     }
   }
 

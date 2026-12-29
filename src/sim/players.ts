@@ -218,8 +218,11 @@ interface Plan {
   oneMarket?: boolean;
   /** What it goes into besides text, each as soon as it opens. */
   adds?: AddedModality[];
-  /** Sells agents too, from the first quarter it can, unless the compute they take would earn more from everything else. Without this it never does. */
-  agents?: boolean;
+  /**
+   * Sells agents too, from the first quarter it can, unless the compute they take would earn more from everything else. "always" keeps them
+   * on sale from then on, whatever they take from the rest. Without this it never sells them.
+   */
+  agents?: boolean | "always";
   /** Puts launching ahead of everything else, and never waits for a product to pay its way. */
   rush?: boolean;
   /** Bets nearly everything on a run whenever money is short and it's behind the best rival, instead of keeping enough to pay the bills. */
@@ -589,7 +592,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   if (t.g.products.length && engineerBoost(spareNextQuarter(t.g) - kept) < C.engineerBoostCap) hireEngineer(4);
   setEfforts();
   // Not over a small loss, as bringing them back costs as much as any launch.
-  if (onSale(t.g, "agents") && agentsAdd(t.g) < -C.launchCost) t.try({ type: "retire", product: "agents" });
+  if (plan.agents !== "always" && onSale(t.g, "agents") && agentsAdd(t.g) < -C.launchCost) t.try({ type: "retire", product: "agents" });
   if (plan.owns) buyMachines();
   // By now it knows what customers need in the quarter that investors go by.
   if (last) sign();
@@ -852,7 +855,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       const { g } = t;
       const unfinished = TECHNIQUE_IDS.filter((id) =>
         !isFinished(g, id) && projectOf(g, id)?.worked !== g.quarter && stepsLeft(g, id) <= C.quarters - g.quarter + 1);
-      const [technique] = plan.study(g, unfinished, plan.agents);
+      const [technique] = plan.study(g, unfinished, !!plan.agents);
       if (!technique || !afford({ type: "research", technique }, stepCost(g, technique), 1)) return;
     }
   }
@@ -973,6 +976,13 @@ export const PLAYERS: Player[] = [
   { name: "  … and uses everything new, but signs every contract it can", quarter: wholeGame({ ...EVERYTHING, signs: "everything" }) },
   { name: "  … and uses everything new, but builds one of the biggest at once", quarter: wholeGame({ ...EVERYTHING, builds: "biggest, once" }) },
   { name: "  … and uses everything new, but sells no agents", quarter: wholeGame({ ...EVERYTHING, agents: false }) },
+  // How much of what fills its late years comes from having found the best architecture.
+  { name: "  … and uses everything new, but never tests the others again", quarter: wholeGame({ ...EVERYTHING, rethinks: false }) },
+  // Judging agents a quarter at a time can mean taking them off sale around a run and launching them again, which is something to do but doesn't pay.
+  { name: "  … and uses everything new, but never takes agents off sale", quarter: wholeGame({ ...EVERYTHING, agents: "always" }) },
+  // Whether going broad still scores less than one more modality, once everyone has all of this.
+  { name: "  … and uses everything new, and adds video", quarter: wholeGame({ ...EVERYTHING, adds: ["video"] }) },
+  { name: "  … and uses everything new, and tries every modality", quarter: wholeGame({ ...EVERYTHING, adds: ["image", "audio", "video"] }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },
@@ -999,6 +1009,9 @@ export interface Year {
   /** The share of its sales that came from contracts, and of the offers it could have signed, the share it didn't. Null if there were none of either. */
   fromContracts: number | null;
   turnedDown: number | null;
+  /** What it typically has in the bank as a quarter ends, and the typical size of a run of any kind, whatever became of it. Null if there were none. */
+  cash: number | null;
+  run: number | null;
 }
 
 export interface Signing {
@@ -1048,6 +1061,8 @@ export interface Summary {
   years: Year[];
 }
 
+const middle = (all: number[]) => all.sort((a, b) => a - b)[Math.floor(all.length / 2)] ?? null;
+
 export function summarise(player: Player, games: number, from = 0): Summary {
   const scores: number[] = [];
   const wrong: number[] = [];
@@ -1058,7 +1073,7 @@ export function summarise(player: Player, games: number, from = 0): Summary {
   let chose = 0;
   let right = 0;
   const launched = { quarters: 0, focus: 0, gigs: 0, idle: 0, noWork: 0 };
-  const years = Array.from({ length: Math.ceil(C.quarters / 4) }, () => ({ playing: 0, affords: 0, lost: 0, quarters: 0, work: 0, noWork: 0, onlySigned: 0, sales: 0, fees: 0, offers: 0, signed: 0 }));
+  const years = Array.from({ length: Math.ceil(C.quarters / 4) }, () => ({ playing: 0, affords: 0, lost: 0, quarters: 0, work: 0, noWork: 0, onlySigned: 0, sales: 0, fees: 0, offers: 0, signed: 0, cash: [] as number[], runs: [] as number[] }));
   for (let seed = from; seed < from + games; seed++) {
     const t = new Table(seed, player.onRun ?? rollBack);
     let afforded = 0;
@@ -1089,9 +1104,11 @@ export function summarise(player: Player, games: number, from = 0): Summary {
       if (signed && ending.focus + ending.gigs + FOCUS_COST.sign === start.focus) year.onlySigned++;
       if (signed || !noSigning(start) || !noSigning(ending)) year.offers++;
       if (signed) year.signed++;
+      for (const { kind, size } of ending.evidence.slice(start.evidence.length)) if (kind !== "test") year.runs.push(size);
       t.try({ type: "endQuarter" });
       year.sales += boardSales(t.g);
       year.fees += feesPaid(t.g);
+      year.cash.push(t.g.cash);
       const paid = t.g.history.at(-1)!.contracts?.penalties;
       if (paid) signing.penalties.push(paid / Math.max(paid, t.g.cash + paid));
       if (arrivedCentres(ending).length) {
@@ -1160,6 +1177,8 @@ export function summarise(player: Player, games: number, from = 0): Summary {
       onlySigning: y.quarters ? y.onlySigned / y.quarters : null,
       fromContracts: y.sales ? y.fees / y.sales : null,
       turnedDown: y.offers ? 1 - y.signed / y.offers : null,
+      cash: middle(y.cash),
+      run: middle(y.runs),
     })),
   };
 }
