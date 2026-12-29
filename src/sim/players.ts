@@ -608,6 +608,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   /** Once there's only so much compute, starts whichever run of any kind should do most for the company, if there is one. Returns whether to look for another. */
   function weigh(): boolean {
     const { g } = t;
+    if (g.focus < FOCUS_COST.train) return false;
     const cash = spendable(g);
     let best = { modality: "text" as Modality, size: 0, gain: 0 };
     for (const modality of openModalities(g)) {
