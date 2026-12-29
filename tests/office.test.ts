@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
 import type { Market, ProductId, Strength } from "../src/sim/config.ts";
-import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, wouldBreak } from "../src/sim/game.ts";
+import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, rentFor, wouldBreak } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
 import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLabel, orderedNews, paidLine, soldCentreNews, whatOrderingLeaves } from "../src/ui/centres.ts";
@@ -1077,6 +1077,19 @@ test("what's said about the chance of a spike is the same whatever the hidden tr
   const other: Game = { ...start, secret: newGame(5).secret };
   assert.notDeepEqual(start.secret, other.secret);
   assert.equal(spikeLine(start, "text", 3200), spikeLine(other, "text", 3200));
+});
+
+test("a run that's a bet while a data centre is still to be paid for says how much of the runway comes after that", () => {
+  /** What a run costing over half the cash says if it leaves this much. Each quarter costs $150k, and $250k more for each data centre once its $5.625M is paid. In a shortage, so that a run can cost enough. */
+  const leaving = (cash: number, ...due: [number, number][]) => {
+    const from = building({ ...shortFrom(24, 26), cash: 1e6 }, ...due), size = 8000;
+    return whatItLeaves({ ...from, cash: cash + rentFor(from, size) }, size);
+  };
+  assert.equal(leaving(6500, [2500, 29]), `<b class="bad">If it fails, the $6.50M left lasts 4.1 quarters, just 1.1 of them after paying for your data centre.</b>`);
+  assert.equal(leaving(6080, [2500, 29]), `<b class="bad">If it fails, the $6.08M left lasts 3.0 quarters, none of them after paying for your data centre.</b>`);
+  assert.equal(leaving(3000, [2500, 29]), `<b class="bad">If it fails, the $3.00M left lasts 2.5 quarters, so you couldn't pay for your data centre.</b>`);
+  assert.match(leaving(3000, [2500, 28], [2500, 29]), /, so you couldn't pay for your data centres\.<\/b>$/);
+  assert.equal(leaving(250), `<b class="bad">If it fails, the $250k left lasts 1.7 quarters.</b>`, "with none to pay for");
 });
 
 test("a run that could finish the company is called a bet, with how long it would last", () => {

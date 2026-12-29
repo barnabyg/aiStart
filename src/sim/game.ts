@@ -856,12 +856,14 @@ export function betterOnRun(g: Game, size: number): boolean {
   return run > customers || rentFor(g, size) > g.cash;
 }
 
+/** How many quarters it is until the last data centre on its way is paid for: none if none is. */
+export const untilPaid = (g: Game) => Math.max(0, ...comingCentres(g).map((c) => arrivalOf(c) - g.quarter));
+
 /**
  * Whether spending this much is a bet: it takes enough of the cash, and leaves the company with too little runway. That's
  * counted from when its last data centre is paid for, or the money for one would look like money to spare.
  */
-const isBet = (g: Game, cost: number, after: Game) =>
-  cost >= g.cash * C.betShare && runway(after) < C.betRunway + Math.max(0, ...comingCentres(after).map((c) => arrivalOf(c) - g.quarter));
+const isBet = (g: Game, cost: number, after: Game) => cost >= g.cash * C.betShare && runway(after) < C.betRunway + untilPaid(after);
 
 /** Whether a run the company can pay for could finish it by going wrong. */
 export function betsCompany(g: Game, size: number, machines = false): boolean {

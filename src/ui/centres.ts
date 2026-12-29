@@ -3,7 +3,7 @@ import { CONFIG as C } from "../sim/config.ts";
 import { arrivalOf, arrivedCentres, centrePrice, centreResale, centreUpkeep, comingCentres, halfPrice, needFor, nextCentreToSell, noBuilding, orderBetsCompany, ordered, runway } from "../sim/game.ts";
 import type { Centre, Game } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters } from "./format.ts";
-import { leavesIn } from "./runs.ts";
+import { leavesIn, ofThem } from "./runs.ts";
 
 /** A payment on one, or several, to the last thousand dollars where that takes a third figure: half of $11.25M is $5.625M. Rounded like other money, the two halves wouldn't add up to the price. */
 const payment = (k: number) => `$${(k / 1000).toFixed(3).replace(/0$/, "")}M`;
@@ -29,8 +29,7 @@ export function whatOrderingLeaves(g: Game, size: number): string {
   const lasts = `The ${money(after.cash)} left lasts ${quarters(left)}`;
   if (left < C.centreDelay) return `<b class="bad">${lasts}, so you couldn't make the second payment.</b>`;
   // It's a bet if too little of that is left once it's paid for, however long the whole of it sounds.
-  const then = (left - C.centreDelay).toFixed(1);
-  return orderBetsCompany(g, size) ? `<b class="bad">${lasts}, ${then === "0.0" ? "none" : `just ${then}`} of them after the second payment.</b>` : leavesIn(after);
+  return orderBetsCompany(g, size) ? `<b class="bad">${lasts}, ${ofThem(left - C.centreDelay)} after the second payment.</b>` : leavesIn(after);
 }
 
 /** What the button that orders one says. */
