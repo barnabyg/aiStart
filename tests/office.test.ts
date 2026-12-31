@@ -9,7 +9,7 @@ import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLa
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "../src/ui/contracts.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
-import { likelyFigures, likelyWords } from "../src/ui/likely.ts";
+import { climbLine, likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, machinesInScore, machinesView, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
 import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
@@ -1422,6 +1422,42 @@ test("the evidence board draws the likely range at the planned size, only when a
   assert.doesNotMatch(board({ ...run, family: "Convolutional" }), /class="range"/, "nothing to go by");
   const secrets = [1, 2, 3, 4, 5].map((seed) => evidenceBoard({ ...g, secret: newGame(seed).secret }, { width: 500, height: 400, plan: { ...run, family: "Attention" } }));
   assert.equal(new Set(secrets).size, 1, "it gives away nothing hidden");
+});
+
+test("Train says how steeply an architecture climbs, or that it's a guess while it has only been tried at one size", () => {
+  const plain = (html: string) => html.replace(/<[^>]*>/g, "");
+  const g: Game = { ...newGame(1), evidence: [reading(50, 22), reading(50, 5, { family: "Recurrent" }), reading(800, 41, { family: "Recurrent" })] };
+  assert.equal(plain(climbLine(g, "Attention", "text")), "Climb: a guess of 6.0 a doubling. Try a very different size.");
+  assert.match(plain(climbLine(g, "Recurrent", "text")), /^Climb: 8\.\d ±0\.\d points each time the size doubles\.$/);
+  assert.equal(climbLine(g, "Convolutional", "text"), "");
+  assert.equal(climbLine(g, "Attention", "image"), "");
+  for (const family of ["Attention", "Recurrent"] as const) assert.ok(likelyFigures(g, family, 400, "text").includes(climbLine(g, family, "text")));
+  assert.doesNotMatch(likelyFigures(g, "Convolutional", 400, "text"), /Climb/);
+});
+
+test("the evidence board draws a line through what shows a climb, dotted where it's only expected, and names the climb beside the architecture", () => {
+  const g: Game = { ...newGame(1), evidence: [reading(50, 22), reading(50, 5, { family: "Recurrent" }), reading(800, 41, { family: "Recurrent" })] };
+  const board = (family?: "Attention" | "Recurrent" | "Convolutional", more = {}) =>
+    evidenceBoard(g, { width: 500, height: 400, plan: family && { effective: 1600, label: "This run", family }, ...more });
+  const lines = (svg: string, cls: string) => [...svg.matchAll(new RegExp(`<line class="${cls} s-(\\w+)" x1="([\\d.]+)" y1="([\\d.]+)" x2="([\\d.]+)" y2="([\\d.]+)"`, "g"))].map((m) => ({ family: m[1], ends: m.slice(2).map(Number) }));
+  assert.deepEqual(lines(board(), "climb").map((l) => l.family), ["Recurrent"], "one size shows no climb");
+  assert.match(board(), /data-tip="Recurrent climbs 8\.\d ±0\.\d points each time the size doubles"/);
+  assert.deepEqual(lines(board(), "climb ahead"), []);
+  assert.deepEqual(lines(board("Attention"), "climb ahead").map((l) => l.family), ["Attention"]);
+  assert.deepEqual(lines(board("Convolutional"), "climb ahead"), [], "nothing to go by");
+
+  // The dotted part carries straight on from the solid one to the middle of the likely range.
+  const svg = board("Recurrent");
+  const [solid, dashed] = [lines(svg, "climb")[0]!.ends, lines(svg, "climb ahead")[0]!.ends] as [number[], number[]];
+  assert.deepEqual(dashed.slice(0, 2), solid.slice(2));
+  const middle = Number(/class="range".*?<line[^>]* y1="([\d.]+)"/s.exec(svg)![1]);
+  assert.ok(Math.abs(dashed[3]! - middle) < 0.1, `${dashed[3]} and ${middle}`);
+  assert.deepEqual(lines(board(undefined, { reveal: true }), "climb"), [], "the truth takes its place at the end");
+
+  const key = legend(g, "text");
+  assert.match(key, /Recurrent<small>8\.\d a doubling<\/small>/);
+  assert.equal(key.match(/a doubling/g)!.length, 1);
+  assert.doesNotMatch(legend(g, "image"), /a doubling/);
 });
 
 /** A company whose finished runs, oldest first, came out as given. */

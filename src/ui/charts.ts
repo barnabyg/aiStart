@@ -1,6 +1,6 @@
 import { CONFIG as C, FAMILIES, MODALITIES } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { frontierAt, likelyScore, runsFurther, trueCapability } from "../sim/game.ts";
+import { climb, frontierAt, likelyScore, runsFurther, trueCapability } from "../sim/game.ts";
 import type { Evidence, Game } from "../sim/game.ts";
 import { compute, money, quarterName, score } from "./format.ts";
 
@@ -17,12 +17,18 @@ export function marker(family: Family, x: number, y: number, r = 5, hollow = fal
 const ring = (kind: Evidence["kind"], x: number, y: number, r = 10) =>
   kind === "test" ? "" : `<circle class="run-ring${kind === "unfinished" ? " unfinished" : ""}" cx="${x}" cy="${y}" r="${r}"/>`;
 
+/** An architecture's climb beside its name, so that they can be compared at a glance. */
+const climbKey = (g: Game, family: Family, modality: Modality) => {
+  const seen = climbOf(g, family, modality);
+  return seen ? `<small>${score(seen.gain)} a doubling</small>` : "";
+};
+
 /** What the board's marks mean. Unfinished runs are explained once there's one to see. */
 export function legend(g: Game, modality: Modality): string {
   const runKey = (kind: Evidence["kind"], name: string) =>
     `<li><svg width="18" height="14" aria-hidden="true">${ring(kind, 9, 7, 6)}</svg>${name}</li>`;
   return `<ul class="legend">${FAMILIES.map(
-    (f) => `<li><svg width="14" height="14" aria-hidden="true">${marker(f, 7, 7, 4.5)}</svg>${f}</li>`,
+    (f) => `<li><svg width="14" height="14" aria-hidden="true">${marker(f, 7, 7, 4.5)}</svg>${f}${climbKey(g, f, modality)}</li>`,
   ).join("")}${runKey("run", KINDS.run)}${evidenceOn(g, modality).some((e) => e.kind === "unfinished") ? runKey("unfinished", KINDS.unfinished) : ""}</ul>`;
 }
 
@@ -30,6 +36,12 @@ const KINDS: Record<Evidence["kind"], string> = { test: "Experiment", run: "Full
 
 const describe = (e: Evidence) =>
   `${e.family}, ${KINDS[e.kind].toLowerCase()}${e.kind === "unfinished" ? ", last forecast" : ""} at a size of ${compute(e.size)}${compute(e.size) === compute(e.effective) ? "" : `, which counts as ${compute(e.effective)}`}: ${score(e.reading)} ±${e.margin} (${quarterName(e.quarter)})`;
+
+/** How steeply an architecture climbs, once evidence at different sizes shows it. */
+const climbOf = (g: Game, family: Family, modality: Modality) => {
+  const seen = climb(g, family, modality);
+  return seen?.measured ? seen : null;
+};
 
 /** Readings only compare within a modality, so evidence is shown for one at a time. */
 const evidenceOn = (g: Game, modality: Modality) => g.evidence.filter((e) => e.modality === modality);
@@ -120,6 +132,21 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
       }).join("")}</g>`
     : "";
 
+  // A line through what's been seen of each architecture, once that shows how steeply it climbs. Past that, up to a planned run, it's dotted, as it is while the climb is a guess.
+  const climbs = reveal ? "" : FAMILIES.map((family) => {
+    const sizes = evidence.filter((e) => e.family === family).map((e) => e.effective);
+    if (!sizes.length) return "";
+    const [least, most] = [Math.min(...sizes), Math.max(...sizes)];
+    const at = (b: number) => likelyScore(g, family, b, modality)!.score;
+    const line = (cls: string, a: number, b: number, more = "") =>
+      `<line class="${cls} s-${family}" x1="${x(a)}" y1="${y(Math.max(y0, at(a)))}" x2="${x(b)}" y2="${y(Math.max(y0, at(b)))}"${more}/>`;
+    const seen = climbOf(g, family, modality);
+    const says = seen && `${family} climbs ${score(seen.gain)} ±${seen.margin.toFixed(1)} points each time the size doubles`;
+    const ahead = plan?.family === family && (plan.effective > most ? line("climb ahead", most, plan.effective) : plan.effective < least ? line("climb ahead", plan.effective, least) : "");
+    // A second, wider line that can't be seen makes it easier to point at.
+    return `${seen ? line("climb", least, most) + line("climb-hit", least, most, ` tabindex="0" role="img" aria-label="${says}" data-tip="${says}"`) : ""}${ahead || ""}`;
+  }).join("");
+
   const known = evidenceOn(from, modality).length;
   const marks = spots.map(({ e, cx, cy }, i) => `<g class="mark ${i >= known ? "fresh" : ""}" tabindex="0" role="img" aria-label="${esc(describe(e))}" data-tip="${esc(describe(e))}">
       <line class="bar s-${e.family}" x1="${cx}" x2="${cx}" y1="${y(e.reading + e.margin)}" y2="${y(Math.max(y0, e.reading - e.margin))}"/>
@@ -129,7 +156,7 @@ export function evidenceBoard(g: Game, { width: W, height: H, modality = "text",
   const empty = !blank ? "" : `<text class="empty" x="${middle}" y="${y(38)}" text-anchor="middle">No evidence yet.<tspan x="${middle}" dy="20">Experiment to plot your first reading.</tspan></text>`;
 
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Capability by size for each architecture">
-    ${grid}${frontier}${planned}${truth}${marks}${empty}
+    ${grid}${frontier}${planned}${climbs}${truth}${marks}${empty}
     <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${sizeWord(g, modality)}${countsApart(g, modality) ? "" : `, in ${quarterName(1)} dollars`} (each line doubles it)</text>
     <text class="axis" x="4" y="12">Capability</text></svg>`;
 }
