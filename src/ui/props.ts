@@ -199,6 +199,16 @@ export function catOutside(c: CanvasRenderingContext2D, x: number, y: number, bl
   c.restore();
 }
 
+/** What it's made of, for a cat that's in charge. */
+export const GOLD = "#e3b53a";
+
+/** The statue in the lobby, on its plinth. It never moves. */
+export function statue(s: Iso, x: number, y: number, size = 1) {
+  s.box(x - 0.42 * size, y - 0.42 * size, 0, 0.84 * size, 0.84 * size, 0.14 * size, "#d9d6cc");
+  s.box(x - 0.32 * size, y - 0.32 * size, 0.14 * size, 0.64 * size, 0.64 * size, 0.42 * size, "#efece2");
+  cat(s, x, y, GOLD, 0, { size: size * 1.15, z: 0.56 * size });
+}
+
 // --- Colours ----------------------------------------------------------------------------
 
 export const WOOD = "#c9a36b", CARD = "#c79c63", PINE = "#2f5d4b", WARM = "#ffe2a0";

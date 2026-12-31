@@ -9,6 +9,7 @@ import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLa
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "../src/ui/contracts.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
+import { canHeadquarters, headquartersBlurb, headquartersInClosing, headquartersInScore, headquartersLabel, headquartersLine, headquartersNews, openedNews, whatHeadquartersLeaves } from "../src/ui/headquarters.ts";
 import { climbLine, likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, keptNews, machinesInScore, machinesTruth, machinesView, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
 import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
@@ -1547,4 +1548,45 @@ test("a run that was rolled back is compared at the size it came to, and played 
   g = apply(spiked, { type: "rollBack" });
   while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });
   assert.match(comparedWithLast(g), /^The same size as your last run after the rollback, /);
+});
+
+const HQ: Action = { type: "headquarters" };
+const wealthy = (change: Partial<Game> = {}): Game => ({ ...newGame(1), quarter: 29, cash: 1e5, focus: 9, ...change });
+
+test("a headquarters is offered from Q1 2024 until it's finished or there's no time to open more", () => {
+  assert.deepEqual([28, 29, 39, 40].map((quarter) => canHeadquarters(wealthy({ quarter }))), [false, true, true, false]);
+  assert.ok(canHeadquarters(wealthy({ headquarters: [29] })), "it stays while the builders are in");
+  assert.ok(!canHeadquarters(wealthy({ quarter: 33, headquarters: [29, 30, 31] })));
+});
+
+test("the panel says what the next stage does for a run like your last, and what it leaves", () => {
+  const ran: Evidence = { kind: "run", modality: "text", family: "Attention", size: 4000, effective: 4000, cost: 100, reading: 50, margin: 2, quarter: 20 };
+  const g = wealthy({ evidence: [{ ...ran, kind: "test", size: 500, effective: 500, reading: 35 }, ran] });
+  assert.match(headquartersLine(g), /goes 30% further, from Q2 2024\. <b>Your last run, done again, would count/);
+  assert.match(headquartersLine(g), /would count as 5\.20M instead of 4\.00M, and likely score/);
+  const [, would, was] = headquartersLine(g).match(/likely score (\d+\.\d) instead of (\d+\.\d)/)!;
+  assert.ok(Number(would) > Number(was));
+  assert.doesNotMatch(headquartersLine(wealthy()), /likely score/, "there's nothing to go by before a run");
+  assert.match(headquartersLine(wealthy({ quarter: 39 })), /too late for another run/);
+  assert.match(whatHeadquartersLeaves(g), /^Leaves \$94\.00M/);
+  assert.equal(whatHeadquartersLeaves({ ...g, cash: 100 }), "");
+  assert.equal(headquartersLabel(g), "Build the lobby for $6.00M");
+});
+
+test("each stage is announced when it's paid for and when it opens, and shows in the office and the score", () => {
+  const start = wealthy(), [, paid, open, more, both] = play(start, [HQ, { type: "endQuarter" }, HQ, { type: "endQuarter" }]) as [Game, Game, Game, Game, Game];
+  assert.match(headquartersNews(paid), /^Your lobby opens in Q2 2024/);
+  assert.match(headquartersNews(more), /^Your laboratories open in Q3 2024/);
+  assert.deepEqual([openedNews(paid), openedNews(more)], ["", ""]);
+  assert.match(openedNews(open), /^Your lobby is open\. Every experiment and run now goes 30% further/);
+  assert.match(openedNews(both), /^Your laboratories are open\..*60% further/);
+  assert.match(headquartersLine(open), /goes 60% further instead of 30%, from Q3 2024/);
+  assert.equal(headquartersBlurb(open), "Next, the laboratories");
+  assert.match(describeOffice(officeFor(paid)), /builders are in/);
+  assert.match(describeOffice(officeFor(open)), /^Your headquarters.*gold statue of the cat/);
+  assert.deepEqual([remarkFor(start, paid)!.text, remarkFor(paid, open)!.text], ["Nothing too flashy.", "Is that the cat?"]);
+  assert.match(countsAsLine(open, "text", 1000), /^With your headquarters, this counts as 1\.30M/);
+  assert.match(headquartersInScore(both), /includes \$7\.50M for your headquarters, which cost \$15\.00M/);
+  assert.match(headquartersInClosing(both), /a very nice lobby and laboratories/);
+  assert.deepEqual([headquartersInScore(start), headquartersInClosing(start), openedNews(start)], ["", "", ""]);
 });

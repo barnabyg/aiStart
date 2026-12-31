@@ -5,7 +5,7 @@ import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Iso, Look } from "./iso.ts";
 import {
-  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, RENTED, room, TABBY, table, TEAM, tower, WARM,
+  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, GOLD, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, RENTED, room, statue, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
@@ -1163,5 +1163,148 @@ export const contract: Scene = {
     s.drop(t, 2.4, (z) => { s.box(7.55, 3.35, z, 0.7, 0.55, 0.12, STEEL); s.on("top", 7.62, 3.42, z + 0.13, (c) => rect(c, 0, 0, 14.5, 10.5, BLUE_INK)); });
     s.fade(t < SETS_OUT ? 0 : (8.9 - catX) * 3, () => cat(s, sat ? 1.5 : catX, 3.6, TABBY, t, { size: 1.35, ...(sat ? { gaze: 0.6, blink: t > 6.1 && t < 6.25 } : { walk: t * 13, gaze: -1 }) }));
     s.say(7.25, 2.15, "Is that your lawyer?", spring(t, 5.55, 0.3), 2, 1.15, -22);
+  },
+};
+
+/** When you try the scissors, when the cat arrives, when it jumps, and when what's under the sheet can be seen. */
+const SNIPS = [1.5, 1.95, 2.35], AT_RIBBON = 3.45, POUNCES = 4, UNVEILED = 4.55;
+const RIBBON = "#c8475a", RIBBON_Y = 5;
+
+/** A pair of scissors made for ceremonies, not for cutting. `open` is how far, 0 to 1. */
+function scissors(c: CanvasRenderingContext2D, x: number, y: number, open: number) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(0.35);
+  for (const side of [-1, 1]) {
+    c.save();
+    c.rotate(side * open * 0.42);
+    c.beginPath(); c.moveTo(-2, -side * 1.5); c.lineTo(25, side * 0.4); c.lineTo(-2, side * 2.6); c.closePath();
+    c.fillStyle = "#dfe6e4"; c.fill(); c.stroke();
+    c.beginPath(); c.arc(-8, side * 4.5, 4.4, 0, 7);
+    c.lineWidth *= 2.4; c.strokeStyle = GOLD; c.stroke();
+    c.restore();
+  }
+  c.restore();
+}
+
+export const headquarters: Scene = {
+  length: 7, night: false, sky: "#c9e2ea", centre: [3.7, 3.3, 1.6], size: [375, 310],
+  alt: "The opening of your new headquarters. Your team stands behind a red ribbon, with something tall under a sheet behind them. You try to cut the ribbon with an enormous pair of gold scissors, three times, and it only bends. The cat walks up, watches the end of the ribbon swing and pounces on it. The ribbon comes down and takes the sheet with it, and underneath is a gold statue of the cat, far bigger than anyone. Confetti falls, everyone cheers and you say you asked for a plant.",
+  sounds: [
+    ...birds(0, 3.4), ...speak(0.35, "I declare this lobby…", VOICES.you, 0.3), ...SNIPS.flatMap((at) => click(at, 0.6)), ...speak(2.6, "Hm.", VOICES.you, 0.26),
+    ...paws(2.5, AT_RIBBON), ...mrow(3.6, 1, 0.2), ...whoosh(POUNCES, 0.3, 0.14), ...whoosh(POUNCES + 0.25, 0.55, 0.2, 900, 300), ...thud(UNVEILED + 0.2, 0.7, 0.25),
+    ...tune(UNVEILED, [0, 4, 7, 12, 16], 0.09, 0.16), ...bell(UNVEILED + 0.45, 19, 0.14, 1.8), ...claps(4.95, 6.7), ...speak(5.75, "I asked for a plant.", VOICES.you, 0.3), ...meow(6.6, 1, 0.2),
+  ],
+  camera: (t) => pan(t, POUNCES - 0.35, 1, { centre: [3.6, 4.2, 1.1], closer: 1.35 }, { centre: [3.7, 3.3, 1.6], closer: 1 }),
+  draw(s, t) {
+    const { ctx } = s;
+    s.box(-3, -2.5, -0.3, 13, 11, 0.3, "#d8d5ca");
+    for (let i = -2; i < 10; i++) s.poly([[i, 1.4, 0], [i, 8.5, 0]], null, "#c6c3b6", false);
+    for (let i = 2; i < 9; i++) s.poly([[-3, i, 0], [10, i, 0]], null, "#c6c3b6", false);
+
+    // The building, which is mostly glass and mostly out of the picture.
+    tower(s, -1.6, -2, 10, 3.2, 7.5, "#5f8f86", 4, (n) => (n > 0.45 ? "#bfe0e6" : "#9fcad3"));
+    s.on("left", 1.6, 1.2, 2.35, (c) => {
+      rect(c, 0, 0, 104, 61, "#24483c");
+      for (const x of [6, 53]) rect(c, x, 6, 45, 55, "#bfe0e6");
+    });
+    s.on("left", 1, 1.2, 4.75, (c) => {
+      rect(c, 0, 0, 135, 19, "#24483c");
+      c.fillStyle = GOLD; c.font = "800 14px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("HEADQUARTERS", 67.5, 14.5);
+    });
+    for (const x of [-0.8, 7]) plant(s, x, 1.9, 1.35, 0, Math.sin(t * 1.4 + x) * 0.04);
+
+    // What the sheet is hiding, though the ears rather give it away.
+    const X = 4.05, Y = 2.75, SIZE = 2.35, off = ease(t, POUNCES + 0.25, 0.55), [sx, sy] = s.at(X, Y);
+    if (off > 0) statue(s, X, Y, SIZE);
+    const shine = during(t, UNVEILED, 5.6, 0.4);
+    s.glow(X, Y, 2.6, 105, "#ffe9a8", 0.35 * shine);
+    ctx.save();
+    ctx.translate(sx - off * 16, sy + off * 36);
+    ctx.scale(1 + off * 0.15, 1 - off * 0.84);
+    ctx.strokeStyle = INK;
+    ctx.beginPath();
+    ctx.moveTo(-29, 8); ctx.bezierCurveTo(-24, -30, -18, -60, -14, -96);
+    ctx.lineTo(-12, -101); ctx.lineTo(-3, -91); ctx.lineTo(4, -91); ctx.lineTo(13, -101); ctx.lineTo(15, -96);
+    ctx.bezierCurveTo(18, -60, 25, -30, 30, 8);
+    for (let k = 0; k < 6; k++) ctx.quadraticCurveTo(30 - k * 9.8 - 4.9, 15 + (k % 2) * 3, 30 - (k + 1) * 9.8, 8);
+    ctx.closePath();
+    ctx.fillStyle = "#eef0ec"; ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#bcc4c0";
+    ctx.beginPath(); ctx.moveTo(-7, -76); ctx.quadraticCurveTo(-14, -30, -15, 6); ctx.moveTo(6, -70); ctx.quadraticCurveTo(8, -30, 7, 8); ctx.moveTo(12, -50); ctx.quadraticCurveTo(17, -24, 19, 6); ctx.stroke();
+    ctx.restore();
+
+    // Everyone who paid for it, and three who think they did.
+    const seen = t > UNVEILED - 0.1, joy = UNVEILED + 0.45;
+    const crowd = [
+      { x: 6.2, y: 2.5, who: BOARD[0]! }, { x: 7.1, y: 3.1, who: BOARD[1]! }, { x: 1, y: 2.2, who: TEAM[2] },
+      { x: 0.1, y: 3.1, who: TEAM[0] }, { x: 5.9, y: 4.1, who: TEAM[1] }, { x: 7.1, y: 4.45, who: NEWCOMER },
+    ];
+    crowd.forEach(({ x, y, who }, i) => s.person(x, y, who, {
+      size: 1.12, ...idle(t, i), gaze: (x < 3 ? 1 : -1) * 0.8, mood: t > joy ? "happy" : seen ? "shock" : t > SNIPS[1]! ? undefined : "happy", ...cheers(t, joy, 6.6, i),
+    }));
+    // You're the only one who isn't clapping.
+    const snip = Math.max(...SNIPS.map((at) => during(t, at - 0.04, at + 0.12, 0.07))), stuck = t > SNIPS[2]! + 0.15 && t < UNVEILED;
+    const YOU_AT = [3, 4.55] as const;
+    s.person(...YOU_AT, YOU, {
+      size: 1.12, ...idle(t, 9), mood: seen ? "shock" : stuck ? "sad" : "happy", gaze: seen ? 0.9 : t > 2.7 ? 0.8 : 0.3,
+      arms: t < POUNCES + 0.3 ? [0, 0.18] : [0, 0],
+    });
+
+    // The ribbon bends wherever it's cut, and comes down at both ends once it's pulled.
+    const gone = ease(t, POUNCES + 0.12, 0.4), high = 0.95, [from, to] = [0, 7.4], cut = 3.75, tail = 5.3;
+    for (const x of [from, to]) { s.box(x - 0.07, RIBBON_Y - 0.07, 0, 0.14, 0.14, 1.15, GOLD); }
+    ctx.save();
+    const thick = ctx.lineWidth;
+    for (const [width, colour] of [[6.5, INK], [6.5 - thick * 2, RIBBON]] as const) {
+      ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.beginPath();
+      for (let k = 0; k <= 40; k++) {
+        const x = from + ((to - from) * k) / 40, near = Math.exp(-(((x - cut) / 0.55) ** 2));
+        const dip = near * (snip * 0.28 + SNIPS.reduce((sum, at) => sum + jolt(t, at + 0.12, 30) * 0.12, 0));
+        const lies = 0.06 + Math.abs(Math.sin(x * 2.3)) * 0.05;
+        ctx.lineTo(...s.at(x, RIBBON_Y + gone * (0.25 + Math.sin(x * 1.9) * 0.18), (high - dip - Math.sin((k / 40) * Math.PI) * 0.1) * (1 - gone) + lies * gone));
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (t < POUNCES + 0.3) scissors(ctx, s.at(...YOU_AT, 0)[0] + 14, s.at(...YOU_AT, 0)[1] - 27, 1 - snip);
+
+    // The end of it that nobody tidied up. It's all the cat came for.
+    const swing = Math.sin(t * 4.2) * 5, [bx, by] = s.at(tail, RIBBON_Y, high - 0.12);
+    s.fade(1 - gone, () => {
+      ctx.fillStyle = RIBBON; ctx.strokeStyle = INK;
+      for (const [side, long] of [[-1, 11], [1, 18]] as const) {
+        ctx.beginPath(); ctx.moveTo(bx - 1, by); ctx.lineTo(bx + side * 4 + swing * 0.5, by + long); ctx.lineTo(bx + side * 4 + 5 + swing * 0.5, by + long - 2); ctx.lineTo(bx + 3, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(bx + side * 6, by - 2, 6, 3.6, side * 0.4, 0, 7); ctx.fill(); ctx.stroke();
+      }
+    });
+    const comes = ease(t, 2.5, AT_RIBBON - 2.5), leap = clamp((t - POUNCES) / 0.4);
+    const cx = 9.2 + (5.9 - 9.2) * comes - 0.55 * leap, cy = 5.75;
+    if (t > 2.5) cat(s, cx, cy, TABBY, t, {
+      size: 1.3, z: Math.sin(leap * Math.PI) * 0.85,
+      ...(t < AT_RIBBON ? { walk: t * 13, gaze: -1 } : leap > 0 && leap < 1 ? { gaze: -1, reach: 1 }
+        : t < POUNCES ? { gaze: Math.sin(t * 4.2) * 0.9 - 0.1, reach: during(t, 3.65, 3.9, 0.1) * 0.6 } : { gaze: 0, blink: noise(Math.floor(t * 3)) > 0.8 }),
+    });
+    // It has kept a piece.
+    if (leap >= 1) {
+      const [hx, hy] = s.at(cx, cy);
+      ctx.fillStyle = RIBBON; ctx.strokeStyle = INK;
+      for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(hx + side * 5, hy - 27, 5, 3, side * 0.5, 0, 7); ctx.fill(); ctx.stroke(); }
+    }
+
+    if (t > joy - 0.2) for (let i = 0; i < 60; i++) {
+      const age = t - joy + 0.2 - noise(i) * 0.7;
+      if (age < 0) continue;
+      const fall = -175 + age * (70 + noise(i + 9) * 60), x = sx - 190 + noise(i + 30) * 380 + Math.sin(age * 4 + i) * 7;
+      if (fall > 130) continue;
+      ctx.save();
+      ctx.translate(x, sy + fall); ctx.rotate(age * 5 + i);
+      ctx.fillStyle = [LIME, "#ffa566", "#7db4ff", "#ffe2a0", "#ff9a8a"][i % 5]!;
+      ctx.fillRect(-2.5, -1.5, 5, 3);
+      ctx.restore();
+    }
+    s.say(...YOU_AT, "I declare this lobby…", spring(t, 0.35, 0.3) * (1 - ease(t, SNIPS[0]! - 0.12, 0.12)), 2.2, 1.05);
+    s.say(...YOU_AT, "Hm.", spring(t, 2.6, 0.25) * (1 - ease(t, POUNCES - 0.1, 0.12)), 2.2, 1.05);
+    s.say(...YOU_AT, "I asked for a plant.", spring(t, 5.75, 0.3), 2.2, 1.1, -18);
   },
 };

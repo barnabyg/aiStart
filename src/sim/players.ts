@@ -6,7 +6,7 @@ import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PROD
 import type { CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, appetite, arrivedCentres, baseServingCost, bestModel, betterOnRun, blocked, boardSales, burn, centrePrice, centreResale, centreUpkeep, clusterPrice, comingCentres, computePrice, consultFee, contractsIn, dealCompute, dealGave, effectiveSize, engineerBoost, everSold, feesPaid, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, fullShare,
-  halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextToSell, noSigning, offerNow, onSale, openModalities, poolLeft, projectLimit, projectOf, promised, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
+  halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextStage, nextToSell, noSigning, offerNow, onSale, openModalities, poolLeft, projectLimit, projectOf, promised, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
   shareAt, shortfall, signingMakes, sizeFor, spareEngineers, spareNextQuarter, spikeChance, stepCost, trueCapability, wouldBreak,
 } from "./game.ts";
 import type { Action, Cluster, Game, Model, TrainingRun } from "./game.ts";
@@ -244,6 +244,8 @@ interface Plan {
   signs?: "what pays" | "everything";
   /** Who gets the compute once there's only so much of it, whatever that costs the other. Without this it weighs the two. */
   favours?: Favours;
+  /** Builds a headquarters, each stage as soon as it would still leave this much once any data centre is paid for. Without this it never does. */
+  headquarters?: number;
   /** Tests the other architectures again once there's only so much compute, if its own can't keep up with the best rival. */
   rethinks?: boolean;
 }
@@ -566,6 +568,8 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   if (!last) raise();
   if (plan.owns === "from 2017" && t.g.quarter <= 4 && !t.g.clusters.length) t.try({ type: "buy" });
   if (last) research();
+  const stage = nextStage(t.g);
+  if (plan.headquarters !== undefined && stage && t.g.cash - owed(t.g) - stage.price >= plan.headquarters) t.try({ type: "headquarters" });
   if (plan.rush && !last) launch();
   // Investors value the last quarter's sales, and a run then would turn away too many of the customers behind them.
   if (!last) {
@@ -983,6 +987,9 @@ export const PLAYERS: Player[] = [
   // Whether going broad still scores less than one more modality, once everyone has all of this.
   { name: "  … and uses everything new, and adds video", quarter: wholeGame({ ...EVERYTHING, adds: ["video"] }) },
   { name: "  … and uses everything new, and tries every modality", quarter: wholeGame({ ...EVERYTHING, adds: ["image", "audio", "video"] }) },
+  // An expensive office: as soon as there's plenty left, and as soon as it can be paid for at all.
+  { name: "  … and uses everything new, adds video and builds a headquarters", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 5000 }) },
+  { name: "  … and uses everything new, adds video and builds a headquarters with its last dollar", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 0 }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },

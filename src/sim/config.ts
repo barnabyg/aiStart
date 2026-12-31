@@ -219,6 +219,15 @@ export const CONFIG = {
   centreFrom: 25,
   centreDelay: 4,
 
+  /** The stages a headquarters is built in and what each costs, and the first quarter in which one can be started, Q1 2024. Each opens the quarter after it's paid for. */
+  headquarters: [{ name: "lobby", price: 6000 }, { name: "laboratories", price: 9000 }, { name: "roof garden", price: 12000 }],
+  headquartersFrom: 29,
+  /** How much further every experiment and run goes for each stage that's open, whoever and whatever else helps, and what each costs to run a quarter. */
+  headquartersBoost: 0.3,
+  headquartersUpkeep: 200,
+  /** The share of its price that it counts for in the final score. What the player reads says "half". */
+  headquartersKeeps: 0.5,
+
   /** The first quarter in which there's only so much compute to go round: Q1 2023. What customers use is counted from then on, and grows. */
   usageFrom: 25,
   /** How much more compute the same sales take each quarter after that. Each game is dealt one of these. */

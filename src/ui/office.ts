@@ -4,13 +4,13 @@
  * hint at a hidden truth.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { arrivedCentres, arrivedClusters, bestModel, centresAtWork, clustersAtWork, comingCentres, everSold, frontierAt, isFinished, rentedFor, runway } from "../sim/game.ts";
+import { arrivedCentres, arrivedClusters, bestModel, centresAtWork, clustersAtWork, comingCentres, everSold, frontierAt, isFinished, rentedFor, runway, stagesOpen, stagesPaid } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { listed, people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { Live, still } from "./motion.ts";
-import { bicycle, BOARD, CARD, cat, desk, network, NEWCOMER, OURS, PINE, plant, rackFront, rect, RENTED, room, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
+import { bicycle, BOARD, CARD, cat, desk, GOLD, network, NEWCOMER, OURS, PINE, plant, rackFront, rect, RENTED, room, statue, STEEL, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
 import type { Scene } from "./props.ts";
 
 export interface OfficeView {
@@ -27,6 +27,9 @@ export interface OfficeView {
   /** Data centres that have arrived, and how far along each of those being built is, 0 to 1, in the order they were ordered. */
   centres: number;
   rising: number[];
+  /** Stages of the headquarters that are open, and whether the builders are in for another. */
+  stages: number;
+  builders: boolean;
   hasModel: boolean;
   leading: boolean;
   /** Revenue each quarter, as a share of the best one. Null until something has gone on sale. */
@@ -53,6 +56,7 @@ export function officeFor(g: Game): OfficeView {
     racks: rented ? racksFor(rented) : 0,
     owned, busy: clustersAtWork(g), coming: g.clusters.length - owned,
     centres: arrivedCentres(g).length, rising: comingCentres(g).map((c) => (g.quarter - c.ordered) / C.centreDelay),
+    stages: stagesOpen(g), builders: stagesPaid(g).length > stagesOpen(g),
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,
@@ -63,7 +67,9 @@ export function officeFor(g: Game): OfficeView {
 
 export function describeOffice(v: OfficeView): string {
   return [
-    `Your ${v.moved ? "office" : "garage"}: you and ${people(v.staff, "colleague")} at work.`,
+    `Your ${v.stages ? "headquarters" : v.moved ? "office" : "garage"}: you and ${people(v.staff, "colleague")} at work.`,
+    v.stages ? `It has ${listed(["a marble lobby with a gold statue of the cat", "laboratories next door", "a roof garden"].slice(0, v.stages))}.` : "",
+    v.builders ? "The builders are in." : "",
     v.racks ? `${people(v.racks, "rented server rack")} running.` : "",
     machinesOf(v),
     centresOf(v),
@@ -98,6 +104,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
     if (!everSold(from) && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
     if (arrivedCentres(to).length > arrivedCentres(from).length) return { who: "you", text: "You can see it from here!", cheer: true };
+    if (stagesOpen(to) > stagesOpen(from)) return { who: "team", text: ["Is that the cat?", "Don't touch the green one.", "The cat's up a tree."][stagesOpen(from)]!, cheer: true };
     if (from.clusters.some((c) => c.bought === from.quarter)) return { who: "you", text: "Mind the paint. They're ours." };
     return null;
   }
@@ -124,6 +131,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   // It came with the field.
   if (to.centres.length > from.centres.length) return { who: "team", text: "There's a cow in it." };
   if (to.centres.length < from.centres.length) return { who: "team", text: arrivedCentres(to).length ? "Leave the cow." : "Who gets the cow?" };
+  if (stagesPaid(to).length > stagesPaid(from).length) return { who: "you", text: ["Nothing too flashy.", "Can it have a slide?", "It'll need watering."][stagesPaid(from).length]! };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
   if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
   return null;
@@ -202,6 +210,7 @@ export class Office {
 
     // The furthest away first, and all of them behind the office.
     for (const { built, i, at } of [...sites].sort((a, b) => a.at[1] - b.at[1])) aside(...at, () => dataCentre(s, t + i * 1.7, built));
+    if (v.stages > 1) aside(...LAB, () => laboratories(s, t));
     aside(...LEFT, () => (v.confidence === null ? vacant(s) : boardroom(s, v.confidence)));
     aside(...RIGHT, () => (v.racks || v.owned || v.coming ? serverRoom(s, t, v) : vacant(s)));
     this.mainRoom(s, t, cheering);
@@ -228,7 +237,13 @@ export class Office {
 
   private mainRoom(s: Iso, t: number, cheering: boolean) {
     const v = this.view;
-    if (v.moved) room(s, W, D, WALL, "#f1ecdd", "#d8c29a");
+    if (v.stages) {
+      room(s, W, D, WALL, "#3f7560", "#e4e0d6");
+      // Gold along the top of the walls, for anyone who hadn't noticed.
+      s.box(-0.2, 0, WALL, 0.2, D, 0.08, GOLD);
+      s.box(-0.2, -0.2, WALL, W + 0.2, 0.2, 0.08, GOLD);
+      if (v.stages > 2) garden(s, t);
+    } else if (v.moved) room(s, W, D, WALL, "#f1ecdd", "#d8c29a");
     else room(s, W, D, WALL, "#c9c8b8", "#b3afa0");
 
     // Back wall: the whiteboard, then whatever there is to be proud of.
@@ -279,8 +294,72 @@ export class Office {
       if (cheering) s.person(x + 1, y - 0.15, look, { wave: t + i * 0.7, hop: Math.abs(Math.sin(t * 6 + i)) * 0.4 });
       desk(s, x, y, cheering ? null : look, pose);
     });
-    if (v.moved) plant(s, 6.8, 0.5);
+    if (v.builders) ladder(s, 6.55, 4.6);
+    if (v.stages) statue(s, 6.75, 0.55, 1.25);
+    else if (v.moved) plant(s, 6.8, 0.5);
   }
+}
+
+/** Trees along the tops of the walls, and a hedge to stop anyone falling off. */
+function garden(s: Iso, t: number) {
+  const top = WALL + 0.08;
+  s.box(-0.2, -0.2, top, 0.2, D + 0.2, 0.2, "#4f9a5c");
+  s.box(0, -0.2, top, W, 0.2, 0.2, "#4f9a5c");
+  const { ctx } = s;
+  for (const [x, y, size] of [[-0.1, 3.2, 0.75], [-0.1, 4.6, 0.95], [2.2, -0.1, 0.75], [3.6, -0.1, 0.95], [5, -0.1, 1.1], [6.4, -0.1, 0.95]] as const) {
+    s.box(x - 0.05, y - 0.05, top + 0.2, 0.1, 0.1, 0.35 * size, "#7a5a3c");
+    const [cx, cy] = s.at(x, y, top + 0.2 + 0.35 * size), sway = Math.sin(t * 1.2 + x + y) * 0.6;
+    for (const outlined of [true, false]) for (const [dx, dy, r] of [[-5, -4, 6], [5, -4, 6], [0, -10, 7]] as const) {
+      ctx.beginPath(); ctx.arc(cx + (dx + sway) * size, cy + dy * size, r * size, 0, 7);
+      if (outlined) { ctx.strokeStyle = INK; ctx.stroke(); } else { ctx.fillStyle = "#6fae6a"; ctx.fill(); }
+    }
+  }
+}
+
+/** Where the laboratories stand, in the gap behind the boardroom. */
+const LAB = [-128, -26] as const;
+
+/** The laboratories, a little way off, with something on the boil. */
+function laboratories(s: Iso, t: number) {
+  const { ctx } = s, [w, d, h] = [1.9, 1.3, 1.1];
+  ctx.save();
+  ctx.scale(0.8, 0.8);
+  s.box(-0.2, -0.2, -0.1, w + 0.4, d + 0.4, 0.1, "#a9c58c");
+  s.box(0, 0, 0, w, d, h, "#e6ece8");
+  const flask = (c: CanvasRenderingContext2D, x: number, colour: string, k: number) => {
+    c.fillStyle = colour;
+    c.beginPath(); c.moveTo(x + 3, 6); c.lineTo(x + 5, 6); c.lineTo(x + 8, 15); c.lineTo(x, 15); c.closePath(); c.fill(); c.stroke();
+    const up = (t * 0.7 + k * 0.37) % 1;
+    c.beginPath(); c.arc(x + 4 + Math.sin(up * 9 + k), 5 - up * 4, 1.1, 0, 7); c.fill();
+  };
+  s.on("left", 0, d, h, (c) => {
+    rect(c, 4, 1.5, 41, 15, "#cfe9ee");
+    ["#7ed07a", "#e9853a", "#8d6bb0", "#5aa7e0"].forEach((colour, k) => flask(c, 6.5 + k * 9.4, colour, k));
+  });
+  s.on("right", w, d, h, (c) => rect(c, 11, 10, 11, 18.6, PINE));
+  // Whatever it is, it's meant to be that colour.
+  s.box(1.3, 0.25, h, 0.22, 0.22, 0.45, STEEL);
+  const [x, y] = s.at(1.41, 0.36, h + 0.45);
+  for (let k = 0; k < 3; k++) {
+    const up = (t * 0.35 + k / 3) % 1;
+    s.fade((1 - up) * 0.8, () => { ctx.beginPath(); ctx.arc(x + Math.sin(up * 5 + k) * 3, y - 3 - up * 20, 2 + up * 4, 0, 7); ctx.fillStyle = "#a6dc8f"; ctx.fill(); });
+  }
+  ctx.restore();
+}
+
+/** A stepladder with a pot of paint on it. The builders are at lunch. */
+function ladder(s: Iso, x: number, y: number) {
+  const { ctx } = s, foot = s.at(x, y), top = s.at(x, y, 1.7);
+  ctx.save();
+  ctx.lineWidth *= 2;
+  ctx.strokeStyle = "#8c6a43";
+  ctx.beginPath();
+  for (const side of [-1, 1]) { ctx.moveTo(foot[0] + side * 9, foot[1]); ctx.lineTo(top[0] + side * 4, top[1]); }
+  for (let k = 1; k < 5; k++) { const wide = 9 - k; ctx.moveTo(foot[0] - wide, foot[1] - k * 8.8); ctx.lineTo(foot[0] + wide, foot[1] - k * 8.8); }
+  ctx.stroke();
+  ctx.restore();
+  rect(ctx, top[0] - 4, top[1] - 7, 8, 7, PAPER);
+  rect(ctx, top[0] - 4, top[1] - 7, 8, 2.5, OURS);
 }
 
 /** An empty lot, waiting for the company to need it. */

@@ -4,7 +4,7 @@ import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/co
 import {
   apply, arrivedCentres, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, comingCentres, consultFee, consultIncome, dealOnOffer, effectiveSize, engineerBoost, everSold, feesPaid, finalScore,
   FOCUS_COST, frontierAt, fullShare, isFinished, machineCompute, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, offerNow, onSale, pastItsUse, projectLimit,
-  projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stakeAfterRaise,
+  projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stagesOpen, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
 import type { Action, Effort, Game, Job, Model, Product, Role } from "../sim/game.ts";
@@ -15,6 +15,7 @@ import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "./contracts.ts";
 import { engineersLine } from "./engineers.ts";
+import { canHeadquarters, headquartersBlurb, headquartersInClosing, headquartersInScore, headquartersLabel, headquartersLine, headquartersNews, openedNews, whatHeadquartersLeaves } from "./headquarters.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, keptNews, machinesInScore, machinesTruth, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
@@ -47,11 +48,12 @@ const ACTIONS: { id: Pick; name: string; blurb: string }[] = [
   { id: "build", name: "Build", blurb: "A data centre, a year from now" },
   { id: "deal", name: "Cloud deal", blurb: "Compute for part of the company" },
   { id: "sign", name: "Sign", blurb: "Promise compute to a big customer" },
+  { id: "headquarters", name: "Office", blurb: "A headquarters, in three stages" },
   { id: "raise", name: "Raise", blurb: "Sell part of the company for cash" },
 ];
 
 /** The actions there are to choose from now. Most are always there, but an offer is only while it lasts. */
-const actionsNow = () => ACTIONS.filter(({ id }) => (id === "deal" ? dealOnOffer(game) : id === "build" ? canBuild(game) : id === "sign" ? canSign(game) : true));
+const actionsNow = () => ACTIONS.filter(({ id }) => (id === "deal" ? dealOnOffer(game) : id === "build" ? canBuild(game) : id === "sign" ? canSign(game) : id === "headquarters" ? canHeadquarters(game) : true));
 
 document.title = `AI Start: ${yearOf(1)}–${lastYear()}`;
 
@@ -230,6 +232,7 @@ function consequence(id: Pick): string {
       : `${money(C.engineerSalary)} a quarter. ${engineerUse()}`;
     case "buy": return `${buyLine(game)} ${whatBuyingLeaves(game)}`;
     case "build": return `${buildLine(game, ui.centre)} ${whatOrderingLeaves(game, ui.centre)}`;
+    case "headquarters": return `${headquartersLine(game)} ${whatHeadquartersLeaves(game)}`;
     case "deal": return offerLine(game);
     case "sign": return `${contractLine(game)} ${offerNow(game) ? signingTurnsAway(game) : ""}`;
     case "raise": {
@@ -351,6 +354,7 @@ function confirmLabel(id: Pick): string {
     case "hire": return `Hire ${ui.role === "engineer" ? "an engineer" : "a researcher"}`;
     case "buy": return `Buy a cluster for ${money(clusterPrice(game))}`;
     case "build": return buildLabel(game, ui.centre);
+    case "headquarters": return headquartersLabel(game);
     case "deal": return `Sign for ${percent(C.dealShare)} of the company`;
     case "sign": return offerNow(game) ? `Sign for ${money(offerNow(game)!.fee)} a quarter` : "Sign";
     case "raise": return `Raise ${money(chosenRaise())}`;
@@ -435,6 +439,7 @@ function describe(a: Action, before: Game): string {
     case "sell": return soldNews(before);
     case "build": return orderedNews(game);
     case "sellCentre": return soldCentreNews(before);
+    case "headquarters": return headquartersNews(game);
     case "deal": return signedNews(game);
     case "sign": return contractNews(game);
     case "raise": return `You raised ${money(a.amount)} and now own ${percent(game.stake)}.${managersNote(game.rounds.length)}`;
@@ -446,7 +451,7 @@ function describe(a: Action, before: Game): string {
       const takeoff = news && ` <b class="takeoff">${news}</b>`;
       const opening = openingNews(before, game);
       const opened = opening && ` <b class="takeoff">${opening}</b>`;
-      const arrived = game.outcome ? "" : arrivedNews(game);
+      const arrived = game.outcome ? "" : [arrivedNews(game), openedNews(game)].filter(Boolean).join(" ");
       const managers = quarterFocus(game) > quarterFocus(before) ? ` Your managers have started, so you now get ${inWords(quarterFocus(game))} focus a quarter.` : "";
       const over = dealOver(before, game);
       const deal = over && ` <b>${over}</b>`;
@@ -523,13 +528,14 @@ function drawBoards(from = game) {
 function actions(from: Game) {
   const row = ({ id, name, blurb }: (typeof ACTIONS)[number]) => {
     if (id === "sign") blurb = offerBlurb(game) || blurb;
+    if (id === "headquarters") blurb = headquartersBlurb(game);
     const open = ui.open === id;
     const cost = FOCUS_COST[id];
     const nothingToSell = id === "launch" && !unsold(game).length;
     const dim = game.focus < cost
       || (id === "launch" && unsold(game).every((product) => blocked(game, { type: "launch", product })))
       || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
-      || ((id === "update" || id === "buy" || id === "deal" || id === "sign" || id === "raise") && blocked(game, chosenAction(id)))
+      || ((id === "update" || id === "buy" || id === "deal" || id === "sign" || id === "headquarters" || id === "raise") && blocked(game, chosenAction(id)))
       || (id === "build" && C.centreSizes.every((size) => blocked(game, { type: "build", size })));
     const done = id !== "test" && pastItsUse(game, id);
     const why = open ? blocked(game, chosenAction(id)) : null;
@@ -662,7 +668,7 @@ function render() {
   const scrolls = [".news ol", ".list"].map((q) => [q, app.querySelector(q)?.scrollTop ?? 0] as const);
   tip.hidden = true;
   app.innerHTML = header(from) + `<div class="desk"><div class="left">
-    <section class="sheet office"><h2>${officeFor(game).moved ? "The office" : "The garage"}</h2></section>${computeView(game, ui.selling, ui.sellingCentre)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
+    <section class="sheet office"><h2>${stagesOpen(game) ? "Headquarters" : officeFor(game).moved ? "The office" : "The garage"}</h2></section>${computeView(game, ui.selling, ui.sellingCentre)}${evidence()}</div>${actions(from)}${side(from)}</div>`;
   app.querySelector(".office")!.append(office!.live.canvas);
   for (const [q, top] of scrolls) app.querySelector(q)!.scrollTop = top;
   drawBoards(from);
@@ -848,8 +854,8 @@ function openEnding() {
   const title = { finished: `You made it to the end of ${lastYear()}`, bankrupt: "You've run out of money", ousted: "The board has replaced you" }[game.outcome!];
   const total = finalScore(game);
   const summary = {
-    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>.${machinesInScore(game)}${feesInScore(game)} For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
-    bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have.${centreInClosing(game)}${promiseInClosing(game)} Your share is worth nothing.`,
+    finished: `Your ${percent(game.stake)} share is worth <b>${money(total)}</b>.${machinesInScore(game)}${headquartersInScore(game)}${feesInScore(game)} For scale, a company that only ever consults ends on about ${roughly(SCORES_TO_BEAT.safe)}, and one that sticks to text and does it well reaches about ${roughly(SCORES_TO_BEAT.careful)}. Knowing the answers about text from the start is worth about ${roughly(SCORES_TO_BEAT.knowing)}.`,
+    bankrupt: `The company closed in ${quarterName(game.quarter)}, owing ${money(-game.cash)} it didn't have.${centreInClosing(game)}${headquartersInClosing(game)}${promiseInClosing(game)} Your share is worth nothing.`,
     ousted: `Revenue missed the board's ${money(game.board?.target ?? 0)} target too often. In ${quarterName(game.quarter)} they thanked you for your vision and changed the locks.`,
   }[game.outcome!];
   // The keyboard starts at the title. Starting at the button would scroll past the score to reach it.

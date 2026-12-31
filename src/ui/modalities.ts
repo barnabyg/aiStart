@@ -4,7 +4,7 @@
  */
 import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS } from "../sim/config.ts";
 import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../sim/config.ts";
-import { bestModel, effectiveSize, frontierAt, matchesRival, modalityOf, openModalities, openProducts, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
+import { bestModel, effectiveSize, frontierAt, headquartersBoost, matchesRival, modalityOf, openModalities, openProducts, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { compute, listed, score } from "./format.ts";
@@ -60,15 +60,16 @@ export function liftLine(g: Game, m: Modality): string {
 export const experimentAdvice = (g: Game) =>
   `How much an architecture improves with size matters more than any one score.${several(g) ? " Each modality needs its own experiments." : ""}`;
 
-/** What a size comes to in a modality that takes more than text to get as far, or once efficient training is finished. Empty if neither is so. */
+/** What a size comes to in a modality that takes more than text to get as far, or once efficient training is finished or a headquarters is open. Empty if none of those is so. */
 export function countsAsLine(g: Game, m: Modality, size: number): string {
   const { name, trainingCost } = MODALITIES[m] as ModalitySettings;
-  const [dear, further] = [trainingCost !== 1, runsFurther(g) > 0];
+  const helps = [runsFurther(g) > 0 && "efficient training", headquartersBoost(g) > 0 && "your headquarters"].filter((x) => x !== false);
+  const [dear, further] = [trainingCost !== 1, helps.length > 0];
   if (!dear && !further) return "";
   const counts = `this counts as ${compute(effectiveSize(g, size, m))}.`;
   const takes = `${name} takes ${inWords(trainingCost)} times text's compute to get as far`;
   if (!further) return `${takes}, so ${counts}`;
-  return `${dear ? `${takes}. ` : ""}With efficient training, ${counts}`;
+  return `${dear ? `${takes}. ` : ""}With ${listed(helps)}, ${counts}`;
 }
 
 /** What selling in too many modalities is costing, or an empty string if it costs nothing. */

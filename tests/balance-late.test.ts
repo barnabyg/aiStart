@@ -12,6 +12,7 @@ const { run, median } = await resultsOf([
   "Experiments at two sizes", "adds images", "adds audio", "adds video", "adds images and video", "tries everything",
   "always trains", "always serves customers first", "tests the others again if it falls behind",
   "builds when it expects to run short", "always builds the biggest at once", "builds the biggest at once, but only one", "takes the cloud deal",
+  "and uses everything new, and adds video", "adds video and builds a headquarters",
 ]);
 
 test("always training and always serving customers first are both reasonable, and weighing the two is no worse than either", () => {
@@ -50,6 +51,12 @@ test("building the biggest data centre as soon as there's the money for the firs
 test("taking the cloud deal and leaving it are both reasonable", () => {
   const [leaves, takes] = [median("Experiments at two sizes"), median("takes the cloud deal")];
   assert.ok(Math.max(leaves, takes) <= 1.25 * Math.min(leaves, takes), `medians within 25%: ${leaves} and ${takes}`);
+});
+
+test("building a headquarters and doing without are both reasonable, and it sinks nobody", () => {
+  const [without, builds] = [run("and uses everything new, and adds video"), run("adds video and builds a headquarters")];
+  assert.ok(Math.abs(builds.median / without.median - 1) < 0.1, `medians within 10%: ${without.median} and ${builds.median}`);
+  assert.ok(builds.bankrupt + builds.ousted < without.bankrupt + without.ousted + 0.02, `lost ${builds.bankrupt + builds.ousted} against ${without.bankrupt + without.ousted}`);
 });
 
 test("players that build or take the deal do it when they mean to, and the careful player does neither", () => {
