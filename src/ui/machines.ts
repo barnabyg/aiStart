@@ -1,6 +1,6 @@
 /** What the player is told about machines of their own: what buying some would mean, and what those they have cost and save. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherWouldSave, anotherWouldServe, apply, arrivedCentres, arrivedClusters, betterOnRun, centreResale, blocked, centreGives, clusterCompute, clusterPrice, freeCompute, halfPrice, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextCentreToSell, nextToSell, resalePrice, runway, savedByDeal, savedOnServing, shortfall, sources, upkeep, usageSeen, whenItArrives, wouldBreak } from "../sim/game.ts";
+import { anotherWouldSave, anotherWouldServe, apply, arrivedCentres, arrivedClusters, betterOnRun, centreResale, blocked, chipsComing, chipsIn, centreGives, clusterCompute, clusterPrice, freeCompute, halfPrice, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, newClusterGives, nextCentreToSell, nextToSell, resalePrice, runway, savedByDeal, savedOnServing, shortfall, sources, upkeep, usageSeen, whenItArrives, wouldBreak } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
 import { payment } from "./centres.ts";
 import { breaksLine } from "./contracts.ts";
@@ -25,7 +25,7 @@ export function buyLine(g: Game): string {
     : "Nothing you sell earned anything last quarter, so it would save nothing yet.";
   const serves = anotherWouldServe(g);
   const wins = serves ? `It would also serve customers you'd have to turn away, worth ${money(serves)} of sales a quarter.` : "";
-  return `A cluster costs ${money(clusterPrice(g))}, arrives in ${quarterName(g.quarter + 1)} and then takes ${money(C.clusterUpkeep)} a quarter to run. It gives ${compute(C.clusterCompute)} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first. That can go into a run or an experiment, or save up to ${money(C.clusterCompute / usageSeen(g))} of what serving customers costs. ${[saves, wins, usageNote(g)].filter(Boolean).join(" ")}`;
+  return `A cluster costs ${money(clusterPrice(g))}, arrives in ${quarterName(g.quarter + 1)} and then takes ${money(C.clusterUpkeep)} a quarter to run. It gives ${compute(newClusterGives(g))} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first. That can go into a run or an experiment, or save up to ${money(newClusterGives(g) / usageSeen(g))} of what serving customers costs. ${[saves, wins, usageNote(g)].filter(Boolean).join(" ")}`;
 }
 
 /** Whether machines will work on an experiment or a run of this size: as the player chose, or until they do, wherever saves more. */
@@ -126,7 +126,7 @@ export function machinesInScore(g: Game): string {
  * step of a sale if that's open. A picture stands for each. Empty until some have been bought, and brief, as there's little room.
  */
 export function machinesLine(g: Game, selling = false, sellingCentre = false): string {
-  if (!g.clusters.length && !g.centres.length) return "";
+  if (!g.clusters.length && !g.centres.length && !chipsIn(g) && !chipsComing(g)) return "";
   const here = arrivedClusters(g), centres = arrivedCentres(g), any = here.length + centres.length > 0;
   const { brought } = g.history.at(-1) ?? {}, books = g.machineBooks;
   const use = machinesBusy(g) ? "All of it in use. " : machinesWorked(g) ? `<b>${compute(machinesGave(g))}</b> of it in use. ` : "";

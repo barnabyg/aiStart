@@ -6,6 +6,7 @@ import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poo
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
 import { acquireBlurb, acquiredNews, acquireLine, booksNews, buyoutInClosing, canAcquire, canInspect, inspectLine, sellerNews, sellerTruth, theirsNews } from "../src/ui/buyout.ts";
+import { canChips, chipsBlurb, chipsButton, chipsFailedNews, chipsInClosing, chipsLabel, chipsLine, chipsTruth, chipsWorkNews, designingNews } from "../src/ui/chips.ts";
 import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLabel, orderedNews, paidLine, soldCentreNews, whatOrderingLeaves } from "../src/ui/centres.ts";
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "../src/ui/contracts.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
@@ -1645,4 +1646,64 @@ test("the panel warns when there'd be too little compute for a rival's customers
   const [, seen] = play(apply(beforeSale(), END), [LOOK]) as [Game, Game];
   const huge = { ...seen, history: seen.history.map((h) => ({ ...h, sales: { api: 60000 }, revenue: 60000 })) };
   assert.match(acquireLine(huge), /class="bad">They'd need .* which would leave you .* short/);
+});
+
+/** A company with machines, whose first design of chips will turn out as given, luckiest at 0. */
+function chipping(luck = 0): Game {
+  const g = wealthy({ quarter: 29, clusters: [{ bought: 27 }], centres: [{ size: 2500, ordered: 25 }], products: [{ id: "api", since: 20, effort: "normal" }], models: [{ modality: "text", family: "Attention", score: 90, margin: 2, quarter: 28, techniques: [] }] });
+  return { ...g, secret: { ...g.secret, capabilities: [90], chips: [luck, luck, luck] } };
+}
+const SAFE: Action = { type: "chips", design: "safe" }, BOLD: Action = { type: "chips", design: "bold" };
+
+test("nothing says whether bold chips will work until they're ready", () => {
+  const says = (before: Game, g: Game, a: Action) => [
+    canChips(g), chipsBlurb(g), chipsLine(g, "safe"), chipsLine(g, "bold"), chipsWorkNews(g), chipsFailedNews(g), chipsTruth(g), chipsInClosing(g), computeView(g), describeOffice(officeFor(g)), remarkFor(before, g),
+    buyLine(g), buildLine(g, 2500), cuesFor(before, a, g, new Set()),
+  ];
+  const script = [BOLD, END, END, END, END];
+  const [a, b] = [play(chipping(0), script), play(chipping(0.9), script)];
+  for (let i = 1; i < 5; i++) assert.deepEqual(says(a[i - 1]!, a[i]!, script[i - 1]!), says(b[i - 1]!, b[i]!, script[i - 1]!), `state ${i}`);
+  assert.notDeepEqual(says(a[4]!, a[5]!, END), says(b[4]!, b[5]!, END));
+});
+
+test("the panel says what each design costs, does and risks, and when it's ready", () => {
+  const g = chipping();
+  assert.match(chipsLine(g, "safe"), /^Costs \$20\.00M now\. They're ready in Q1 2025, with eight quarters left to earn that back\. They're certain to work\. Your machines, with any on order, would give <b>4\.\d+M of compute a quarter instead of 2\.\d+M<\/b>/);
+  assert.match(chipsLine({ ...g, history: [{ quarter: 28, revenue: 5000, sales: { api: 5000 }, saved: 0, cash: 1 }] }, "safe"), /By Q1 2025 the same sales will need .* to .*, and you could get .* without them\./);
+  assert.match(chipsLine(g, "bold"), /There's a 50% chance they work\. If they don't, you get nothing\./);
+  assert.match(chipsLine({ ...g, quarter: 36 }, "bold"), /ready in Q4 2026, the last quarter there is\./);
+  assert.match(chipsLine({ ...g, clusters: [], centres: [] }, "safe"), /class="bad">You don't own any/);
+  assert.doesNotMatch(chipsLine({ ...g, cash: 100 }, "safe"), /Leaves/);
+  assert.deepEqual(["safe", "bold"].map(chipsLabel), ["<b>Safe</b> <small>60% more, certain</small>", "<b>Bold</b> <small>150% more or nothing</small>"]);
+  assert.deepEqual([chipsButton("safe"), chipsButton("bold")], ["Design safe chips for $20.00M", "Bet on bold chips for $20.00M"]);
+  assert.deepEqual([28, 29, 36, 37].map((quarter) => canChips({ ...g, quarter })), [false, true, true, false]);
+});
+
+test("chips are announced when they're paid for and when they work, and show on every machine", () => {
+  const states = play(chipping(), [SAFE, END, END, END, END]), [start, paid] = states as [Game, Game], [before, works] = states.slice(-2) as [Game, Game];
+  assert.match(designingNews(paid), /ready in Q1 2025/);
+  assert.equal(remarkFor(start, paid)!.text, "Keep the cat off it.");
+  assert.match(computeView(paid), /Own chips<\/span> in Q1 2025/);
+  assert.match(chipsWorkNews(works), /^Your safe chips work\. Every machine you own now gives 60% more compute/);
+  assert.deepEqual([chipsFailedNews(works), chipsWorkNews(before), chipsFailedNews(before)], ["", "", ""]);
+  assert.match(computeView(works), /Own chips<\/span> <b>\+60%<\/b>/);
+  assert.deepEqual([officeFor(before).chips, officeFor(works).chips], [false, true]);
+  assert.match(describeOffice(officeFor(works)), /paw print on every one/);
+  assert.equal(remarkFor(before, works)!.text, "There's a paw print on it.");
+  assert.match(buyLine(works), /gives 400k of compute/);
+  assert.match(buildLine(works, 2500), /gives 4\.00M of compute/);
+  assert.match(chipsTruth({ ...works, outcome: "finished" }), /Cost \$20\.00M\. Safe: 60% more from Q1 2025</);
+});
+
+test("chips that don't work say so, can be tried again, and are remembered at the end", () => {
+  const states = play(chipping(0.9), [BOLD, END, END, END, END]), [before, failed] = states.slice(-2) as [Game, Game];
+  assert.match(computeView(before), /in Q1 2025, with luck/);
+  assert.match(chipsFailedNews(failed), /^Your bold chips don't work\. That's \$20\.00M of very small coasters\. You could pay to try again\./);
+  assert.deepEqual([chipsWorkNews(failed), officeFor(failed).chips, canChips(failed), chipsBlurb(failed)], ["", false, true, "Have another go at your own"]);
+  assert.equal(remarkFor(before, failed)!.text, "They make nice coasters.");
+  assert.doesNotMatch(computeView(failed), /Own chips/);
+  const again = apply(failed, BOLD);
+  assert.match(chipsTruth({ ...again, outcome: "bankrupt" }), /Cost \$40\.00M\. Bold: didn't work\. Bold: never finished</);
+  assert.match(chipsInClosing(again), /spent \$40\.00M on chips that didn't work and were never finished/);
+  assert.deepEqual([chipsInClosing(chipping()), chipsTruth({ ...chipping(), outcome: "bankrupt" })], ["", ""]);
 });

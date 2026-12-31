@@ -5,7 +5,7 @@
  * `state.secret` holds what the player must not see until the game is over.
  */
 import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { Family, Market, Modality, ModalitySettings, ProductId, ProductSettings, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
+import type { ChipDesign, Family, Market, Modality, ModalitySettings, ProductId, ProductSettings, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { CUSTOMERS } from "./customers.ts";
 import { Rng } from "./rng.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, headlineFor, limitHeadline, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
@@ -36,6 +36,15 @@ export interface Centre {
   ordered: number;
   /** Whether it came with a rival. */
   theirs?: true;
+}
+
+/** Chips of your own that you've paid to have designed. */
+export interface Chips {
+  design: ChipDesign;
+  /** The quarter they were ordered. */
+  ordered: number;
+  /** Whether they work, once that's known: when they're ready, or from the start if there was never any doubt. */
+  works?: boolean;
 }
 
 /** What a big customer asks for and pays. */
@@ -212,6 +221,8 @@ export interface Game {
   books?: { adds: number; margin: number; quarter: number };
   /** The rival you bought: when, and what its customers added when they came over, which is missing until they have. */
   buyout?: { bought: number; adds?: number };
+  /** Every design you've paid for, oldest first. Only the last can be unfinished, or work. Missing until there's one. */
+  chips?: Chips[];
   /** The last quarter your machines worked on a run or an experiment, or null if they never have. `machinesWorked` says whether that's now. */
   machinesUsed: number | null;
   /** The compute they had left after it, which still served customers. It means nothing once that quarter is over: `freeCompute` says what they have now. */
@@ -262,6 +273,8 @@ export interface Game {
     offers: Dealt[];
     /** When the struggling rival comes up for sale, what its customers would add to your sales, and what its books say they would. */
     seller: { quarter: number; adds: number; books: number };
+    /** How lucky each design you could order will be, 0 to 1, in turn. One works if this is less than its chance. */
+    chips: number[];
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
@@ -307,10 +320,11 @@ export type Action =
   // Looks through the books of the rival that's for sale, and buys it.
   | { type: "inspect" }
   | { type: "acquire" }
+  | { type: "chips"; design: ChipDesign }
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, headquarters: 1, inspect: 1, acquire: 2, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, headquarters: 1, inspect: 1, acquire: 2, chips: 2, raise: 2,
 } as const;
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
@@ -375,6 +389,12 @@ function dealSeller(seed: number): Game["secret"]["seller"] {
   return { quarter, adds, books: Math.max(0, adds + rng.normal(C.booksMargin)) };
 }
 
+/** And for how any chips turn out: more than there's time to design, whatever the length of the game, so that it makes no difference to what's dealt. */
+function dealChips(seed: number): number[] {
+  const rng = new Rng(seed ^ 0x2b7e1516);
+  return [rng.next(), rng.next(), rng.next()];
+}
+
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const text = dealProfiles(rng);
@@ -416,7 +436,7 @@ export function newGame(seed: number): Game {
     outcome: null,
     secret: {
       profiles: { text, image: dealt("image"), audio: dealt("audio"), video: dealt("video") }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
-      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), usageRate: dealUsageRate(seed), offers: dealOffers(seed), seller: dealSeller(seed), capabilities: [], run: null,
+      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), usageRate: dealUsageRate(seed), offers: dealOffers(seed), seller: dealSeller(seed), chips: dealChips(seed), capabilities: [], run: null,
     },
   };
 }
@@ -444,6 +464,18 @@ export function frontierAt(quarter: number, modality: Modality = "text"): number
 /** The clusters that have arrived. Any others neither cost nor do anything yet. */
 export const arrivedClusters = (g: Game) => g.clusters.filter((c) => c.bought < g.quarter);
 
+/** The quarter that chips are ready in, whether or not they work. */
+export const chipsReady = (c: Chips) => c.ordered + C.chipsDelay;
+
+/** The chips in your machines now, if you have any that work. */
+export const chipsIn = (g: Game): Chips | undefined => g.chips?.find((c) => c.works && chipsReady(c) <= g.quarter);
+
+/** The chips being designed now, if there are any. */
+export const chipsComing = (g: Game): Chips | undefined => g.chips?.find((c) => chipsReady(c) > g.quarter);
+
+/** How many times the usual compute every machine you own gives for having your own chips in it. */
+export const chipsTimes = (g: Game) => { const c = chipsIn(g); return 1 + (c ? C.chipDesigns[c.design].boost : 0); };
+
 /** The share of its first compute that anything still gives if it arrived in some quarter. */
 const agedSince = (g: Game, arrived: number) => (1 - C.clusterAgeing) ** Math.max(0, g.quarter - arrived);
 
@@ -459,7 +491,13 @@ export const arrivedCentres = (g: Game) => g.centres.filter((c) => arrivalOf(c) 
 export const comingCentres = (g: Game) => g.centres.filter((c) => arrivalOf(c) > g.quarter);
 
 /** The compute a data centre gives this quarter, once it's here. */
-export const centreGives = (g: Game, c: Centre) => c.size * agedSince(g, arrivalOf(c));
+export const centreGives = (g: Game, c: Centre) => c.size * agedSince(g, arrivalOf(c)) * chipsTimes(g);
+
+/** The compute one gives in its first quarter, going by what's known of any chips by then. */
+export const centreWillGive = (g: Game, c: Centre) => centreGives({ ...g, quarter: arrivalOf(c) }, c);
+
+/** The compute a cluster gives this quarter, once it's here. */
+const clusterGives = (g: Game, c: Cluster) => C.clusterCompute * ageing(g, c) * chipsTimes(g);
 
 export const centrePrice = (size: number) => size * C.centrePrice;
 
@@ -469,11 +507,14 @@ export const halfPrice = (size: number) => centrePrice(size) / 2;
 type MachineKind = "cluster" | "centre";
 
 /** The compute your clusters give this quarter between them. */
-export const clusterCompute = (g: Game) => arrivedClusters(g).reduce((sum, c) => sum + C.clusterCompute * ageing(g, c), 0);
+export const clusterCompute = (g: Game) => arrivedClusters(g).reduce((sum, c) => sum + clusterGives(g, c), 0);
+
+/** What one bought now would give in its first quarter. */
+export const newClusterGives = (g: Game) => clusterGives({ ...g, quarter: g.quarter + 1 }, { bought: g.quarter });
 
 /** What each of your machines gives this quarter, clusters and then data centres, oldest first. Jobs use them up in that order. */
 const machinesHere = (g: Game): { kind: MachineKind; gives: number }[] => [
-  ...arrivedClusters(g).map((c) => ({ kind: "cluster" as const, gives: C.clusterCompute * ageing(g, c) })),
+  ...arrivedClusters(g).map((c) => ({ kind: "cluster" as const, gives: clusterGives(g, c) })),
   ...arrivedCentres(g).map((c) => ({ kind: "centre" as const, gives: centreGives(g, c) })),
 ];
 
@@ -759,11 +800,11 @@ export function anotherCentreWould(g: Game, size: number): { save: number; serve
 }
 
 /**
- * The quarter a data centre ordered now would arrive in: the compute there'd be without it, and the least and most that last quarter's sales
+ * The quarter a data centre ordered now would arrive in, or anything else that takes this long: the compute there'd be without it, and the least and most that last quarter's sales
  * would then need. Which of the rates usage grows at is hidden, so that covers them all.
  */
-export function whenBuilt(g: Game): { pool: number; least: number; most: number } {
-  const quarter = g.quarter + C.centreDelay, need = needFor(g);
+export function whenBuilt(g: Game, delay = C.centreDelay): { pool: number; least: number; most: number } {
+  const quarter = g.quarter + delay, need = needFor(g);
   // Last quarter's figure has grown once by the end of this one. It doesn't grow until the quarter after it's first counted.
   const grows = quarter - Math.max(g.quarter - 1, C.usageFrom);
   const at = (rate: number) => need * (1 + rate) ** grows;
@@ -779,18 +820,32 @@ export function ifBought(g: Game, adds: number): { sales: number; need: number; 
   return { sales: overSales(g, lastSales(g), (sold) => sold) * adds, need: needFor(g) * adds, spare: toSpare(then) };
 }
 
+/**
+ * What this design would do if it worked and were here next quarter, going by last quarter's sales and usage: the compute your machines would give, and what they'd
+ * give without it, what it would save, and the sales there'd be no compute for without it. Machines you've ordered count, as they'll all be here before it is.
+ */
+export function chipsWould(g: Game, design: ChipDesign): { gives: number; without: number; save: number; serve: number } {
+  const next = whenItArrives(g), plain = { ...next, centres: g.centres.map((c) => ({ ...c, ordered: Math.min(c.ordered, next.quarter - C.centreDelay) })) };
+  const then = { ...plain, chips: [{ design, ordered: next.quarter - C.chipsDelay, works: true }] };
+  return {
+    gives: machineCompute(then), without: machineCompute(plain),
+    save: savedOnServing(then) - savedOnServing(plain), serve: shortfall(plain).sales - shortfall(then).sales,
+  };
+}
+
 /** What this quarter should bring in before burn, going by last quarter's sales and usage: what customers leave, and what contracts do. */
 const bringsIn = (g: Game) => afterServing(g, lastSales(g)) + fromContracts(g);
 
 /**
  * The company once everything that runs and experiments have taken is back, clusters on their way have arrived, a new stage of its headquarters has opened and the data centre of a rival it has just bought is its own, and data
- * centres on theirs and the ends of the cloud deal and of contracts are a quarter closer. Any contract about to be broken is over. The rest is as it is now.
+ * centres and chips on theirs and the ends of the cloud deal and of contracts are a quarter closer. Any contract about to be broken is over. The rest is as it is now.
  */
 function settled(g: Game): Game {
   const centres = g.centres.map((c) => (arrivalOf(c) > g.quarter ? { ...c, ordered: c.ordered - 1 } : c));
   return {
     ...g, ...(closing(g) && { buyout: { bought: g.quarter - 1 } }), ...(g.headquarters && { headquarters: g.headquarters.map((q) => Math.min(q, g.quarter - 1)) }), machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })),
     centres: closing(g) ? withTheirs({ ...g, centres }, g.quarter - 1) : centres,
+    ...(chipsComing(g) && { chips: g.chips!.map((c) => (chipsReady(c) > g.quarter ? { ...c, ordered: c.ordered - 1 } : c)) }),
     // As everything else stays as it is now, a quarter less to run is the same as having signed a quarter sooner.
     deal: g.deal && { ...g.deal, signed: g.deal.signed - 1, used: null },
     contracts: keepPromises(g).kept.map((c) => ({ ...c, signed: c.signed - 1 })),
@@ -808,7 +863,7 @@ function settled(g: Game): Game {
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - bringsIn(g) + dueAtTheEnd(g);
   if (net > 0 && cash < net) return cash / net;
-  const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length || stagesOpen(g) < stagesPaid(g).length || closing(g);
+  const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length || stagesOpen(g) < stagesPaid(g).length || closing(g) || chipsComing(g)?.works;
   if (dealing || coming || contractsIn(g).length || machinesWorked(g) || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
 }
@@ -1353,6 +1408,14 @@ export function noHeadquarters(g: Game): string | null {
 export const noSeller = (g: Game): string | null => (sellerWaiting(g) ? null : g.buyout ? `You've already bought ${C.sellerName}.` : "Nobody is for sale.");
 const noBooks = (g: Game) => noSeller(g) ?? (g.books ? "You've already seen its books." : null);
 
+/** Why no chips can be designed now, whatever the focus and the cash, or null if they can. */
+export function noChips(g: Game): string | null {
+  if (g.quarter < C.chipsFrom) return `Nobody can design you a chip until ${quarterName(C.chipsFrom)}.`;
+  if (chipsComing(g)) return `Your chips are still being designed, until ${quarterName(chipsReady(chipsComing(g)!))}.`;
+  if (chipsIn(g)) return "Your machines already have chips of your own.";
+  return g.quarter + C.chipsDelay > C.quarters ? "They'd be ready after the game ends." : null;
+}
+
 /** Why there's no contract to sign, whatever the focus, or null if there is. */
 export function noSigning(g: Game): string | null {
   if (g.quarter < C.offersFrom) return `Nobody will offer you a contract until ${quarterName(C.offersFrom)}.`;
@@ -1469,6 +1532,7 @@ export function blocked(g: Game, a: Action): string | null {
     : a.type === "headquarters" ? noHeadquarters(g)
     : a.type === "inspect" ? noBooks(g)
     : a.type === "acquire" ? noSeller(g)
+    : a.type === "chips" ? noChips(g)
     : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") ?? (a.machines ? machinesUnusable(g) : null) : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
@@ -1514,6 +1578,8 @@ export function blocked(g: Game, a: Action): string | null {
       return afford(C.booksCost);
     case "acquire":
       return afford(C.sellerPrice);
+    case "chips":
+      return afford(C.chipsPrice);
     case "buy":
       return afford(clusterPrice(g));
     case "build":
@@ -1627,6 +1693,12 @@ export function apply(before: Game, a: Action): Game {
     case "acquire":
       g.cash -= C.sellerPrice;
       g.buyout = { bought: g.quarter };
+      break;
+    case "chips":
+      g.cash -= C.chipsPrice;
+      enter(g, { cost: C.chipsPrice });
+      // A certain thing is as good as known, so every forecast can count on it.
+      g.chips = [...(g.chips ?? []), { design: a.design, ordered: g.quarter, ...(C.chipDesigns[a.design].chance === 1 && { works: true }) }];
       break;
     case "buy":
       g.cash -= clusterPrice(g);
@@ -1810,6 +1882,8 @@ function endQuarter(g: Game, rng: Rng) {
     g.buyout = { bought: g.quarter, adds: g.secret.seller.adds };
     enter(g, { cost: centrePrice(C.sellerCentre) });
   }
+  // The first ones come back from the factory, and either work or don't.
+  if (g.chips) g.chips = g.chips.map((c, i) => (chipsReady(c) === g.quarter + 1 ? { ...c, works: g.secret.chips[i]! < C.chipDesigns[c.design].chance } : c));
   g.quarter += 1;
   g.focus = quarterFocus(g);
   g.gigs = 0;

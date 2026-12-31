@@ -211,6 +211,33 @@ export function statue(s: Iso, x: number, y: number, size = 1) {
   cat(s, x, y, GOLD, 0, { size: size * 1.15, z: 0.56 * size });
 }
 
+/** A paw print, `r` across the pad and half as much again with its toes, pointing up unless turned. Drawn flat. */
+export function pawPrint(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, turn = 0) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(turn);
+  c.fillStyle = fill;
+  c.beginPath(); c.ellipse(0, r * 0.35, r * 0.62, r * 0.5, 0, 0, 7); c.fill();
+  for (const [dx, dy] of [[-0.8, -0.25], [-0.3, -0.7], [0.3, -0.7], [0.8, -0.25]] as const) { c.beginPath(); c.arc(dx * r, dy * r, r * 0.24, 0, 7); c.fill(); }
+  c.restore();
+}
+
+/** A chip of the company's own, `size` across without its pins. What the middle of it does is between the cat and the chip. Drawn flat, from its centre. */
+export function ownChip(c: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const half = size / 2, pin = size * 0.14;
+  c.save();
+  c.translate(x, y);
+  c.beginPath();
+  for (const k of [-0.3, 0, 0.3]) for (const side of [-1, 1]) {
+    c.moveTo(k * size, side * half); c.lineTo(k * size, side * (half + pin));
+    c.moveTo(side * half, k * size); c.lineTo(side * (half + pin), k * size);
+  }
+  c.stroke();
+  rect(c, -half, -half, size, size, GOLD);
+  pawPrint(c, 0, 0, size * 0.36, INK);
+  c.restore();
+}
+
 // --- Colours ----------------------------------------------------------------------------
 
 export const WOOD = "#c9a36b", CARD = "#c79c63", PINE = "#2f5d4b", WARM = "#ffe2a0";

@@ -1,6 +1,6 @@
 /** What the player is told about data centres: what ordering one would mean, those on their way, and what became of them. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherCentreWould, arrivalOf, arrivedCentres, centrePrice, centreResale, centreUpkeep, comingCentres, halfPrice, needFor, nextCentreToSell, noBuilding, orderBetsCompany, ordered, runway, whenBuilt } from "../sim/game.ts";
+import { anotherCentreWould, arrivalOf, arrivedCentres, centreGives, centrePrice, centreResale, centreUpkeep, centreWillGive, comingCentres, halfPrice, needFor, nextCentreToSell, noBuilding, orderBetsCompany, ordered, runway, whenBuilt } from "../sim/game.ts";
 import type { Centre, Game } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters } from "./format.ts";
 import { leavesIn, ofThem } from "./runs.ts";
@@ -19,7 +19,7 @@ export const centreLabel = (size: string) => `<b>${compute(Number(size))}</b> <s
 /** What a data centre of this size costs and gives, for the Build panel. */
 export function buildLine(g: Game, size: number): string {
   const half = payment(halfPrice(size));
-  return `Costs ${half} now and <b>${half} when it arrives in ${quarterName(g.quarter + C.centreDelay)},</b> which you can't put off or cancel. It gives ${compute(size)} of compute a quarter, ${percent(C.clusterAgeing)} less each quarter after, for ${money(centreUpkeep(size))} a quarter, used or not. ${whatItWouldDo(g, size)}`;
+  return `Costs ${half} now and <b>${half} when it arrives in ${quarterName(g.quarter + C.centreDelay)},</b> which you can't put off or cancel. It gives ${compute(centreWillGive(g, { size, ordered: g.quarter }))} of compute a quarter, ${percent(C.clusterAgeing)} less each quarter after, for ${money(centreUpkeep(size))} a quarter, used or not. ${whatItWouldDo(g, size)}`;
 }
 
 /** What it would be worth if it were already here, and whether customers should need it by the time it is. Which rate usage grows at is the player's to work out, so the need is a range. */
@@ -58,7 +58,7 @@ export function paidLine(g: Game): string {
 /** What to say in the quarter that some arrive. Empty in any other. One that comes with a rival has news of its own. */
 export function arrivedNews(g: Game): string {
   const now = arrivedCentres(g).filter((c) => arrivalOf(c) === g.quarter && !c.theirs);
-  const gives = `${compute(both(now, (c) => c.size))} of compute from this quarter.`;
+  const gives = `${compute(both(now, (c) => centreGives(g, c)))} of compute from this quarter.`;
   return !now.length ? "" : now.length === 1 ? `Your data centre has arrived, and gives ${gives}` : `Your ${now.length} data centres have arrived, and give ${gives}`;
 }
 

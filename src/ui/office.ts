@@ -4,13 +4,13 @@
  * hint at a hidden truth.
  */
 import { CONFIG as C } from "../sim/config.ts";
-import { arrivedCentres, arrivedClusters, bestModel, centresAtWork, clustersAtWork, comingCentres, everSold, frontierAt, isFinished, rentedFor, runway, stagesOpen, stagesPaid } from "../sim/game.ts";
+import { arrivedCentres, arrivedClusters, bestModel, centresAtWork, chipsIn, clustersAtWork, comingCentres, everSold, frontierAt, isFinished, rentedFor, runway, stagesOpen, stagesPaid } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { listed, people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { Live, still } from "./motion.ts";
-import { bicycle, BOARD, CARD, cat, desk, GOLD, GOSLING, network, NEWCOMER, OURS, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, STEEL, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
+import { bicycle, BOARD, CARD, cat, desk, GOLD, GOSLING, network, NEWCOMER, OURS, ownChip, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, STEEL, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
 import type { Scene } from "./props.ts";
 
 export interface OfficeView {
@@ -32,6 +32,8 @@ export interface OfficeView {
   builders: boolean;
   /** Whether the rival you bought has moved in, cat and all. */
   merged: boolean;
+  /** Whether its machines have chips of its own in them. */
+  chips: boolean;
   hasModel: boolean;
   leading: boolean;
   /** Revenue each quarter, as a share of the best one. Null until something has gone on sale. */
@@ -59,7 +61,7 @@ export function officeFor(g: Game): OfficeView {
     owned, busy: clustersAtWork(g), coming: g.clusters.length - owned,
     centres: arrivedCentres(g).length, rising: comingCentres(g).map((c) => (g.quarter - c.ordered) / C.centreDelay),
     stages: stagesOpen(g), builders: stagesPaid(g).length > stagesOpen(g),
-    merged: g.buyout?.adds !== undefined,
+    merged: g.buyout?.adds !== undefined, chips: !!chipsIn(g),
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,
@@ -77,6 +79,7 @@ export function describeOffice(v: OfficeView): string {
     v.racks ? `${people(v.racks, "rented server rack")} running.` : "",
     machinesOf(v),
     centresOf(v),
+    v.chips && (v.owned || v.centres) ? "Your own chips are in your machines, with a paw print on every one." : "",
     v.confidence === null ? "" : v.confidence === 3 ? "The board is content." : `${people(3 - v.confidence, "board member")} out of patience.`,
     v.mood === "fine" ? "" : "The lights are dim: money is short.",
   ].filter(Boolean).join(" ");
@@ -108,6 +111,8 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
     if (!everSold(from) && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
     if (to.buyout?.adds !== undefined && from.buyout?.adds === undefined) return { who: "team", text: "They have a cat too.", cheer: true };
+    if (chipsIn(to) && !chipsIn(from)) return { who: "team", text: "There's a paw print on it.", cheer: true };
+    if ((to.chips?.at(-1)?.works === false) && from.chips!.at(-1)!.works === undefined) return { who: "team", text: "They make nice coasters." };
     if (arrivedCentres(to).length > arrivedCentres(from).length) return { who: "you", text: "You can see it from here!", cheer: true };
     if (stagesOpen(to) > stagesOpen(from)) return { who: "team", text: ["Is that the cat?", "Don't touch the green one.", "The cat's up a tree."][stagesOpen(from)]!, cheer: true };
     if (from.clusters.some((c) => c.bought === from.quarter)) return { who: "you", text: "Mind the paint. They're ours." };
@@ -139,6 +144,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   if (stagesPaid(to).length > stagesPaid(from).length) return { who: "you", text: ["Nothing too flashy.", "Can it have a slide?", "It'll need watering."][stagesPaid(from).length]! };
   if (to.books && !from.books) return { who: "team", text: "There's soup on this one." };
   if (to.buyout && !from.buyout) return { who: "you", text: "Be nice to them." };
+  if ((to.chips?.length ?? 0) > (from.chips?.length ?? 0)) return { who: "you", text: "Keep the cat off it." };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
   if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
   return null;
@@ -216,7 +222,7 @@ export class Office {
     const sites = [...Array<number>(v.centres).fill(1), ...v.rising].slice(0, SITES.length).map((built, i) => ({ built, i, at: SITES[i]! }));
 
     // The furthest away first, and all of them behind the office.
-    for (const { built, i, at } of [...sites].sort((a, b) => a.at[1] - b.at[1])) aside(...at, () => dataCentre(s, t + i * 1.7, built));
+    for (const { built, i, at } of [...sites].sort((a, b) => a.at[1] - b.at[1])) aside(...at, () => dataCentre(s, t + i * 1.7, built, v.chips));
     if (v.stages > 1) aside(...LAB, () => laboratories(s, t));
     aside(...LEFT, () => (v.confidence === null ? vacant(s) : boardroom(s, v.confidence)));
     aside(...RIGHT, () => (v.racks || v.owned || v.coming ? serverRoom(s, t, v) : vacant(s)));
@@ -394,7 +400,7 @@ function vacant(s: Iso) {
 const SITES: readonly (readonly [number, number])[] = [[178.5, -9], [225.5, -45], [303.5, -59], [163.5, -52], [278, -29], [314, 4]];
 
 /** A data centre a long way off, on the field it came with. `built` is how much of it is there, from 0 when it's ordered to 1, when its lights come on. */
-function dataCentre(s: Iso, t: number, built: number) {
+function dataCentre(s: Iso, t: number, built: number, chips: boolean) {
   const { ctx } = s;
   const [w, d, h] = [2, 1.2, 0.85], lit = built === 1, FAR = 0.68;
   ctx.save();
@@ -420,6 +426,7 @@ function dataCentre(s: Iso, t: number, built: number) {
       c.fillRect(i * gap + gap * 0.22, y, gap * 0.56, 5);
     }
   });
+  if (lit && chips) s.on("top", w / 2, d / 2, h + 0.06, (c) => ownChip(c, 0, 0, 20));
   if (!lit) {
     // The crane goes when the builders do.
     const [mx, my] = [w + 0.35, 0.1], [x, y] = s.at(mx, my, 1.75), swing = Math.sin(t * 0.5) * 4;
@@ -459,13 +466,13 @@ function boardroom(s: Iso, confidence: number) {
 /** Where the company's own clusters stand, in the order they fill up. There's room for six, and any more go unseen. */
 const SLOTS = [[0.25, 2.6], [1.4, 2.6], [2.55, 2.6], [0.25, 1.65], [1.4, 1.65], [2.55, 1.65]] as const;
 
-function serverRoom(s: Iso, t: number, { racks, owned, busy, coming }: OfficeView) {
+function serverRoom(s: Iso, t: number, { racks, owned, busy, coming, chips }: OfficeView) {
   room(s, 3.8, 3.6, 2.2, "#8fa7ae", "#6e858d");
   drawRacks(s, t, racks, 0.25, LIME, () => 1);
   const [w, d, h] = CABINET;
   SLOTS.slice(0, owned + coming).map(([x, y], i) => ({ x, y, i })).sort((a, b) => a.y - b.y).forEach(({ x, y, i }) => {
     // Jobs use them up in this order, and the lights change on those that have had one.
-    if (i < owned) return drawCabinet(s, t, i, x, y, i < busy ? WARM : LIME, () => 1);
+    if (i < owned) return drawCabinet(s, t, i, x, y, i < busy ? WARM : LIME, () => 1, chips);
     s.ctx.save();
     // Tape on the floor, where one will go.
     s.ctx.setLineDash([4, 3]);
@@ -479,10 +486,11 @@ function serverRoom(s: Iso, t: number, { racks, owned, busy, coming }: OfficeVie
 /** The width, depth and height of a cluster of the company's own. It's lower than a rented rack, so that both can be seen. */
 const CABINET = [1, 0.75, 0.8] as const;
 
-/** One of the company's own clusters, in its own colour. */
-function drawCabinet(s: Iso, t: number, i: number, x: number, y: number, led: string, lit: (row: number) => number) {
+/** One of the company's own clusters, in its own colour, and with its own chip on the lid if there's one inside. */
+function drawCabinet(s: Iso, t: number, i: number, x: number, y: number, led: string, lit: (row: number) => number, chips = false) {
   const [w, d, h] = CABINET;
   s.box(x, y, 0, w, d, h, OURS);
+  if (chips) s.on("top", x + w / 2, y + d / 2, h, (c) => ownChip(c, 0, 0, 12));
   s.on("left", x, y + d, h, (c) => rackFront(c, w * UNIT, h * UNIT, 3, t + i, (row) => lit(row + i * 3), undefined, led));
 }
 
@@ -498,16 +506,16 @@ export type RunMood = "running" | "waiting" | "alarm" | "lost" | "won" | "behind
 
 /**
  * What's at work on a run: racks for the compute it rents, and as many of the company's own clusters and data centres as it
- * takes any from. `deal` says whether the racks are all the cloud giant's, or only some of them. It's missing if none are.
+ * takes any from. `deal` says whether the racks are all the cloud giant's, or only some of them. It's missing if none are, and so is `chips` unless its own machines have its own chips in.
  */
-export interface RunRoom { racks: number; owned: number; centres?: number; deal?: "all" | "some" }
+export interface RunRoom { racks: number; owned: number; centres?: number; deal?: "all" | "some"; chips?: true }
 
 export function roomFor(g: Game): RunRoom {
   const run = g.run!;
   // The cloud deal's racks look like any others that aren't the player's own.
   const others = rentedFor(run) + (run.byDeal ?? 0);
   const centres = run.byMachines ? centresAtWork(g, run.byMachines) : 0;
-  return { racks: others ? racksFor(others) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(centres && { centres }), ...(run.byDeal && { deal: run.rent ? "some" : "all" }) };
+  return { racks: others ? racksFor(others) : 0, owned: run.byMachines ? clustersAtWork(g, run.byMachines) : 0, ...(centres && { centres }), ...(run.byDeal && { deal: run.rent ? "some" : "all" }), ...(run.byMachines && chipsIn(g) && { chips: true as const }) };
 }
 
 export function describeRoom({ racks, owned, centres = 0, deal }: RunRoom): string {
@@ -518,7 +526,7 @@ export function describeRoom({ racks, owned, centres = 0, deal }: RunRoom): stri
 }
 
 /** The machines doing the work, beside the training curve. */
-export function machineRoom({ racks, owned, centres = 0 }: RunRoom, mood: () => RunMood): Scene {
+export function machineRoom({ racks, owned, centres = 0, chips }: RunRoom, mood: () => RunMood): Scene {
   // The company's own stand in rows of three, in front of any racks. As in the office, there's room for six, which a data centre fills by itself.
   const own = Array.from({ length: Math.min(owned + centres * 6, 6) }, (_, i) => ({ x: 0.2 + (i % 3) * 1.15, y: (racks ? 1.65 : 0.6) + Math.floor(i / 3) * 0.95 }));
   const across = Math.max(racks, Math.min(own.length, 3)), width = across * 1.15 + 1.6;
@@ -532,7 +540,7 @@ export function machineRoom({ racks, owned, centres = 0 }: RunRoom, mood: () => 
         now === "lost" ? 0 : alarm ? (noise(row * 7 + Math.floor(t * 12)) > 0.45 ? 1 : 0) : now === "waiting" ? 0.6 : 1;
       const led = alarm ? "#ff7a66" : now === "won" ? WARM : LIME;
       drawRacks(s, t, racks, 0.2, led, lit);
-      own.forEach(({ x, y }, i) => drawCabinet(s, t, i, x, y, led, lit));
+      own.forEach(({ x, y }, i) => drawCabinet(s, t, i, x, y, led, lit, chips));
       if (now !== "lost") s.glow(0.2 + across * 0.55, 1.4, 1, 90, alarm ? "#ff5a45" : LIME, alarm ? 0.35 + 0.25 * Math.sin(t * 11) : now === "running" ? 0.35 : 0.2);
       const you: Pose = now === "won" ? { wave: t, hop: Math.abs(Math.sin(t * 6)) * 0.4 } : now === "lost" ? { gaze: 0 } : { back: true, hop: alarm ? Math.abs(Math.sin(t * 14)) * 0.06 : 0 };
       s.person(width - 0.7, 2.2, YOU, you);

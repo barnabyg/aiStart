@@ -398,6 +398,13 @@ test("a rival gets a scene when it moves in, and the data centre that comes with
   assert.deepEqual(earned.map((ids) => ids.filter((id) => id === "buyout" || id === "centre")), [[], [], [], ["buyout"], []]);
 });
 
+test("chips of your own get a scene when they first work, and neither paying for them nor one that fails does", () => {
+  const g: Game = { ...newGame(1), quarter: 29, cash: 1e6, focus: 9 };
+  const chipScenes = (luck: number) => play({ ...g, secret: { ...g.secret, chips: [luck, 0, 0] } }, [{ type: "chips", design: "bold" }, next, next, next, next, next]).earned.map((ids) => ids.includes("chips"));
+  assert.deepEqual(chipScenes(0.1), [false, false, false, false, true, false]);
+  assert.ok(!chipScenes(0.9).includes(true));
+});
+
 test("the data centre's scene never waits either, whatever else comes in the same quarter", () => {
   const start: Game = { ...busy(), centres: [{ size: 2500, ordered: 7 - C.centreDelay }], cash: 1e5 };
   assert.deepEqual(play(start, [next]).shown, [["takeoff", "centre"]]);
@@ -466,7 +473,7 @@ test("the gallery has every kind of scene, and each is described and about the r
   // Listed as a record so that adding a scene without showing it here won't compile.
   const every: Record<Cue["id"], true> = {
     garage: true, rack: true, training: true, words: true, picture: true, voice: true, film: true, ahead: true, lost: true, technique: true, launch: true, coding: true, agents: true,
-    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, centre: true, headquarters: true, buyout: true, waitlist: true, deal: true, contract: true, finished: true, bankrupt: true, ousted: true,
+    takeoff: true, profit: true, board: true, managers: true, hire: true, machines: true, centre: true, headquarters: true, buyout: true, chips: true, waitlist: true, deal: true, contract: true, finished: true, bankrupt: true, ousted: true,
   };
   assert.deepEqual(new Set(GALLERY.map((c) => c.id)), new Set(Object.keys(every)));
   for (const cue of GALLERY) {

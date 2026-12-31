@@ -13,6 +13,7 @@ const { run, median } = await resultsOf([
   "always trains", "always serves customers first", "tests the others again if it falls behind",
   "builds when it expects to run short", "always builds the biggest at once", "builds the biggest at once, but only one", "takes the cloud deal",
   "and uses everything new, and adds video", "adds video and builds a headquarters", "buys the rival blind", "adds video and buys the rival if its books look good",
+  "designs bold chips at once", "designs whichever chips should pay",
 ]);
 
 test("always training and always serving customers first are both reasonable, and weighing the two is no worse than either", () => {
@@ -65,6 +66,14 @@ test("buying the rival is a gamble without its books and a good bet with them, a
   // It's better by an average of about 2%, which these few games are too few to pin down.
   assert.ok(looks.median > without.median * 0.98, `${looks.median} against ${without.median}`);
   for (const s of [blind, looks]) assert.ok(s.bankrupt + s.ousted < without.bankrupt + without.ousted + 0.02, `lost ${s.bankrupt + s.ousted}`);
+});
+
+test("designing chips is a gamble at once and a fair bet once they should pay, and sinks nobody", () => {
+  const [without, blind, waits] = [run("and uses everything new, and adds video"), run("designs bold chips at once"), run("designs whichever chips should pay")];
+  assert.ok(Math.abs(blind.median / without.median - 1) < 0.1, `medians within 10%: ${without.median} and ${blind.median}`);
+  // It's better by an average of about 2%, which these few games are too few to pin down.
+  assert.ok(waits.median > without.median * 0.98, `${waits.median} against ${without.median}`);
+  for (const s of [blind, waits]) assert.ok(s.bankrupt + s.ousted < without.bankrupt + without.ousted + 0.02, `lost ${s.bankrupt + s.ousted}`);
 });
 
 test("players that build or take the deal do it when they mean to, and the careful player does neither", () => {
