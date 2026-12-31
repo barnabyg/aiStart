@@ -867,7 +867,7 @@ The game used to end in 2024. Rivals, markets, the price of compute, usage and t
 - **Compute is what's scarce now.** The player that uses everything new turns customers away in 38% of the quarters of 2025 and 54–55% of those of 2026, and no longer trains at the biggest size there is.
 - **Cash isn't.** Renting everything there is costs $5–6M a quarter. It has less than that at the start of 9–10% of the quarters of 2023, under 1% of those of 2024, and almost none after. Only a data centre can use up what it has, and the last can be ordered in Q4 2025.
 
-If people find these years dull, [one late technique](plan.md#what-to-try-next) is the next thing to try. More generous contracts would only add clicks.
+[A late technique](plan.md#a-late-technique-tried-and-dropped) was tried for these years and dropped. More generous contracts would only add clicks.
 
 ### Choosing between training and customers
 
