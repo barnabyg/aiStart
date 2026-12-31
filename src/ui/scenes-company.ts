@@ -5,7 +5,7 @@ import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Iso, Look } from "./iso.ts";
 import {
-  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, GOLD, GOSLING, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, TABBY, table, TEAM, tower, WARM,
+  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, GOLD, GOSLING, house, idle, MANAGERS, NEWCOMER, officeWalls, OURS, ownChip, pan, pawPrint, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
@@ -1386,5 +1386,87 @@ export const buyout: Scene = {
     [...people, table_, trotting, ...boxes].sort((a, b) => a.depth - b.depth).forEach((x) => x.draw());
     s.say(1.3, 3.9, "Welcome!", spring(t, 0.4, 0.3) * (1 - ease(t, 1.7, 0.15)), 2.15, 1.1);
     s.say(8.9, 3.9, "They'll be fine.", spring(t, 5.95, 0.3), 2.15, 1.1, 26);
+  },
+};
+
+/** When the cat gets up on the drawings, how long it takes to cross them, when the year goes by, and when the chip goes in. */
+const ONTO = 1.35, ACROSS = 1.35, YEAR = 3.15, GOES_IN = 4.95;
+/** The big table, and where the cat puts its feet on it. */
+const DESK = { x: 2.6, y: 2.7, w: 3.2, d: 1.6, z: 0.85 };
+const PRINTS = Array.from({ length: 9 }, (_, i) => ({ x: 5.3 - i * 0.29, y: i % 2 ? 3.36 : 3.62, at: ONTO + 0.2 + (i / 9) * ACROSS }));
+
+/** The drawings, spread out on the table. `drawn` is how much of them there is. */
+function drawings(s: Iso, t: number, drawn: number) {
+  s.on("top", DESK.x + 0.2, DESK.y + 0.15, DESK.z, (c) => {
+    const [w, h] = [2.8 * UNIT, 1.3 * UNIT];
+    rect(c, 0, 0, w, h, "#dcebf5");
+    c.save();
+    c.strokeStyle = "#1f6fd6";
+    c.strokeRect(4, 4, w - 8, h - 8);
+    // Tracks run in from the edges, turn a corner, and stop short of the middle, which was going to be something clever.
+    for (let i = 0; i < 14; i++) {
+      if (i / 14 > drawn) break;
+      const left = i % 2 === 0, y = 7 + (Math.floor(i / 2) / 6) * (h - 14), from = left ? 4 : w - 4, way = left ? 1 : -1, turn = 9 + noise(i) * 9, to = h / 2 + (y - h / 2) * 0.45;
+      c.beginPath(); c.moveTo(from, y); c.lineTo(from + way * turn, y); c.lineTo(from + way * (turn + 5), to); c.lineTo(w / 2 - way * 11, to); c.stroke();
+    }
+    if (drawn > 0.9) c.strokeRect(w / 2 - 10, h / 2 - 9, 20, 18);
+    c.restore();
+  });
+  for (const { x, y, at } of PRINTS) if (t > at) s.on("top", x, y, DESK.z, (c) => pawPrint(c, 0, 0, 3.6, INK, -Math.PI / 2));
+}
+
+export const chips: Scene = {
+  length: 6.9, night: false, centre: [5.1, 2.5, 1.45], size: [335, 262],
+  alt: "You and your team stand around a big table, finishing the drawings for a chip of your own. \"Nobody touch it,\" you say. The cat jumps up with inky feet and walks right across them, leaving a trail of paw prints, and everyone holds their head. A year goes by. A gold chip rises from the table with a paw print in the middle of it, and flies into one of your orange machines. All of them light up, everyone cheers, and somebody asks what the middle bit does. The cat holds up a paw.",
+  sounds: [
+    ...scribble(0, 1.1), ...speak(0.35, "Nobody touch it.", VOICES.you, 0.3), ...tap(ONTO, 420, 0.25), ...PRINTS.flatMap(({ at }, i) => tap(at, i % 2 ? 620 : 700, 0.16)), ...mrow(ONTO + 0.75, 1, 0.2),
+    ...tap(ONTO + ACROSS + 0.6, 380, 0.22), ...crickets(YEAR, 4, 0.03), ...bell(4.15, 19, 0.16, 1.2), ...bell(4.3, 24, 0.12, 1.2), ...whoosh(GOES_IN - 0.35, 0.35, 0.16), ...click(GOES_IN, 0.7),
+    ...powerUp(GOES_IN + 0.05, 0.6, 0.16), ...hum(GOES_IN + 0.3, 9, 0.045), ...joy(GOES_IN + 0.35), ...claps(GOES_IN + 0.4, 6.7), ...speak(5.75, "What does the middle bit do?", VOICES.first, 0.28, 0.1), ...meow(6.45, 1, 0.24),
+  ],
+  camera: (t) => pan(t, YEAR + 0.1, 0.8, { centre: [4.1, 3.2, 1.2], closer: 1.25 }, { centre: [5.1, 2.5, 1.45], closer: 1 }),
+  draw(s, t) {
+    officeWalls(s);
+    plant(s, 0.6, 0.7, 1.1);
+    const later = t > YEAR + 0.4, W = 1.2, H = 2, racks = [5.1, 6.5, 7.9];
+    const on = (i: number) => ease(t, GOES_IN + 0.05 + Math.abs(i - 1) * 0.16, 0.15);
+    racks.forEach((x, i) => {
+      s.box(x, 0.35, 0, W, 1.05, H, OURS);
+      s.on("left", x, 1.4, H, (c) => rackFront(c, W * UNIT, H * UNIT, 6, t * (1 + on(i) * 1.5) + i, (row) => Math.max(on(i), (row + i) % 3 ? 0 : 0.7)));
+    });
+
+    const oops = during(t, ONTO + 0.35, YEAR + 0.35, 0.2), glad = GOES_IN + 0.3;
+    const look = (x: number, y: number) => {
+      const [tx, ty] = t < ONTO ? [4.2, 3.4] : !later ? [5.5 - 2.7 * ease(t, ONTO + 0.2, ACROSS), 3.5] : t < GOES_IN - 0.3 ? [4.2, 3.4] : [7.1, 1.4];
+      return clamp((tx - ty - (x - y)) * 0.4, -0.9, 0.9);
+    };
+    const person = (x: number, y: number, who: Look, i: number) => ({ depth: x + y, draw: () => s.person(x, y, who, {
+      size: 1.1, ...idle(t, i), gaze: look(x, y), mood: oops > 0.5 ? "shock" : "happy", ...(oops > 0 && { arms: [1.25 * oops, 1.25 * oops] as [number, number] }), ...cheers(t, glad, 6.5, i),
+    }) });
+    const at = { you: [4.4, 1.95], asks: [2.75, 1.95] } as const;
+    const table_ = { depth: 7.2, draw: () => {
+      table(s, DESK.x, DESK.y, DESK.w, DESK.d, DESK.z - 0.1);
+      if (!later) return drawings(s, t, ease(t, -0.6, 1.7));
+      cat(s, 5.35, 3.55, TABBY, t, { size: 1.35, z: DESK.z, gaze: t < GOES_IN - 0.3 ? -0.8 : 0.5, reach: ease(t, 6.35, 0.25), blink: t > 5.4 && t < 6.2 && noise(Math.floor(t * 3)) > 0.6 });
+    } };
+    // It gets up, crosses, and gets down again, in its own time.
+    const crossing = { depth: 7.3, draw: () => {
+      const up = ease(t, ONTO - 0.3, 0.35), over = clamp((t - ONTO - 0.2) / ACROSS), down = ease(t, ONTO + ACROSS + 0.25, 0.35);
+      if (later || up <= 0 || down >= 1) return;
+      const x = 6.4 - 0.9 * up - 2.7 * over - 0.9 * down, y = 4.6 - 1.1 * up + 1.5 * down;
+      s.fade(up * 4, () => cat(s, x, y, TABBY, t, { size: 1.35, z: DESK.z * (up - down) + (Math.sin(up * Math.PI) + Math.sin(down * Math.PI)) * 0.5, walk: t * 12, gaze: -1 }));
+    } };
+    const crew = [person(...at.you, YOU, 0), person(...at.asks, TEAM[0], 1), person(6.75, 3.5, TEAM[1], 2), person(1.6, 3.9, TEAM[2], 3)];
+    [...crew, table_, crossing].sort((a, b) => a.depth - b.depth).forEach((x) => x.draw());
+
+    if (later) {
+      const rises = spring(t, 4.05, 0.45), flies = ease(t, GOES_IN - 0.4, 0.4), mix = (a: number, b: number) => a + (b - a) * flies;
+      const [x, y, z] = [mix(3.9, racks[1]! + W / 2), mix(3.5, 1.4), mix(DESK.z + 0.35 + 1.15 * rises, 1.05)] as const;
+      s.glow(x, y, z, mix(60, 48), "#ffe9a8", 0.45 * rises * (1 - 0.4 * flies));
+      s.on("left", x, y, z, (c) => ownChip(c, 0, 0, mix(28, 19)));
+    }
+    s.dim(0.88 * during(t, YEAR, YEAR + 0.55, 0.3));
+    racks.forEach((x, i) => s.glow(x + W / 2, 1.5, 1.1, 60, LIME, on(i) * (0.5 + Math.sin(t * 4 + i) * 0.06)));
+    s.say(...at.you, "Nobody touch it.", spring(t, 0.35, 0.3) * (1 - ease(t, 1.45, 0.15)), 2.15, 1.05, 36);
+    s.say(...at.asks, "What does the middle bit do?", spring(t, 5.7, 0.3), 2.15, 1.05, -8);
   },
 };

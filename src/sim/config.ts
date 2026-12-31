@@ -243,6 +243,13 @@ export const CONFIG = {
   booksCost: 1000,
   booksMargin: 0.08,
 
+  /** What designing chips of your own costs, the first quarter in which you can, Q1 2024, and how many quarters it takes. */
+  chipsPrice: 20000,
+  chipsFrom: 29,
+  chipsDelay: 4,
+  /** How likely each design is to work, and how much more compute every machine you own then gives. */
+  chipDesigns: { safe: { chance: 1, boost: 0.6 }, bold: { chance: 0.5, boost: 1.5 } },
+
   /** The first quarter in which there's only so much compute to go round: Q1 2023. What customers use is counted from then on, and grows. */
   usageFrom: 25,
   /** How much more compute the same sales take each quarter after that. Each game is dealt one of these. */
@@ -333,6 +340,10 @@ export const CONFIG = {
   boardGrowth: 1.5,
   boardConfidence: 3,
 };
+
+/** The designs there are for chips of your own, the surest first. */
+export type ChipDesign = keyof typeof CONFIG.chipDesigns;
+export const CHIP_DESIGNS = Object.keys(CONFIG.chipDesigns) as ChipDesign[];
 
 /**
  * Median scores that the end screen measures the player against, from `npm run balance`.

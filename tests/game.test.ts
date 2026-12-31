@@ -6,7 +6,7 @@ import {
   centresAtWork, clustersAtWork, orderBetsCompany,
   anotherCentreWould, whenBuilt, machinesGave, rentLimit,
   anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, climb, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
-  boughtCustomers, headquartersCost, ifBought, sellerWaiting, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  boughtCustomers, centreWillGive, chipsComing, chipsIn, chipsWould, headquartersCost, newClusterGives, ifBought, sellerWaiting, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
@@ -3629,6 +3629,106 @@ test("with a rival to buy, the same seed and actions still replay, and no state 
   const script: Action[] = [look, acquire, end, end, sellCentre, end];
   const start = selling(), saved = structuredClone(start);
   assert.deepEqual(play(start, ...script), play(selling(), ...script));
+  let step = start;
+  for (const a of script) {
+    const before = structuredClone(step), next = apply(step, a);
+    assert.deepEqual(step, before, a.type);
+    step = next;
+  }
+  assert.deepEqual(start, saved);
+});
+
+// --- Chips of your own --------------------------------------------------------------------
+
+const design = (d: "safe" | "bold"): Action => ({ type: "chips", design: d });
+const { safe, bold } = C.chipDesigns;
+/** A company with a cluster and a data centre, whose designs will turn out as given, luckiest first at 0. */
+const chipping = (luck = 0, change: Partial<Game> = {}): Game => {
+  const g = selling(0.5, { quarter: 28, clusters: [{ bought: 27 }], centres: [{ size: 2500, ordered: 25 }], ...change });
+  g.secret = { ...g.secret, chips: [luck, 1 - luck, 0] };
+  return g;
+};
+
+test("a design costs money and focus at once, and nothing more happens until it's ready a year later", () => {
+  const g = chipping(), paid = apply(g, design("safe"));
+  assert.deepEqual([g.cash - paid.cash, g.focus - paid.focus, paid.rng], [C.chipsPrice, 2, g.rng]);
+  let [with_, without] = [paid, g];
+  for (let q = 29; q < 33; q++) {
+    near(machineCompute(with_), machineCompute(without));
+    assert.equal(chipsIn(with_), undefined);
+    [with_, without] = [apply(with_, end), apply(without, end)];
+  }
+  assert.deepEqual([with_.quarter, chipsIn(with_)?.design, chipsComing(with_)], [33, "safe", undefined]);
+  near(machineCompute(with_), machineCompute(without) * (1 + safe.boost));
+});
+
+test("a safe design always works, and a bold one half the time, which nobody knows until it's ready", () => {
+  const works = (seed: number, d: "safe" | "bold") => {
+    const g = newGame(seed);
+    let step: Game = apply({ ...g, quarter: 29, cash: 1e6, focus: 9 }, design(d));
+    const early = step.chips![0]!.works;
+    for (let i = 0; i < 4; i++) step = apply(step, end);
+    return [early, step.chips![0]!.works];
+  };
+  const seeds = Array.from({ length: 200 }, (_, i) => i);
+  assert.ok(seeds.every((s) => works(s, "safe").every((w) => w === true)));
+  const bolds = seeds.map((s) => works(s, "bold"));
+  assert.ok(bolds.every(([early]) => early === undefined));
+  assert.ok(Math.abs(bolds.filter(([, w]) => w).length / 200 - bold.chance) < 0.1);
+});
+
+test("a design that fails changes nothing, and another can be paid for, but none once one works", () => {
+  let g = apply(chipping(0.9), design("bold"));
+  assert.match(blocked({ ...g, focus: 9 }, design("safe"))!, /still being designed, until Q1 2025/);
+  for (let i = 0; i < 4; i++) g = apply(g, end);
+  assert.equal(g.chips![0]!.works, false);
+  near(newClusterGives(g), C.clusterCompute);
+  assert.equal(blocked(g, design("bold")), null);
+  g = apply(g, design("bold"));
+  for (let i = 0; i < 4; i++) g = apply(g, end);
+  assert.deepEqual(g.chips!.map((c) => c.works), [false, true]);
+  near(newClusterGives(g), C.clusterCompute * (1 + bold.boost));
+  assert.match(blocked(g, design("safe"))!, /already have chips/);
+});
+
+test("chips can be designed from Q1 2024 until there's no longer time for them to be ready", () => {
+  const at = (quarter: number) => blocked({ ...chipping(), quarter }, design("safe"));
+  assert.match(at(28)!, /until Q1 2024/);
+  assert.deepEqual([at(29), at(36)], [null, null]);
+  assert.match(at(37)!, /after the game ends/);
+  assert.ok(newGame(1).secret.chips.length > (C.quarters - C.chipsFrom) / C.chipsDelay, "luck is dealt for every design there's time for");
+  assert.equal(blocked({ ...chipping(), cash: C.chipsPrice - 1 }, design("safe")), "Not enough cash.");
+});
+
+test("chips count in the machines' books, and change neither what machines sell for nor what they cost to run", () => {
+  const g = chipping(), paid = apply(g, design("safe"));
+  assert.equal(paid.machineBooks!.cost - (g.machineBooks?.cost ?? 0), C.chipsPrice);
+  const fitted: Game = { ...g, chips: [{ design: "safe", ordered: 25, works: true }] };
+  near(machineCompute(fitted), machineCompute(g) * (1 + safe.boost));
+  assert.deepEqual([resalePrice(fitted, fitted.clusters[0]!), burn(fitted)], [resalePrice(g, g.clusters[0]!), burn(g)]);
+});
+
+test("forecasts count on a safe design from the day it's ready, and never on a bold one", () => {
+  const g = chipping(), coming = { size: 2500, ordered: 29 };
+  near(centreWillGive(apply(g, design("safe")), coming), 2500 * (1 + safe.boost));
+  near(centreWillGive(apply(g, design("bold")), coming), 2500);
+  // As far as anything shown goes, a bold one that will work is the same as one that won't.
+  const [lucky, not] = [0, 0.9].map((luck) => apply(chipping(luck), design("bold"))) as [Game, Game];
+  assert.deepEqual([runway(lucky), whenBuilt(lucky)], [runway(not), whenBuilt(not)]);
+  assert.ok(whenBuilt(apply(g, design("safe"))).pool > whenBuilt(lucky).pool);
+});
+
+test("what a design would do counts machines on order, and is what it turns out to do", () => {
+  const g = chipping(0, { centres: [{ size: 2500, ordered: 25 }, { size: 5000, ordered: 28 }] });
+  const { gives, without, save, serve } = chipsWould(g, "bold");
+  near(gives, without * (1 + bold.boost));
+  assert.ok(without > 7000 && save >= 0 && serve >= 0);
+});
+
+test("with chips, the same seed and actions still replay, and no state is changed by an action", () => {
+  const script: Action[] = [design("bold"), end, end, end, end, design("safe"), end];
+  const start = chipping(0.9), saved = structuredClone(start);
+  assert.deepEqual(play(start, ...script), play(chipping(0.9), ...script));
   let step = start;
   for (const a of script) {
     const before = structuredClone(step), next = apply(step, a);

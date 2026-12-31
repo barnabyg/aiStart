@@ -98,6 +98,9 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .fleet .window { stroke: #ffe2a0; stroke-width: 2.5; }
 .fleet .space { fill: none; stroke: #b8643c; stroke-dasharray: 2 2; }
 .fleet .shell { fill: #c3ccc8; stroke: var(--ink); }
+.fleet .gold { fill: #e3b53a; stroke: var(--ink); }
+.fleet .pins { fill: none; stroke: var(--ink); }
+.fleet .paw { fill: var(--ink); }
 .fleet .crane { fill: none; stroke: #a97a10; stroke-width: 1.5; }
 .pool { position: relative; display: flex; height: 9px; margin: 3px 0; border: 1px solid var(--ink); cursor: help; }
 .pool .own { background: #e0701f; }

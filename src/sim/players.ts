@@ -2,8 +2,8 @@
  * Scripted players for balance checks. They see only what a human sees; the exception is
  * the oracle, which is told the scaling family and marks the ceiling on good play.
  */
-import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
+import { CHIP_DESIGNS, CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
+import type { ChipDesign, CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, appetite, arrivedCentres, baseServingCost, bestModel, betterOnRun, blocked, boardSales, burn, centrePrice, centreResale, centreUpkeep, clusterPrice, comingCentres, computePrice, consultFee, contractsIn, dealCompute, dealGave, effectiveSize, engineerBoost, everSold, feesPaid, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, fullShare,
   halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextStage, nextToSell, noSigning, offerNow, onSale, openModalities, poolLeft, projectLimit, projectOf, promised, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, sellerWaiting, runway, servingCost, servingCostAt,
@@ -251,6 +251,11 @@ interface Plan {
    * much, or without looking. Without this it never does.
    */
   buysRival?: number | "blind";
+  /**
+   * Designs its own chips once there's only so much compute: these, or whichever should bring in more, as soon as either should earn back its price
+   * by the end. If `blind` it doesn't stop to work that out. Without this it never does.
+   */
+  chips?: { design: ChipDesign | "either"; blind?: boolean };
   /** Tests the other architectures again once there's only so much compute, if its own can't keep up with the best rival. */
   rethinks?: boolean;
 }
@@ -576,6 +581,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   const stage = nextStage(t.g);
   if (plan.headquarters !== undefined && stage && t.g.cash - owed(t.g) - stage.price >= plan.headquarters) t.try({ type: "headquarters" });
   if (plan.buysRival !== undefined) buyRival();
+  if (plan.chips && limited(t.g) && bestModel(t.g)) designChips(plan.chips);
   if (plan.rush && !last) launch();
   // Investors value the last quarter's sales, and a run then would turn away too many of the customers behind them.
   if (!last) {
@@ -712,6 +718,21 @@ const wholeGame = (plan: Plan) => (t: Table) => {
       if (!t.g.books || t.g.books.adds < plan.buysRival!) return;
     }
     t.try({ type: "acquire" });
+  }
+
+  /** Pays for the design that should bring in most beyond its price, if any should, weighing how likely each is to work. */
+  function designChips({ design, blind }: NonNullable<Plan["chips"]>) {
+    const { g } = t;
+    if (spendable(g) < C.chipsPrice) return;
+    const gain = (design: ChipDesign) => {
+      if (blind) return 1;
+      const { chance } = C.chipDesigns[design], fails = apply(g, { type: "chips", design });
+      const works: Game = { ...fails, chips: fails.chips!.map((c) => ({ ...c, works: c.works ?? true })) };
+      return chance * prospects(works) + (chance < 1 ? (1 - chance) * prospects(fails) : 0) - prospects(g) - C.chipsPrice;
+    };
+    const choices = CHIP_DESIGNS.filter((d) => (design === "either" || d === design) && !blocked(g, { type: "chips", design: d })).map((d) => ({ design: d, gain: gain(d) }));
+    const best = choices.sort((a, b) => b.gain - a.gain)[0];
+    if (best && best.gain > 0) t.try({ type: "chips", design: best.design });
   }
 
   /** Orders whichever data centre should bring in most beyond its price, its upkeep and what it will fetch at the end, if any should. */
@@ -1010,6 +1031,13 @@ export const PLAYERS: Player[] = [
   { name: "  … and uses everything new, adds video and buys the rival blind", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], buysRival: "blind" }) },
   { name: "  … and uses everything new, adds video and buys the rival if its books look good", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], buysRival: 0.3 }) },
   { name: "  … and uses everything new, adds video, builds a headquarters and buys the rival if its books look good", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 5000, buysRival: 0.3 }) },
+  // Chips of its own: as soon as it can pay for them, or only once they should earn that back.
+  ...CHIP_DESIGNS.flatMap((design) => [
+    { name: `  … and uses everything new, adds video and designs ${design} chips at once`, quarter: wholeGame({ ...EVERYTHING, adds: ["video"], chips: { design, blind: true } }) },
+    { name: `  … and uses everything new, adds video and designs ${design} chips when they should pay`, quarter: wholeGame({ ...EVERYTHING, adds: ["video"], chips: { design } }) },
+  ]),
+  { name: "  … and uses everything new, adds video and designs whichever chips should pay", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], chips: { design: "either" } }) },
+  { name: "  … and buys everything money can: a headquarters, the rival if its books look good, and whichever chips should pay", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 5000, buysRival: 0.3, chips: { design: "either" } }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },

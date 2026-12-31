@@ -1,8 +1,8 @@
 /** Pictures of the player's machines, small enough to stand in a line of text: one for each they own, and how all the compute there is compares with what customers need. */
 import { CONFIG as C } from "../sim/config.ts";
-import { arrivalOf, arrivedCentres, arrivedClusters, comingCentres, dealCompute, dealGave, freeCompute, needFor, poolLeft, promised, rentLeft } from "../sim/game.ts";
+import { arrivalOf, arrivedCentres, arrivedClusters, centreWillGive, chipsComing, chipsIn, chipsReady, comingCentres, dealCompute, dealGave, freeCompute, needFor, poolLeft, promised, rentLeft } from "../sim/game.ts";
 import type { Centre, Game } from "../sim/game.ts";
-import { compute, listed, people, quarterName } from "./format.ts";
+import { compute, listed, people, percent, quarterName } from "./format.ts";
 
 /** The most clusters drawn one by one. Past that the number says it. */
 const MOST = 6;
@@ -22,9 +22,14 @@ function hall(size: number, built: number): string {
   return svg(w, `<rect class="ours" x="1" y="6" width="${w - 2}" height="13"/>${windows}`);
 }
 
-/** Every machine the player has paid for, those that are here before those that aren't. `due` says what's still to pay on a data centre. */
+/** A chip of the player's own, with the cat's paw print on it, or the outline of one that's being designed. */
+const chip = (here: boolean) => svg(18, here
+  ? `<path class="pins" d="M6 2v17M9 2v17M12 2v17M1 7.5h16M1 10.5h16M1 13.5h16"/><rect class="gold" x="3" y="4.5" width="12" height="12"/><g class="paw"><ellipse cx="9" cy="12.3" rx="2.6" ry="2"/><circle cx="5.9" cy="9.6" r="1"/><circle cx="7.9" cy="7.9" r="1"/><circle cx="10.1" cy="7.9" r="1"/><circle cx="12.1" cy="9.6" r="1"/></g>`
+  : `<rect class="space" x="3" y="4.5" width="12" height="12"/>`);
+
+/** Every machine the player has paid for, those that are here before those that aren't, and any chips of their own. `due` says what's still to pay on a data centre. */
 export function fleet(g: Game, gives: { clusters: number; centre: (c: Centre) => number }, due: (c: Centre) => string): string {
-  const here = arrivedClusters(g).length, coming = g.clusters.length - here;
+  const here = arrivedClusters(g).length, coming = g.clusters.length - here, chips = chipsIn(g), designing = chipsComing(g);
   const row = (n: number, there: boolean) => cabinet(there).repeat(Math.min(n, MOST));
   // With much to show, the pictures stand for these words. They're still there for a screen reader, and by pointing.
   const item = (picture: string, kind: string, rest: string) => `<li data-tip="${kind}">${picture} <span class="kind">${kind}</span> ${rest}</li>`;
@@ -32,7 +37,9 @@ export function fleet(g: Game, gives: { clusters: number; centre: (c: Centre) =>
     here && item(row(here, true), people(here, "cluster"), `<b>${compute(gives.clusters)}</b>`),
     coming && item(row(coming, false), here ? `${coming} more` : people(coming, "cluster"), `in ${quarterName(g.quarter + 1)}`),
     ...arrivedCentres(g).map((c) => item(hall(c.size, 1), "Data centre", `<b>${compute(gives.centre(c))}</b>`)),
-    ...comingCentres(g).map((c) => item(hall(c.size, (g.quarter - c.ordered) / C.centreDelay), "Data centre", `<b>${compute(c.size)}</b> in ${quarterName(arrivalOf(c))}, ${due(c)} due`)),
+    ...comingCentres(g).map((c) => item(hall(c.size, (g.quarter - c.ordered) / C.centreDelay), "Data centre", `<b>${compute(centreWillGive(g, c))}</b> in ${quarterName(arrivalOf(c))}, ${due(c)} due`)),
+    chips && item(chip(true), "Own chips", `<b>+${percent(C.chipDesigns[chips.design].boost)}</b>`),
+    designing && item(chip(false), "Own chips", `in ${quarterName(chipsReady(designing))}${C.chipDesigns[designing.design].chance === 1 ? "" : ", with luck"}`),
   ];
   return `<ul class="fleet" aria-label="Machines of your own">${items.filter(Boolean).join(" ")}</ul>`;
 }
