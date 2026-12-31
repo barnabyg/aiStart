@@ -642,7 +642,7 @@ The careful player, year by year:
 | Check | Target | Measured | |
 |---|---|---|---|
 | Careful player can afford a run that matches the frontier at some point in every year * | In most games | 49–50% of games in 2018, 72–100% in other years | **Missed, only just**, in 2018. It was 51–52% before a rollback cost half the run. `npm test` checks for half in the other years, and for 43% in 2018, as 1,000 games can be a few points out |
-| Careful player goes bankrupt or is ousted * | 2–10% | 5.1–5.2% | Met, **with help**: this player raises less in its first round, $550k where it was $650k, and the usual chance of a spike is 30% where the spec had 25%. See [what tuning changed](#what-tuning-changed). `npm test` checks for 2–8%, as 1,000 games can be out by a point or two |
+| Careful player goes bankrupt or is ousted * | 2–12% | 5.1–5.2% | Met, **with help**: this player raises less in its first round, $550k where it was $650k, and the usual chance of a spike is 30% where the spec had 25%. See [what tuning changed](#what-tuning-changed). `npm test` checks for 2–8%, as 1,000 games can be out by a point or two |
 | Ordinary play goes bankrupt or is ousted * | No more than 30%, and 35% since the game went on to 2026 | 32% | Met. It was 19% when the game ended in 2024 |
 | Killing poor runs compared with never killing, careful player * | Within 1.25 times | 1.02 times | Met |
 | Buying machines when they look worth it compared with always renting, careful player * | Within 1.25 times | 1.01 times | Met |

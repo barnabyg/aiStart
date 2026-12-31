@@ -90,7 +90,7 @@ test("the careful player can afford a run that matches the frontier in about hal
   const { years, ousted, bankrupt } = run("Experiments at two sizes");
   assert.deepEqual([years[0]!.year, years.at(-1)!.year, years.length], [2017, yearOf(CONFIG.quarters), CONFIG.quarters / 4]);
   for (const { year, affords } of years) assert.ok(affords > (year === 2018 ? 0.43 : 0.5), `${year}: ${affords} of games`);
-  // The target is 2-12%. Over many games it's about 6%, and these limits leave room for luck over as few as these.
+  // The target is 2-12%. Over many games it's about 5%, and these limits leave room for luck over as few as these.
   assert.ok(ousted + bankrupt > 0.02, `it should never be sure to survive: lost ${ousted + bankrupt}`);
   assert.ok(ousted + bankrupt < 0.08, `careful play should usually survive: lost ${ousted + bankrupt}`);
 });
