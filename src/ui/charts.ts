@@ -1,6 +1,6 @@
 import { CONFIG as C, FAMILIES, MODALITIES } from "../sim/config.ts";
 import type { Family, Modality } from "../sim/config.ts";
-import { climb, frontierAt, likelyScore, runsFurther, trueCapability } from "../sim/game.ts";
+import { climb, frontierAt, headquartersBoost, likelyScore, runsFurther, trueCapability } from "../sim/game.ts";
 import type { Evidence, Game } from "../sim/game.ts";
 import { compute, money, quarterName, score } from "./format.ts";
 
@@ -170,8 +170,8 @@ export function evidenceTable(g: Game, modality: Modality = "text"): string {
     .join("")}</tbody></table></div>`;
 }
 
-/** Whether sizes count as something other than what was chosen: less for a dear modality, or more once efficient training is finished. */
-const countsApart = (g: Game, m: Modality) => MODALITIES[m].trainingCost !== 1 || runsFurther(g) > 0;
+/** Whether sizes count as something other than what was chosen: less for a dear modality, or more once efficient training is finished or a headquarters is open. */
+const countsApart = (g: Game, m: Modality) => MODALITIES[m].trainingCost !== 1 || runsFurther(g) > 0 || headquartersBoost(g) > 0;
 
 /** What to call the sizes on show. */
 const sizeWord = (g: Game, m: Modality) => (countsApart(g, m) ? "What the size counts as" : "Size");

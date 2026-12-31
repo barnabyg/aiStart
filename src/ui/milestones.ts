@@ -4,7 +4,7 @@
  * truth. (`finalScore` is safe because it is zero until the game is over.)
  */
 import { CODING, FAMILIES, PRODUCT_IDS, TECHNIQUES } from "../sim/config.ts";
-import { arrivedCentres, arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, rentFor, sizeOf } from "../sim/game.ts";
+import { arrivedCentres, arrivedClusters, bestModel, finalScore, frontierAt, isFinished, quarterFocus, rentFor, sizeOf, stagesOpen } from "../sim/game.ts";
 import type { Action, Game, Role } from "../sim/game.ts";
 import type { Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import { inWords } from "../sim/words.ts";
@@ -31,6 +31,7 @@ export type Cue =
   | { id: "hire"; role: Role }
   | { id: "machines" }
   | { id: "centre" }
+  | { id: "headquarters" }
   | { id: "waitlist" }
   | { id: "deal" }
   | { id: "contract" }
@@ -93,6 +94,7 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     const fresh = arrivals.filter((c) => !seen.has(c.id));
     if (fresh.length < MOST_AT_ONCE) cues.push(...fresh);
     else cues.unshift(...fresh);
+    if (!stagesOpen(before) && stagesOpen(after)) cues.push({ id: "headquarters" });
     if (after.history.at(-1)!.turnedAway) cues.push({ id: "waitlist" });
     if (paidItsWay(before, after)) cues.push({ id: "profit" });
     if (quarterFocus(after) > quarterFocus(before)) cues.push({ id: "managers" });
@@ -210,6 +212,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first machines", text: "All yours, and ready to serve. The first six customers have let themselves in." };
     case "centre": return {
       title: "Your first data centre", text: "This used to be a field. The cow was told, and is thinking about it. The cat has already found the warmest rack." };
+    case "headquarters": return {
+      title: "Your headquarters opens", text: "The sculptor asked who was really in charge, and somebody told the truth." };
     case "waitlist": return {
       title: "Your first waiting list", text: "There isn't enough compute for everyone, so they've all taken a number. The cat didn't, and has been seen." };
     case "deal": return {
@@ -237,5 +241,5 @@ export const GALLERY: Cue[] = [
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })), { id: "agents" },
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-  { id: "machines" }, { id: "centre" }, { id: "waitlist" }, { id: "deal" }, { id: "contract" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  { id: "machines" }, { id: "centre" }, { id: "headquarters" }, { id: "waitlist" }, { id: "deal" }, { id: "contract" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
 ];

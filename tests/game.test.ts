@@ -6,7 +6,7 @@ import {
   centresAtWork, clustersAtWork, orderBetsCompany,
   anotherCentreWould, whenBuilt, machinesGave, rentLimit,
   anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, climb, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
-  moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  headquartersCost, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
@@ -3513,4 +3513,52 @@ test("until a quarter ends, nothing a player can see depends on how much compute
     const [slow, fast] = [0.06, 0.14].map((rate) => shownOfServing(withUsage(g, rate)));
     assert.deepEqual(slow, fast, quarterName(g.quarter));
   }
+});
+
+// --- The headquarters ---------------------------------------------------------------------
+
+const hq: Action = { type: "headquarters" };
+const loaded = (quarter: number, change: Partial<Game> = {}): Game => ({ ...newGame(1), quarter, cash: 1e5, focus: 9, ...change });
+
+test("a headquarters goes up one stage at a time, each opening the quarter after it's paid for", () => {
+  const start = loaded(C.headquartersFrom);
+  assert.match(blocked(loaded(C.headquartersFrom - 1), hq)!, /until Q1 2024/);
+  const lobby = apply(start, hq);
+  assert.deepEqual([start.cash - lobby.cash, start.focus - lobby.focus, stagesOpen(lobby)], [6000, 1, 0]);
+  assert.equal(burn(lobby), burn(start), "it costs nothing to run until it opens");
+  assert.match(blocked(lobby, hq)!, /busy with the lobby/);
+  const opened = apply(lobby, end);
+  assert.deepEqual([stagesOpen(opened), burn(opened) - burn(start)], [1, C.headquartersUpkeep]);
+  const all = play({ ...opened, focus: 9 }, hq, end, hq, end);
+  assert.deepEqual([stagesOpen(all), headquartersCost(all)], [3, 27000]);
+  assert.match(blocked(all, hq)!, /nowhere left/);
+  assert.equal(blocked({ ...start, cash: 5999 }, hq), "Not enough cash.");
+  assert.match(blocked(loaded(C.quarters), hq)!, /after the game ends/);
+});
+
+test("each stage makes every experiment and run go 30% further once it's open, and not before", () => {
+  const goes = (g: Game) => (["text", "video"] as const).map((m) => effectiveSize(g, 1000, m) / effectiveSize(loaded(30), 1000, m));
+  assert.deepEqual(goes(loaded(30, { headquarters: [30] })), [1, 1]);
+  [[29], [28, 29], [27, 28, 29]].forEach((headquarters, i) => goes(loaded(30, { headquarters })).forEach((x) => near(x, 1.3 + i * 0.3)));
+});
+
+test("half of what a headquarters cost counts in the final score, and none of it in a lost game or the valuation", () => {
+  const g = loaded(C.quarters, { headquarters: [30, 31] });
+  const without = apply({ ...g, headquarters: [] }, end), after = apply({ ...g, cash: g.cash + 2 * C.headquartersUpkeep }, end);
+  near(finalScore(after) - finalScore(without), 0.5 * 15000);
+  assert.equal(valuation(after), valuation(without));
+  assert.equal(finalScore(apply({ ...g, cash: 0 }, end)), 0);
+});
+
+test("with a headquarters, the same seed and actions still replay, and no state is changed by an action", () => {
+  const start = loaded(29), saved = structuredClone(start), script: Action[] = [hq, end, hq, { type: "test", family: "Attention", size: 400 }, end, hq, end];
+  assert.deepEqual(play(start, ...script), play(loaded(29), ...script));
+  let step = start;
+  for (const a of script) {
+    const before = structuredClone(step), next = apply(step, a);
+    assert.deepEqual(step, before, a.type);
+    step = next;
+  }
+  assert.deepEqual(start, saved);
+  assert.equal(newGame(1).headquarters, undefined, "older games have none");
 });

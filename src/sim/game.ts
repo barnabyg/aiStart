@@ -204,6 +204,8 @@ export interface Game {
    * sold for. It counts those that have gone. Missing if there have never been any.
    */
   machineBooks?: { cost: number; brought: number };
+  /** The quarter in which each stage of your headquarters was paid for, in the order they're built. Missing until there's one. */
+  headquarters?: number[];
   /** The last quarter your machines worked on a run or an experiment, or null if they never have. `machinesWorked` says whether that's now. */
   machinesUsed: number | null;
   /** The compute they had left after it, which still served customers. It means nothing once that quarter is over: `freeCompute` says what they have now. */
@@ -292,10 +294,12 @@ export type Action =
   // The oldest data centre that has arrived goes first, too.
   | { type: "sellCentre" }
   | { type: "raise"; amount: number }
+  // The next stage of it, as there's only one order to build them in.
+  | { type: "headquarters" }
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, headquarters: 1, raise: 2,
 } as const;
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
@@ -526,6 +530,20 @@ function unrented(g: Game, size: number, machines: boolean): { deal: number; own
   return { deal, own: machines ? Math.min(size - deal, freeCompute(g)) : 0 };
 }
 
+/** The stages of your headquarters that have been paid for, and how many of those are open. */
+export const stagesPaid = (g: Game) => C.headquarters.slice(0, g.headquarters?.length ?? 0);
+export const stagesOpen = (g: Game) => g.headquarters?.filter((q) => q < g.quarter).length ?? 0;
+
+/** The stage that would be paid for next, or undefined if they all have been. */
+export const nextStage = (g: Game): (typeof C.headquarters)[number] | undefined => C.headquarters[stagesPaid(g).length];
+
+/** What a headquarters has cost to build so far, and what it adds to the company's worth at the end. It can't be sold before that. */
+export const headquartersCost = (g: Game) => stagesPaid(g).reduce((sum, { price }) => sum + price, 0);
+export const headquartersWorth = (g: Game) => headquartersCost(g) * C.headquartersKeeps;
+
+/** How much further every experiment and run goes for the people it attracts. */
+export const headquartersBoost = (g: Game) => C.headquartersBoost * stagesOpen(g);
+
 /** What your machines cost to run this quarter. */
 export const upkeep = (g: Game) =>
   arrivedClusters(g).length * C.clusterUpkeep + arrivedCentres(g).reduce((sum, c) => sum + centreUpkeep(c.size), 0);
@@ -534,9 +552,9 @@ export const upkeep = (g: Game) =>
 export const dueAtTheEnd = (g: Game) =>
   comingCentres(g).filter((c) => arrivalOf(c) === g.quarter + 1).reduce((sum, c) => sum + halfPrice(c.size), 0);
 
-/** What a quarter costs before anything is sold: the team, the overhead and any machines. */
+/** What a quarter costs before anything is sold: the team, the overhead, any machines and any headquarters. */
 export const burn = (g: Game) =>
-  g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead + upkeep(g);
+  g.researchers * C.researcherSalary + g.engineers * C.engineerSalary + C.overhead + upkeep(g) + stagesOpen(g) * C.headquartersUpkeep;
 
 /** The share of revenue that serving customers takes for every product, before anything one adds of its own. */
 export const baseServingCost = (g: Game): number =>
@@ -717,11 +735,11 @@ export function whenBuilt(g: Game): { pool: number; least: number; most: number 
 const bringsIn = (g: Game) => afterServing(g, lastSales(g)) + fromContracts(g);
 
 /**
- * The company once everything that runs and experiments have taken is back, clusters on their way have arrived, and data
+ * The company once everything that runs and experiments have taken is back, clusters on their way have arrived and a new stage of its headquarters has opened, and data
  * centres on theirs and the ends of the cloud deal and of contracts are a quarter closer. Any contract about to be broken is over. The rest is as it is now.
  */
 const settled = (g: Game): Game => ({
-  ...g, machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })),
+  ...g, ...(g.headquarters && { headquarters: g.headquarters.map((q) => Math.min(q, g.quarter - 1)) }), machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })),
   centres: g.centres.map((c) => (arrivalOf(c) > g.quarter ? { ...c, ordered: c.ordered - 1 } : c)),
   // As everything else stays as it is now, a quarter less to run is the same as having signed a quarter sooner.
   deal: g.deal && { ...g.deal, signed: g.deal.signed - 1, used: null },
@@ -739,7 +757,7 @@ const settled = (g: Game): Game => ({
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - bringsIn(g) + dueAtTheEnd(g);
   if (net > 0 && cash < net) return cash / net;
-  const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length;
+  const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length || stagesOpen(g) < stagesPaid(g).length;
   if (dealing || coming || contractsIn(g).length || machinesWorked(g) || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
 }
@@ -946,9 +964,9 @@ export const consultIncome = (g: Game) =>
 /** How much further efficient training makes every experiment and run go: nothing until it's finished, which is also when the player is told. */
 export const runsFurther = (g: Game): number => (isFinished(g, "training") ? C.runsFurtherWith[g.secret.strengths.training] : 0);
 
-/** What a size comes to once your researchers, efficient training and the modality have had their effect. Everything a run or an experiment shows goes by this. */
+/** What a size comes to once your researchers, your headquarters, efficient training and the modality have had their effect. Everything a run or an experiment shows goes by this. */
 export const effectiveSize = (g: Game, size: number, modality: Modality = "text") =>
-  (size * (1 + C.researcherBoost * (g.researchers - C.startResearchers)) * (1 + runsFurther(g))) / MODALITIES[modality].trainingCost;
+  (size * (1 + C.researcherBoost * (g.researchers - C.startResearchers)) * (1 + headquartersBoost(g)) * (1 + runsFurther(g))) / MODALITIES[modality].trainingCost;
 
 /**
  * The size of the biggest experiment or finished run of a modality so far, with any architecture. It's never less than
@@ -1260,9 +1278,9 @@ export const boardTargetIfRaised = (g: Game) => {
 export const quarterFocus = (g: Game) =>
   C.focus + (g.rounds.filter((r) => r.quarter < g.quarter).length >= C.managersRound ? C.managersFocus : 0);
 
-/** Ownership x (valuation + cash + what the machines would sell for), using true capability. Zero if the company failed. */
+/** Ownership x (valuation + cash + what the machines would sell for + what a headquarters keeps of its price), using true capability. Zero if the company failed. */
 export const finalScore = (g: Game) =>
-  g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash + machinesWorth(g)) : 0;
+  g.outcome === "finished" ? g.stake * (valuationFor(g, trueCapabilityOf(g, bestModel(g))) + g.cash + machinesWorth(g) + headquartersWorth(g)) : 0;
 
 // --- Legality -------------------------------------------------------------------------
 
@@ -1270,6 +1288,14 @@ export const finalScore = (g: Game) =>
 export function noBuilding(g: Game): string | null {
   if (g.quarter < C.centreFrom) return `Nobody will build you a data centre until ${quarterName(C.centreFrom)}.`;
   return g.quarter + C.centreDelay > C.quarters ? "It would arrive after the game ends." : null;
+}
+
+/** Why no more of a headquarters can be built now, whatever the focus and the cash, or null if it can. */
+export function noHeadquarters(g: Game): string | null {
+  if (g.quarter < C.headquartersFrom) return `Nobody will build you a headquarters until ${quarterName(C.headquartersFrom)}.`;
+  if (!nextStage(g)) return "There's nowhere left to build.";
+  if (stagesOpen(g) < stagesPaid(g).length) return `The builders are busy with the ${stagesPaid(g).at(-1)!.name} until next quarter.`;
+  return g.quarter === C.quarters ? "It would open after the game ends." : null;
 }
 
 /** Why there's no contract to sign, whatever the focus, or null if there is. */
@@ -1385,6 +1411,7 @@ export function blocked(g: Game, a: Action): string | null {
     : a.type === "deal" ? noDeal(g)
     : a.type === "sign" ? noSigning(g)
     : a.type === "build" ? noBuilding(g)
+    : a.type === "headquarters" ? noHeadquarters(g)
     : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") ?? (a.machines ? machinesUnusable(g) : null) : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
@@ -1424,6 +1451,8 @@ export function blocked(g: Game, a: Action): string | null {
     case "hire":
       // Past the limit an engineer is only a salary, and nobody can be let go.
       return a.role === "engineer" && g.engineers + g.arriving.engineer >= engineerLimit(g) ? "More engineers won't add revenue." : null;
+    case "headquarters":
+      return afford(nextStage(g)!.price);
     case "buy":
       return afford(clusterPrice(g));
     case "build":
@@ -1525,6 +1554,10 @@ export function apply(before: Game, a: Action): Game {
       break;
     case "hire":
       g.arriving[a.role] += 1;
+      break;
+    case "headquarters":
+      g.cash -= nextStage(g)!.price;
+      g.headquarters = [...(g.headquarters ?? []), g.quarter];
       break;
     case "buy":
       g.cash -= clusterPrice(g);
