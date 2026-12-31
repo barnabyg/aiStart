@@ -6,7 +6,7 @@ import { CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PROD
 import type { CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
 import {
   apply, appetite, arrivedCentres, baseServingCost, bestModel, betterOnRun, blocked, boardSales, burn, centrePrice, centreResale, centreUpkeep, clusterPrice, comingCentres, computePrice, consultFee, contractsIn, dealCompute, dealGave, effectiveSize, engineerBoost, everSold, feesPaid, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, fullShare,
-  halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextStage, nextToSell, noSigning, offerNow, onSale, openModalities, poolLeft, projectLimit, projectOf, promised, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, runway, servingCost, servingCostAt,
+  halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextStage, nextToSell, noSigning, offerNow, onSale, openModalities, poolLeft, projectLimit, projectOf, promised, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, sellerWaiting, runway, servingCost, servingCostAt,
   shareAt, shortfall, signingMakes, sizeFor, spareEngineers, spareNextQuarter, spikeChance, stepCost, trueCapability, wouldBreak,
 } from "./game.ts";
 import type { Action, Cluster, Game, Model, TrainingRun } from "./game.ts";
@@ -246,6 +246,11 @@ interface Plan {
   favours?: Favours;
   /** Builds a headquarters, each stage as soon as it would still leave this much once any data centre is paid for. Without this it never does. */
   headquarters?: number;
+  /**
+   * Buys the rival that comes up for sale if it can pay for it: after looking at its books, and only if they say its customers would add this
+   * much, or without looking. Without this it never does.
+   */
+  buysRival?: number | "blind";
   /** Tests the other architectures again once there's only so much compute, if its own can't keep up with the best rival. */
   rethinks?: boolean;
 }
@@ -570,6 +575,7 @@ const wholeGame = (plan: Plan) => (t: Table) => {
   if (last) research();
   const stage = nextStage(t.g);
   if (plan.headquarters !== undefined && stage && t.g.cash - owed(t.g) - stage.price >= plan.headquarters) t.try({ type: "headquarters" });
+  if (plan.buysRival !== undefined) buyRival();
   if (plan.rush && !last) launch();
   // Investors value the last quarter's sales, and a run then would turn away too many of the customers behind them.
   if (!last) {
@@ -696,6 +702,16 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     const sizes = C.centreSizes.filter((size) => centrePrice(size) <= spendable(g));
     const size = sizes.find((size) => size >= short) ?? sizes.at(-1);
     if (short > 0 && size) t.try({ type: "build", size });
+  }
+
+  /** Buys the rival that's for sale, if that would leave enough to pay for any data centre. It looks at the books only when it could go on to buy. */
+  function buyRival() {
+    if (!sellerWaiting(t.g) || t.g.cash - owed(t.g) < C.sellerPrice + C.booksCost) return;
+    if (plan.buysRival !== "blind") {
+      if (!t.g.books) t.try({ type: "inspect" });
+      if (!t.g.books || t.g.books.adds < plan.buysRival!) return;
+    }
+    t.try({ type: "acquire" });
   }
 
   /** Orders whichever data centre should bring in most beyond its price, its upkeep and what it will fetch at the end, if any should. */
@@ -990,6 +1006,10 @@ export const PLAYERS: Player[] = [
   // An expensive office: as soon as there's plenty left, and as soon as it can be paid for at all.
   { name: "  … and uses everything new, adds video and builds a headquarters", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 5000 }) },
   { name: "  … and uses everything new, adds video and builds a headquarters with its last dollar", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 0 }) },
+  // The struggling rival: bought without looking, or only if its books say it's worth having.
+  { name: "  … and uses everything new, adds video and buys the rival blind", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], buysRival: "blind" }) },
+  { name: "  … and uses everything new, adds video and buys the rival if its books look good", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], buysRival: 0.3 }) },
+  { name: "  … and uses everything new, adds video, builds a headquarters and buys the rival if its books look good", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 5000, buysRival: 0.3 }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
   ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },

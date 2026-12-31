@@ -5,6 +5,7 @@ import type { Market, ProductId, Strength } from "../src/sim/config.ts";
 import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, rentFor, wouldBreak } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
+import { acquireBlurb, acquiredNews, acquireLine, booksNews, buyoutInClosing, canAcquire, canInspect, inspectLine, sellerNews, sellerTruth, theirsNews } from "../src/ui/buyout.ts";
 import { arrivedNews, buildLabel, buildLine, canBuild, centreInClosing, centreLabel, orderedNews, paidLine, soldCentreNews, whatOrderingLeaves } from "../src/ui/centres.ts";
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "../src/ui/contracts.ts";
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
@@ -1589,4 +1590,59 @@ test("each stage is announced when it's paid for and when it opens, and shows in
   assert.match(headquartersInScore(both), /includes \$7\.50M for your headquarters, which cost \$15\.00M/);
   assert.match(headquartersInClosing(both), /a very nice lobby and laboratories/);
   assert.deepEqual([headquartersInScore(start), headquartersInClosing(start), openedNews(start)], ["", "", ""]);
+});
+
+/** A company selling something in the quarter before a rival goes on sale. */
+function beforeSale(adds = 0.4, quarter = 34, books = 0.35): Game {
+  const g = wealthy({ quarter: 33, products: [{ id: "api", since: 20, effort: "normal" }], models: [{ modality: "text", family: "Attention", score: 90, margin: 2, quarter: 30, techniques: [] }] });
+  return { ...g, secret: { ...g.secret, capabilities: [90], seller: { quarter, adds, books } } };
+}
+const LOOK: Action = { type: "inspect" }, BUYOUT: Action = { type: "acquire" }, END: Action = { type: "endQuarter" };
+
+test("nothing says a rival will come up for sale, or how good its customers are, until the player could know", () => {
+  const says = (before: Game, g: Game) => [
+    canAcquire(g), canInspect(g), acquireBlurb(g), canAcquire(g) && [inspectLine(g), acquireLine(g)], sellerNews(before, g), sellerTruth(g), theirsNews(g), buyoutInClosing(g), describeOffice(officeFor(g)), computeView(g),
+    remarkFor(before, g), cuesFor(before, END, g, new Set()),
+  ];
+  // Before it's for sale nothing about it shows, not even when.
+  const [g, other] = [beforeSale(), beforeSale(0.1, 36, 0.6)].map((start) => [start, apply(start, { type: "consult" })] as const) as [readonly [Game, Game], readonly [Game, Game]];
+  assert.deepEqual(says({ ...g[0], history: [{ quarter: 32, revenue: 1, sales: {}, saved: 0, cash: 1 }] }, { ...g[1], history: [{ quarter: 32, revenue: 1, sales: {}, saved: 0, cash: 1 }] }),
+    says({ ...other[0], history: [{ quarter: 32, revenue: 1, sales: {}, saved: 0, cash: 1 }] }, { ...other[1], history: [{ quarter: 32, revenue: 1, sales: {}, saved: 0, cash: 1 }] }));
+  // Once it is, its books and its customers stay hidden until they've been seen and met.
+  const [a, b] = [play(beforeSale(0.4, 34, 0.35), [END, BUYOUT]), play(beforeSale(0.1, 34, 0.6), [END, BUYOUT])];
+  for (let i = 1; i < a.length; i++) assert.deepEqual(says(a[i - 1]!, a[i]!), says(b[i - 1]!, b[i]!), `state ${i}`);
+  const [seen, seenToo] = [apply(a[1]!, LOOK), apply({ ...a[1]!, secret: { ...a[1]!.secret, seller: { ...a[1]!.secret.seller, adds: 0.05 } } }, LOOK)];
+  assert.deepEqual(says(a[1]!, seen), says(a[1]!, seenToo), "the books say what they say, whatever's true");
+});
+
+test("the buyout says what's for sale, what the books make of it, and what came of it", () => {
+  const [start, on, seen, bought, came, later] = play(beforeSale(), [END, LOOK, BUYOUT, END, END]) as [Game, Game, Game, Game, Game, Game];
+  assert.match(sellerNews(start, on), /^Gosling Labs, a rival, has run out of money\. It's for sale until the end of Q3 2025/);
+  assert.equal(acquireBlurb(on), "Gosling Labs, until Q3 2025");
+  assert.match(acquireLine(on), /costs \$45\.00M now, and brings its customers and a 2\.50M data centre in Q3 2025.*anything from nothing to 60%/);
+  assert.match(acquireLine(seen), /By its books, its customers would add 35% ±8 to your sales, or about \$[\d.]+[kM] a quarter.*They'd need .* of compute, which would leave/);
+  assert.deepEqual([canInspect(on), canInspect(seen), canAcquire(seen), canAcquire(bought)], [true, false, true, false]);
+  assert.match(booksNews(seen), /add 35% ±8/);
+  assert.match(acquiredNews(bought), /come over in Q3 2025/);
+  assert.match(sellerNews(bought, came), /^Gosling Labs' customers have come over, and add 40% to your sales\. Its books said 35%\. So has its data centre/);
+  assert.equal(arrivedNews(came), "", "the data centre isn't announced twice");
+  assert.deepEqual([theirsNews(came), remarkFor(bought, came)!.text], ["", "They have a cat too."]);
+  assert.match(theirsNews(later), /^\$[\d.]+[kM] of sales came from Gosling Labs' customers/);
+  assert.match(describeOffice(officeFor(came)), /white cat has moved in from Gosling Labs/);
+  assert.match(sellerTruth({ ...later, outcome: "finished" }), /Added 40% at first, and \$[\d.]+[kM] of sales in all\. You paid \$45\.00M/);
+  assert.match(buyoutInClosing(came), /bought Gosling Labs for \$45\.00M one quarter earlier/);
+});
+
+test("a rival nobody buys closes, and only the end of the game says what it was worth", () => {
+  const [, , second, gone] = play(beforeSale(), [END, END, END]) as [Game, Game, Game, Game];
+  assert.match(sellerNews(second, gone), /^Nobody bought Gosling Labs/);
+  assert.equal(sellerTruth(gone), "");
+  assert.match(sellerTruth({ ...gone, outcome: "finished" }), /would have added 40%\. You let it go/);
+  assert.equal(sellerTruth({ ...beforeSale(), outcome: "bankrupt" }), "", "it never came up");
+});
+
+test("the panel warns when there'd be too little compute for a rival's customers", () => {
+  const [, seen] = play(apply(beforeSale(), END), [LOOK]) as [Game, Game];
+  const huge = { ...seen, history: seen.history.map((h) => ({ ...h, sales: { api: 60000 }, revenue: 60000 })) };
+  assert.match(acquireLine(huge), /class="bad">They'd need .* which would leave you .* short/);
 });

@@ -10,7 +10,7 @@ import { listed, people, score } from "./format.ts";
 import { clamp, ease, INK, Iso, LIME, noise, PAPER, spring, UNIT } from "./iso.ts";
 import type { Look, Pose } from "./iso.ts";
 import { Live, still } from "./motion.ts";
-import { bicycle, BOARD, CARD, cat, desk, GOLD, network, NEWCOMER, OURS, PINE, plant, rackFront, rect, RENTED, room, statue, STEEL, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
+import { bicycle, BOARD, CARD, cat, desk, GOLD, GOSLING, network, NEWCOMER, OURS, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, STEEL, TABBY, table, TEAM, WARM, YOU } from "./props.ts";
 import type { Scene } from "./props.ts";
 
 export interface OfficeView {
@@ -30,6 +30,8 @@ export interface OfficeView {
   /** Stages of the headquarters that are open, and whether the builders are in for another. */
   stages: number;
   builders: boolean;
+  /** Whether the rival you bought has moved in, cat and all. */
+  merged: boolean;
   hasModel: boolean;
   leading: boolean;
   /** Revenue each quarter, as a share of the best one. Null until something has gone on sale. */
@@ -57,6 +59,7 @@ export function officeFor(g: Game): OfficeView {
     owned, busy: clustersAtWork(g), coming: g.clusters.length - owned,
     centres: arrivedCentres(g).length, rising: comingCentres(g).map((c) => (g.quarter - c.ordered) / C.centreDelay),
     stages: stagesOpen(g), builders: stagesPaid(g).length > stagesOpen(g),
+    merged: g.buyout?.adds !== undefined,
     hasModel: !!model,
     leading: !!model && model.score > frontierAt(g.quarter, model.modality),
     revenue: trading ? g.history.map((h) => h.revenue / best) : null,
@@ -70,6 +73,7 @@ export function describeOffice(v: OfficeView): string {
     `Your ${v.stages ? "headquarters" : v.moved ? "office" : "garage"}: you and ${people(v.staff, "colleague")} at work.`,
     v.stages ? `It has ${listed(["a marble lobby with a gold statue of the cat", "laboratories next door", "a roof garden"].slice(0, v.stages))}.` : "",
     v.builders ? "The builders are in." : "",
+    v.merged ? "A white cat has moved in from Gosling Labs." : "",
     v.racks ? `${people(v.racks, "rented server rack")} running.` : "",
     machinesOf(v),
     centresOf(v),
@@ -103,6 +107,7 @@ export function remarkFor(from: Game, to: Game): Remark | null {
     if (from.arriving.researcher + from.arriving.engineer) return { who: "new", text: "Hello! Where do I sit?" };
     if (runway(to) < 2.5) return { who: "team", text: "Are we getting paid?" };
     if (!everSold(from) && to.revenue > 0) return { who: "you", text: "Our first sales!", cheer: true };
+    if (to.buyout?.adds !== undefined && from.buyout?.adds === undefined) return { who: "team", text: "They have a cat too.", cheer: true };
     if (arrivedCentres(to).length > arrivedCentres(from).length) return { who: "you", text: "You can see it from here!", cheer: true };
     if (stagesOpen(to) > stagesOpen(from)) return { who: "team", text: ["Is that the cat?", "Don't touch the green one.", "The cat's up a tree."][stagesOpen(from)]!, cheer: true };
     if (from.clusters.some((c) => c.bought === from.quarter)) return { who: "you", text: "Mind the paint. They're ours." };
@@ -132,6 +137,8 @@ export function remarkFor(from: Game, to: Game): Remark | null {
   if (to.centres.length > from.centres.length) return { who: "team", text: "There's a cow in it." };
   if (to.centres.length < from.centres.length) return { who: "team", text: arrivedCentres(to).length ? "Leave the cow." : "Who gets the cow?" };
   if (stagesPaid(to).length > stagesPaid(from).length) return { who: "you", text: ["Nothing too flashy.", "Can it have a slide?", "It'll need watering."][stagesPaid(from).length]! };
+  if (to.books && !from.books) return { who: "team", text: "There's soup on this one." };
+  if (to.buyout && !from.buyout) return { who: "you", text: "Be nice to them." };
   if (to.gigs > from.gigs) return { who: "you", text: "Invoice sent." };
   if (to.arriving.researcher + to.arriving.engineer > from.arriving.researcher + from.arriving.engineer) return { who: "you", text: "We need another desk." };
   return null;
@@ -294,6 +301,11 @@ export class Office {
       if (cheering) s.person(x + 1, y - 0.15, look, { wave: t + i * 0.7, hop: Math.abs(Math.sin(t * 6 + i)) * 0.4 });
       desk(s, x, y, cheering ? null : look, pose);
     });
+    if (v.merged) {
+      // It brought its own box.
+      s.box(6.35, 2.2, 0, 0.75, 0.7, 0.42, GOSLING);
+      cat(s, 6.72, 2.6, SNOWY, t + 3, { size: 1.05, z: 0.42, gaze: Math.sin(t * 0.4) * 0.8, blink: noise(Math.floor(t * 3) + 5) > 0.88 });
+    }
     if (v.builders) ladder(s, 6.55, 4.6);
     if (v.stages) statue(s, 6.75, 0.55, 1.25);
     else if (v.moved) plant(s, 6.8, 0.5);

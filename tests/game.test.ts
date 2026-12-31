@@ -6,7 +6,7 @@ import {
   centresAtWork, clustersAtWork, orderBetsCompany,
   anotherCentreWould, whenBuilt, machinesGave, rentLimit,
   anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, climb, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
-  headquartersCost, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  boughtCustomers, headquartersCost, ifBought, sellerWaiting, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
@@ -3561,4 +3561,79 @@ test("with a headquarters, the same seed and actions still replay, and no state 
   }
   assert.deepEqual(start, saved);
   assert.equal(newGame(1).headquarters, undefined, "older games have none");
+});
+
+// --- The rival that comes up for sale -----------------------------------------------------
+
+const look: Action = { type: "inspect" }, acquire: Action = { type: "acquire" };
+/** A company selling something in the quarter the rival goes on sale, which then turns out as given. */
+function selling(adds = 0.5, change: Partial<Game> = {}): Game {
+  const g = loaded(33, { products: [{ id: "api", since: 20, effort: "normal" }], models: [{ modality: "text", family: "Attention", score: 90, margin: 2, quarter: 30, techniques: [] }], ...change });
+  g.secret = { ...g.secret, capabilities: [90], seller: { quarter: 34, adds, books: adds + 0.05 } };
+  return apply(g, end);
+}
+
+test("one rival comes up for sale in every game, between Q3 2024 and Q4 2025, for two quarters", () => {
+  const dealt = Array.from({ length: 400 }, (_, seed) => newGame(seed).secret.seller);
+  assert.deepEqual([Math.min(...dealt.map((d) => d.quarter)), Math.max(...dealt.map((d) => d.quarter))], [31, 36]);
+  assert.ok(dealt.every(({ adds, books }) => adds >= 0 && adds <= 0.6 && books >= 0));
+  assert.ok(Math.abs(dealt.reduce((sum, d) => sum + d.adds, 0) / 400 - 0.3) < 0.03);
+  const off = dealt.map((d) => Math.abs(d.books - d.adds));
+  assert.ok(off.some((x) => x > C.booksMargin) && off.filter((x) => x < 2 * C.booksMargin).length > 360);
+  const g = selling();
+  assert.deepEqual([33, 34, 35, 36].map((quarter) => sellerWaiting({ ...g, quarter })), [false, true, true, false]);
+  assert.equal(blocked({ ...g, quarter: 33 }, acquire), "Nobody is for sale.", "nothing says that one will be");
+});
+
+test("looking at its books costs money and focus, happens once, and changes nothing else", () => {
+  const g = selling(), seen = apply(g, look);
+  assert.deepEqual([g.cash - seen.cash, g.focus - seen.focus], [C.booksCost, 1]);
+  assert.deepEqual(seen.books, { adds: 0.55, margin: C.booksMargin, quarter: 34 });
+  assert.match(blocked({ ...seen, focus: 9 }, look)!, /already seen/);
+  assert.equal(seen.rng, g.rng);
+});
+
+test("a rival's customers and its data centre come over once the quarter it's bought in ends, and then the customers leave", () => {
+  const g = selling(0.5), bought = apply(g, acquire);
+  assert.deepEqual([g.cash - bought.cash, g.focus - bought.focus, bought.centres.length, boughtCustomers(bought)], [C.sellerPrice, 2, 0, 0]);
+  assert.equal(bought.buyout!.adds, undefined, "nobody has met them yet");
+  const [without, came] = [apply(g, end), apply(bought, end)];
+  near(came.revenue, without.revenue);
+  assert.deepEqual([boughtCustomers(came), came.centres.length, burn(came) - burn(without)], [0.5, 1, came.centres[0]!.size * C.centreUpkeep]);
+  assert.equal(came.machineBooks!.cost, 11250);
+  near(quarterRevenue(came) / quarterRevenue(without), 1.5);
+  const later = apply(came, end);
+  near(boughtCustomers(later), 0.45);
+  near(later.history.at(-1)!.revenue / apply(without, end).history.at(-1)!.revenue, 1.5);
+  assert.match(blocked({ ...came, focus: 9 }, acquire)!, /already bought/);
+});
+
+test("forecasts count a rival's customers from the quarter they come over, as what it would do said they would", () => {
+  const g = selling(0.5), would = ifBought(g, 0.5), came = apply(apply(g, acquire), end);
+  assert.ok(would.sales > 0 && would.need > 0);
+  near(needFor(came) / needFor(apply(g, end)), 1.5);
+  near(would.need, needFor(g) * 0.5);
+  // With nothing to sell, all it brings is a data centre to run.
+  const idle = { ...apply(g, acquire), products: [], cash: 2000 };
+  near(runway(idle), 1 + (2000 - burn(idle)) / (burn(idle) + C.sellerCentre * C.centreUpkeep));
+});
+
+test("its data centre takes its place by age among those you've ordered, and leaves theirs to pay for", () => {
+  const g = selling(0.5, { centres: [{ size: 5000, ordered: 32 }] }), came = apply(apply(g, acquire), end);
+  assert.deepEqual(came.centres, [{ size: C.sellerCentre, ordered: 35 - C.centreDelay, theirs: true }, { size: 5000, ordered: 32 }]);
+  assert.equal(came.history.at(-1)!.paidOnArrival, undefined);
+  assert.equal(apply(came, end).history.at(-1)!.paidOnArrival, 11250);
+});
+
+test("with a rival to buy, the same seed and actions still replay, and no state is changed by an action", () => {
+  const script: Action[] = [look, acquire, end, end, sellCentre, end];
+  const start = selling(), saved = structuredClone(start);
+  assert.deepEqual(play(start, ...script), play(selling(), ...script));
+  let step = start;
+  for (const a of script) {
+    const before = structuredClone(step), next = apply(step, a);
+    assert.deepEqual(step, before, a.type);
+    step = next;
+  }
+  assert.deepEqual(start, saved);
 });

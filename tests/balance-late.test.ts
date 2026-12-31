@@ -12,7 +12,7 @@ const { run, median } = await resultsOf([
   "Experiments at two sizes", "adds images", "adds audio", "adds video", "adds images and video", "tries everything",
   "always trains", "always serves customers first", "tests the others again if it falls behind",
   "builds when it expects to run short", "always builds the biggest at once", "builds the biggest at once, but only one", "takes the cloud deal",
-  "and uses everything new, and adds video", "adds video and builds a headquarters",
+  "and uses everything new, and adds video", "adds video and builds a headquarters", "buys the rival blind", "adds video and buys the rival if its books look good",
 ]);
 
 test("always training and always serving customers first are both reasonable, and weighing the two is no worse than either", () => {
@@ -57,6 +57,14 @@ test("building a headquarters and doing without are both reasonable, and it sink
   const [without, builds] = [run("and uses everything new, and adds video"), run("adds video and builds a headquarters")];
   assert.ok(Math.abs(builds.median / without.median - 1) < 0.1, `medians within 10%: ${without.median} and ${builds.median}`);
   assert.ok(builds.bankrupt + builds.ousted < without.bankrupt + without.ousted + 0.02, `lost ${builds.bankrupt + builds.ousted} against ${without.bankrupt + without.ousted}`);
+});
+
+test("buying the rival is a gamble without its books and a good bet with them, and sinks nobody", () => {
+  const [without, blind, looks] = [run("and uses everything new, and adds video"), run("buys the rival blind"), run("adds video and buys the rival if its books look good")];
+  assert.ok(Math.abs(blind.median / without.median - 1) < 0.1, `medians within 10%: ${without.median} and ${blind.median}`);
+  // It's better by an average of about 2%, which these few games are too few to pin down.
+  assert.ok(looks.median > without.median * 0.98, `${looks.median} against ${without.median}`);
+  for (const s of [blind, looks]) assert.ok(s.bankrupt + s.ousted < without.bankrupt + without.ousted + 0.02, `lost ${s.bankrupt + s.ousted}`);
 });
 
 test("players that build or take the deal do it when they mean to, and the careful player does neither", () => {

@@ -228,6 +228,21 @@ export const CONFIG = {
   /** The share of its price that it counts for in the final score. What the player reads says "half". */
   headquartersKeeps: 0.5,
 
+  /** The one struggling rival that comes up for sale, and the first and last quarters it can: Q3 2024 to Q4 2025. It stays on offer for so many. */
+  sellerName: "Gosling Labs",
+  sellerEarliest: 31,
+  sellerLatest: 36,
+  sellerWaits: 2,
+  sellerPrice: 45000,
+  /** The compute its data centre gives, which is one of the sizes you could build. */
+  sellerCentre: 2500,
+  /** The least and most that its customers can add to what everything you sell could earn, and the share of them that leaves each quarter after the first. */
+  sellerAdds: [0, 0.6],
+  sellerLeaves: 0.1,
+  /** What it costs to look through its books, and how far out what they say of that can be. */
+  booksCost: 1000,
+  booksMargin: 0.08,
+
   /** The first quarter in which there's only so much compute to go round: Q1 2023. What customers use is counted from then on, and grows. */
   usageFrom: 25,
   /** How much more compute the same sales take each quarter after that. Each game is dealt one of these. */

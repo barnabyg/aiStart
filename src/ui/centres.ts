@@ -55,9 +55,9 @@ export function paidLine(g: Game): string {
   return paid ? `<span class="down">−${payment(paid)} for your data centre</span>` : "";
 }
 
-/** What to say in the quarter that some arrive. Empty in any other. */
+/** What to say in the quarter that some arrive. Empty in any other. One that comes with a rival has news of its own. */
 export function arrivedNews(g: Game): string {
-  const now = arrivedCentres(g).filter((c) => arrivalOf(c) === g.quarter);
+  const now = arrivedCentres(g).filter((c) => arrivalOf(c) === g.quarter && !c.theirs);
   const gives = `${compute(both(now, (c) => c.size))} of compute from this quarter.`;
   return !now.length ? "" : now.length === 1 ? `Your data centre has arrived, and gives ${gives}` : `Your ${now.length} data centres have arrived, and give ${gives}`;
 }

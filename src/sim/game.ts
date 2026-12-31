@@ -32,8 +32,10 @@ export interface Deal {
 export interface Centre {
   /** The compute it gives in its first quarter. */
   size: number;
-  /** The quarter it was ordered. */
+  /** The quarter it was ordered. For one that came with a rival, a year before it became yours, as if you'd built it. */
   ordered: number;
+  /** Whether it came with a rival. */
+  theirs?: true;
 }
 
 /** What a big customer asks for and pays. */
@@ -206,6 +208,10 @@ export interface Game {
   machineBooks?: { cost: number; brought: number };
   /** The quarter in which each stage of your headquarters was paid for, in the order they're built. Missing until there's one. */
   headquarters?: number[];
+  /** What the books of the rival for sale said its customers would add, and when you looked. Missing until you have. */
+  books?: { adds: number; margin: number; quarter: number };
+  /** The rival you bought: when, and what its customers added when they came over, which is missing until they have. */
+  buyout?: { bought: number; adds?: number };
   /** The last quarter your machines worked on a run or an experiment, or null if they never have. `machinesWorked` says whether that's now. */
   machinesUsed: number | null;
   /** The compute they had left after it, which still served customers. It means nothing once that quarter is over: `freeCompute` says what they have now. */
@@ -254,6 +260,8 @@ export interface Game {
     usageRate: number;
     /** What big customers will offer, a quarter at a time from Q1 2023. Only this quarter's may be shown. */
     offers: Dealt[];
+    /** When the struggling rival comes up for sale, what its customers would add to your sales, and what its books say they would. */
+    seller: { quarter: number; adds: number; books: number };
     /** What each of `models` can really do, in the same order. */
     capabilities: number[];
     run: { final: number; variation: number; spikeAt: number | null } | null;
@@ -296,10 +304,13 @@ export type Action =
   | { type: "raise"; amount: number }
   // The next stage of it, as there's only one order to build them in.
   | { type: "headquarters" }
+  // Looks through the books of the rival that's for sale, and buys it.
+  | { type: "inspect" }
+  | { type: "acquire" }
   | { type: "endQuarter" };
 
 export const FOCUS_COST = {
-  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, headquarters: 1, raise: 2,
+  test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, headquarters: 1, inspect: 1, acquire: 2, raise: 2,
 } as const;
 
 const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
@@ -357,6 +368,13 @@ function dealOffers(seed: number): Dealt[] {
     { customer, share: between(C.offerSize), price: between(C.offerPrice), gap: between(C.offerScore), quarters: rng.int(C.offerQuarters[0]!, C.offerQuarters[1]!) }));
 }
 
+/** And for the rival that comes up for sale. What its books say is dealt with it, so looking changes nothing else. */
+function dealSeller(seed: number): Game["secret"]["seller"] {
+  const rng = new Rng(seed ^ 0x4cf5ad43), [least, most] = C.sellerAdds as [number, number];
+  const quarter = rng.int(C.sellerEarliest, C.sellerLatest), adds = least + rng.next() * (most - least);
+  return { quarter, adds, books: Math.max(0, adds + rng.normal(C.booksMargin)) };
+}
+
 export function newGame(seed: number): Game {
   const rng = new Rng(seed);
   const text = dealProfiles(rng);
@@ -398,7 +416,7 @@ export function newGame(seed: number): Game {
     outcome: null,
     secret: {
       profiles: { text, image: dealt("image"), audio: dealt("audio"), video: dealt("video") }, hotMarket, takeoff, secondTakeoff: dateSecondTakeoff(seed),
-      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), usageRate: dealUsageRate(seed), offers: dealOffers(seed), capabilities: [], run: null,
+      strengths: dealStrengths(seed), adoptions: dateAdoptions(seed), shortage: dateShortage(seed), usageRate: dealUsageRate(seed), offers: dealOffers(seed), seller: dealSeller(seed), capabilities: [], run: null,
     },
   };
 }
@@ -544,6 +562,23 @@ export const headquartersWorth = (g: Game) => headquartersCost(g) * C.headquarte
 /** How much further every experiment and run goes for the people it attracts. */
 export const headquartersBoost = (g: Game) => C.headquartersBoost * stagesOpen(g);
 
+/** Whether a rival is for sale this quarter. Nothing before then may say that one will be. */
+export const sellerWaiting = (g: Game) => !g.buyout && g.quarter >= g.secret.seller.quarter && g.quarter < g.secret.seller.quarter + C.sellerWaits;
+
+/** The last quarter it can be bought in. It's only for showing while it's for sale. */
+export const sellerUntil = (g: Game) => g.secret.seller.quarter + C.sellerWaits - 1;
+
+/** The share that the customers of a rival you've bought add to what everything you sell could earn, which falls as they leave. Nothing until they've come over. */
+export const boughtCustomers = (g: Game) =>
+  (g.buyout?.adds === undefined ? 0 : g.buyout.adds * (1 - C.sellerLeaves) ** Math.max(0, g.quarter - g.buyout.bought - 1));
+
+/** Your data centres and the one that comes with a rival bought in some quarter, oldest first. It's yours once that quarter ends, and has already been paid for. */
+const withTheirs = (g: Game, bought: number): Centre[] =>
+  [...g.centres, { size: C.sellerCentre, ordered: bought + 1 - C.centreDelay, theirs: true as const }].sort((a, b) => a.ordered - b.ordered);
+
+/** Whether one has been bought this quarter, and so isn't yours yet. */
+const closing = (g: Game) => g.buyout?.bought === g.quarter;
+
 /** What your machines cost to run this quarter. */
 export const upkeep = (g: Game) =>
   arrivedClusters(g).length * C.clusterUpkeep + arrivedCentres(g).reduce((sum, c) => sum + centreUpkeep(c.size), 0);
@@ -579,8 +614,12 @@ type Sales = Partial<Record<ProductId, number>>;
 
 const total = (sales: Sales) => Object.values(sales).reduce((sum, sold) => sum + sold, 0);
 
-/** What customers wanted last quarter, including any turned away. They come back once there's room, so this is what to expect of the next. */
-const lastSales = (g: Game): Sales => g.history.at(-1)?.wanted ?? g.history.at(-1)?.sales ?? {};
+/** What customers wanted last quarter, including any turned away. They come back once there's room, so this is what to expect of the next. The customers of a rival that has just been bought are counted too. */
+function lastSales(g: Game): Sales {
+  const last = g.history.at(-1), sales = last?.wanted ?? last?.sales ?? {};
+  // A rival's customers come over once the quarter it was bought in has ended, so those sales were made without them.
+  return last && g.buyout?.bought === last.quarter ? Object.fromEntries(Object.entries(sales).map(([id, sold]) => [id, sold * (1 + (g.buyout!.adds ?? 0))])) : sales;
+}
 
 /** Adds something up over the sales of the products still on sale. */
 const overSales = (g: Game, sales: Sales, each: (sold: number, id: ProductId) => number) =>
@@ -731,20 +770,32 @@ export function whenBuilt(g: Game): { pool: number; least: number; most: number 
   return { pool: poolLeft({ ...g, quarter, rented: 0 }), least: at(Math.min(...C.usageRates)), most: at(Math.max(...C.usageRates)) };
 }
 
+/**
+ * What a rival bought now would do in the quarter it comes over, if its customers added this share, going by last quarter's sales and usage: what
+ * they'd buy, the compute they'd need, and what would be left once everyone had been served, its data centre included.
+ */
+export function ifBought(g: Game, adds: number): { sales: number; need: number; spare: number } {
+  const then: Game = { ...whenItArrives(g), centres: withTheirs(g, g.quarter), buyout: { bought: g.quarter - 1, adds } };
+  return { sales: overSales(g, lastSales(g), (sold) => sold) * adds, need: needFor(g) * adds, spare: toSpare(then) };
+}
+
 /** What this quarter should bring in before burn, going by last quarter's sales and usage: what customers leave, and what contracts do. */
 const bringsIn = (g: Game) => afterServing(g, lastSales(g)) + fromContracts(g);
 
 /**
- * The company once everything that runs and experiments have taken is back, clusters on their way have arrived and a new stage of its headquarters has opened, and data
+ * The company once everything that runs and experiments have taken is back, clusters on their way have arrived, a new stage of its headquarters has opened and the data centre of a rival it has just bought is its own, and data
  * centres on theirs and the ends of the cloud deal and of contracts are a quarter closer. Any contract about to be broken is over. The rest is as it is now.
  */
-const settled = (g: Game): Game => ({
-  ...g, ...(g.headquarters && { headquarters: g.headquarters.map((q) => Math.min(q, g.quarter - 1)) }), machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })),
-  centres: g.centres.map((c) => (arrivalOf(c) > g.quarter ? { ...c, ordered: c.ordered - 1 } : c)),
-  // As everything else stays as it is now, a quarter less to run is the same as having signed a quarter sooner.
-  deal: g.deal && { ...g.deal, signed: g.deal.signed - 1, used: null },
-  contracts: keepPromises(g).kept.map((c) => ({ ...c, signed: c.signed - 1 })),
-});
+function settled(g: Game): Game {
+  const centres = g.centres.map((c) => (arrivalOf(c) > g.quarter ? { ...c, ordered: c.ordered - 1 } : c));
+  return {
+    ...g, ...(closing(g) && { buyout: { bought: g.quarter - 1 } }), ...(g.headquarters && { headquarters: g.headquarters.map((q) => Math.min(q, g.quarter - 1)) }), machinesUsed: null, rented: 0, clusters: g.clusters.map((c) => ({ bought: Math.min(c.bought, g.quarter - 1) })),
+    centres: closing(g) ? withTheirs({ ...g, centres }, g.quarter - 1) : centres,
+    // As everything else stays as it is now, a quarter less to run is the same as having signed a quarter sooner.
+    deal: g.deal && { ...g.deal, signed: g.deal.signed - 1, used: null },
+    contracts: keepPromises(g).kept.map((c) => ({ ...c, signed: c.signed - 1 })),
+  };
+}
 
 /**
  * Quarters of cash left at the current burn, if what's still on sale keeps selling as it did last quarter.
@@ -757,7 +808,7 @@ const settled = (g: Game): Game => ({
 export function runway(g: Game, cash = g.cash): number {
   const net = burn(g) - bringsIn(g) + dueAtTheEnd(g);
   if (net > 0 && cash < net) return cash / net;
-  const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length || stagesOpen(g) < stagesPaid(g).length;
+  const dealing = g.deal && g.quarter <= lastOfDeal(g.deal), coming = comingCentres(g).length || arrivedClusters(g).length < g.clusters.length || stagesOpen(g) < stagesPaid(g).length || closing(g);
   if (dealing || coming || contractsIn(g).length || machinesWorked(g) || (g.rented && servedShare(g) < 1)) return 1 + runway(settled(g), cash - net);
   return net <= 0 ? Infinity : cash / net;
 }
@@ -1298,6 +1349,10 @@ export function noHeadquarters(g: Game): string | null {
   return g.quarter === C.quarters ? "It would open after the game ends." : null;
 }
 
+/** Why there's no rival to buy, or no books to look through, whatever the focus and the cash. Null if there are. */
+export const noSeller = (g: Game): string | null => (sellerWaiting(g) ? null : g.buyout ? `You've already bought ${C.sellerName}.` : "Nobody is for sale.");
+const noBooks = (g: Game) => noSeller(g) ?? (g.books ? "You've already seen its books." : null);
+
 /** Why there's no contract to sign, whatever the focus, or null if there is. */
 export function noSigning(g: Game): string | null {
   if (g.quarter < C.offersFrom) return `Nobody will offer you a contract until ${quarterName(C.offersFrom)}.`;
@@ -1412,6 +1467,8 @@ export function blocked(g: Game, a: Action): string | null {
     : a.type === "sign" ? noSigning(g)
     : a.type === "build" ? noBuilding(g)
     : a.type === "headquarters" ? noHeadquarters(g)
+    : a.type === "inspect" ? noBooks(g)
+    : a.type === "acquire" ? noSeller(g)
     : a.type === "test" || a.type === "train" ? notOpen(g, a.modality ?? "text") ?? (a.machines ? machinesUnusable(g) : null) : null;
   if (closed) return closed;
   const need = FOCUS_COST[a.type];
@@ -1453,6 +1510,10 @@ export function blocked(g: Game, a: Action): string | null {
       return a.role === "engineer" && g.engineers + g.arriving.engineer >= engineerLimit(g) ? "More engineers won't add revenue." : null;
     case "headquarters":
       return afford(nextStage(g)!.price);
+    case "inspect":
+      return afford(C.booksCost);
+    case "acquire":
+      return afford(C.sellerPrice);
     case "buy":
       return afford(clusterPrice(g));
     case "build":
@@ -1558,6 +1619,14 @@ export function apply(before: Game, a: Action): Game {
     case "headquarters":
       g.cash -= nextStage(g)!.price;
       g.headquarters = [...(g.headquarters ?? []), g.quarter];
+      break;
+    case "inspect":
+      g.cash -= C.booksCost;
+      g.books = { adds: g.secret.seller.books, margin: C.booksMargin, quarter: g.quarter };
+      break;
+    case "acquire":
+      g.cash -= C.sellerPrice;
+      g.buyout = { bought: g.quarter };
       break;
     case "buy":
       g.cash -= clusterPrice(g);
@@ -1687,9 +1756,9 @@ function endRun(g: Game, result: Omit<RunResult, "run">) {
 
 const hasTakenOff = (g: Game, market: Market) => g.quarter >= (market === g.secret.hotMarket ? g.secret.takeoff : g.secret.secondTakeoff);
 
-/** What there is to be earned from a product this quarter, by every company that sells one. */
+/** What there is to be earned from a product this quarter, by every company that sells one, and from any customers bought with a rival. */
 export const marketSize = (g: Game, id: ProductId, takenOff: boolean) =>
-  C.marketStart * C.marketGrowth ** (g.quarter - 1) * (takenOff ? C.takeoffMultiplier : 1) * PRODUCTS[id].demand;
+  C.marketStart * C.marketGrowth ** (g.quarter - 1) * (takenOff ? C.takeoffMultiplier : 1) * PRODUCTS[id].demand * (1 + boughtCustomers(g));
 
 /** The share of a market won by a product this many points ahead of its best rival. */
 export const shareAt = (lead: number) => C.maxShare / (1 + Math.exp(-lead / C.shareWidth));
@@ -1735,6 +1804,12 @@ function endQuarter(g: Game, rng: Rng) {
   else if (g.quarter === C.quarters) g.outcome = "finished";
   if (g.outcome) return;
 
+  if (closing(g)) {
+    // Its customers and its data centre come over together. The machines' books take the data centre at what it would have cost to build.
+    g.centres = withTheirs(g, g.quarter);
+    g.buyout = { bought: g.quarter, adds: g.secret.seller.adds };
+    enter(g, { cost: centrePrice(C.sellerCentre) });
+  }
   g.quarter += 1;
   g.focus = quarterFocus(g);
   g.gigs = 0;

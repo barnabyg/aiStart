@@ -42,7 +42,7 @@ Dates are loose. A player may ship a coding tool in 2019, years before anyone re
 
 ## Hidden truths
 
-Seven things are drawn at random before each game begins. The end screen reveals all but the fourth and the last. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. When rivals adopt each technique and when compute runs short come out in headlines as they happen. Each big customer's offer comes out in its own quarter. How fast usage grows never does: it's for the player to work out.
+Eight things are drawn at random before each game begins. The end screen reveals all but the fourth and the seventh. Before that the game never says which architecture scales or how strong a technique is, and names a market that has taken off only once you've sold in it. When rivals adopt each technique and when compute runs short come out in headlines as they happen. Each big customer's offer comes out in its own quarter. How fast usage grows never does: it's for the player to work out.
 
 ### 1. Which architecture scales
 
@@ -122,6 +122,10 @@ The player is told the rule and the three rates in the view of compute, but not 
 
 From Q1 2023 there's an offer every quarter. Who asks, how much compute they want, what they pay, the score they need and how long it lasts are all dealt before the game starts, from a random stream of their own. The player sees each offer in its own quarter, and nothing hints at those still to come. The end screen says what came of the contracts they signed, but not what else would have been offered. See [Big customers' contracts](#big-customers-contracts).
 
+### 8. What the rival for sale is worth
+
+One rival runs out of money in every game, in a quarter from Q3 2024 to Q4 2025. Both when that is and how many customers it has are dealt from a random stream of their own. Nothing hints at it before it's for sale. After that its books say roughly how many, for a price, and the end screen says exactly, whether you bought it or not. See [Buying a rival](#buying-a-rival).
+
 ## Actions
 
 | Action | Focus | Cash | Effect |
@@ -142,6 +146,8 @@ From Q1 2023 there's an offer every quarter. Who asks, how much compute they wan
 | **Cloud deal** | 2 | None; 8% of the company | Six quarters of compute from a cloud giant, once a game and from Q1 2024; see [below](#the-cloud-deal) |
 | **Sign** | 1 | Free | From Q1 2023: a big customer's contract, which pays a fee every quarter for compute you promise it; see [below](#big-customers-contracts) |
 | **Office** | 1 | $6M, $9M, then $12M | From Q1 2024: the next stage of a headquarters, which makes every run go further; see [below](#the-headquarters) |
+| **Audit** | 1 | $1M | While a rival is for sale: says roughly what its customers would add to your sales; see [below](#buying-a-rival) |
+| **Buyout** | 2 | $45M | While a rival is for sale: brings you its customers and a data centre next quarter; see [below](#buying-a-rival) |
 | **Raise** | 2 | Up to 50% of valuation | Up to three rounds; each dilutes you and sets a board target; see [below](#funding-and-the-board) |
 
 A **product** is something you sell in a market. You can sell several at once.
@@ -514,6 +520,19 @@ From Q1 2024 you can build a headquarters: somewhere to spend millions once mone
 
 The settings are `headquarters`, `headquartersFrom`, `headquartersBoost`, `headquartersUpkeep` and `headquartersKeeps` in `CONFIG`. How scripted players get on with it is in [Building a headquarters](#building-a-headquarters).
 
+## Buying a rival
+
+Once a game, a rival called Gosling Labs runs out of money and is for sale for two quarters. It costs $45M, all at once, and comes over when the quarter you buy it in ends. It's the biggest single bet in the late game, and unlike the headquarters it can be a bad one.
+
+- **Its customers add anything from nothing to 60% to your sales**, with every amount as likely as any other. They buy whatever you sell, so they're worth more to a company with good products. 10% of them leave each quarter after the first.
+- **They need compute like anyone else.** If there isn't enough, you turn away more customers than before. The panel says what they'd need and what that would leave, in red if it's too little.
+- **It brings a 2.5M data centre that works at once.** A new one costs $11.25M and takes a year. It's yours to run, sell and count in the final score like any other, and $11.25M of the price is counted as its cost.
+- **You can look at its books first**, for $1M and 1 focus. They say what its customers would add, give or take 8 points. The action is called **Audit**, and goes once it's done. The panel then says what that's worth a quarter, by last quarter's sales.
+- If you don't buy it, it closes, and the news says so.
+- Its people bring their own office cat, a white one.
+
+The settings are those that start with `seller`, `booksCost` and `booksMargin` in `CONFIG`. How scripted players get on with it is in [Whether to buy the rival](#whether-to-buy-the-rival).
+
 ## The cloud deal
 
 From Q1 2024 a cloud giant offers compute now for a slice of the company. It's a way through for a company that can't wait, and it buys time without solving anything.
@@ -576,7 +595,7 @@ The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQu
 - What rivals gain never depends on what you have finished or how you run your products.
 - The headline names the technique but never says how strong it is. On screen, a rival's quality counts the technique at your own latest reading of it, or as solid (marked "?") if you have none.
 - Adoption doesn't change the frontier itself, so it doesn't affect your valuation or score directly.
-- Otherwise rivals appear only as headlines when the frontier moves. They don't act on their own yet.
+- Otherwise rivals appear only as headlines when the frontier moves, apart from the one that [comes up for sale](#buying-a-rival). They don't act on their own yet. Buying that one doesn't slow the frontier.
 
 ## Funding and the board
 
@@ -902,6 +921,31 @@ The notes below are from 2,000 games in each set.
 - Before these settings it was a waste of money. Making runs go 20% further a stage and keeping none of its price, it cost 4–9% of the score, depending on when it was built. Those trials were over 200 games each.
 - **It doesn't use up the late money by itself.** $114M is still a lot to end on.
 
+### Whether to buy the rival
+
+**Without its books it's a coin toss, and with them it's a good bet.** All three players use everything new and add video, over the same 750 games. One buys the rival as soon as it can pay. The other looks at the books, and buys if they say 30% or more.
+
+| | Never buys | Buys blind | Looks first |
+|---|---|---|---|
+| Median score | $315M | $312M | $316M |
+| Average score | $298M | $300M | $304M |
+| Average gain | – | $1.5M, give or take 1.3 | $5.2M, give or take 1.0 |
+| Buys it in | – | 69% of games | 33% |
+| Better for having bought it | – | 50% | 62% |
+| Lost | 5% | 5% | 5% |
+| Median cash at the end | $137M | $120M | $127M |
+
+- **A wrong call costs real money.** For the player that buys blind, by what the customers turned out to add:
+
+  | Customers add | 0–10% | 10–20% | 20–30% | 30–40% | 40–50% | 50–60% |
+  |---|---|---|---|---|---|---|
+  | Typical change in score | −6.3% | −2.3% | +1.1% | +0.4% | +9.4% | +11.3% |
+  | Better for it | 15% | 38% | 55% | 53% | 69% | 72% |
+
+- Where to draw the line matters little. Buying at anything from about 20% to 35% by the books does about as well.
+- **It's still worth it alongside a headquarters**: an average of $5.2M more, give or take 0.9, than the headquarters alone. That player can afford it less often, and buys in 21% of games.
+- It was first tried at $40M with customers adding up to 40%. How many there were then hardly mattered: buying was typically 4% worse at one end of the range and 2% better at the other.
+
 ### Selling agents
 
 Measured with the player that sells them, against the careful player it's based on, on two sets of 5,000 games. When it launches and drops them is from 2,000 of each.
@@ -1147,7 +1191,7 @@ Two older changes still stand:
 One page, no scrolling between decisions:
 
 - **Top:** quarter, cash, quarters of runway, ownership, board confidence. Restart is at the end of the row. It asks first, then deals a new game and opens it with the same letter and garage scene as the first.
-- **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Machines of your own are low cabinets in the company's orange, in front of the tall dark racks you rent, with the cat asleep on the first of them. Only compute you really rented counts towards the racks. It shows what you own now: one cabinet for each cluster up to six, with amber lights once it has worked on a job this quarter, and tape on the floor for any on their way. [Data centres](#data-centres) stand in the distance above the server room, each on the field it came with. One is a taped-off patch of grass when you order it, goes up a quarter at a time beside a crane, and is orange with its windows lit once it arrives. There's room for six, those that have arrived first, and one that's sold is gone. [A headquarters](#the-headquarters) changes the office itself, a stage at a time, with a stepladder in it while the builders are in. The description for screen readers says how many are lit and how many are going up. Like the cut-scenes, it shows only what the player already knows.
+- **Left, above:** a live view of the company. The team, racks, board members and lights follow the game, and people remark on what just happened. Machines of your own are low cabinets in the company's orange, in front of the tall dark racks you rent, with the cat asleep on the first of them. Only compute you really rented counts towards the racks. It shows what you own now: one cabinet for each cluster up to six, with amber lights once it has worked on a job this quarter, and tape on the floor for any on their way. [Data centres](#data-centres) stand in the distance above the server room, each on the field it came with. One is a taped-off patch of grass when you order it, goes up a quarter at a time beside a crane, and is orange with its windows lit once it arrives. There's room for six, those that have arrived first, and one that's sold is gone. [A headquarters](#the-headquarters) changes the office itself, a stage at a time, with a stepladder in it while the builders are in. Once [the rival you bought](#buying-a-rival) has moved in, its white cat sits on a yellow box among the desks. The description for screen readers says how many are lit and how many are going up. Like the cut-scenes, it shows only what the player already knows.
 - **Left, between them:** until 2023, your machines, once you've bought some. Until then it takes no room. **There's a small picture for everything you own**, in the company's orange as in the office: a cabinet for each cluster, up to six, and a hall for each data centre, wider the bigger it is. A dotted outline stands for a cluster on its way, and a data centre going up fills its outline a quarter at a time under a crane. Beside each is the compute it gives, or when it arrives and what's to pay then. With three or more, the pictures stand for the words "cluster" and "data centre", which are still there by pointing and for a screen reader. Then come how much of their compute jobs have taken, [what they brought in](#what-theyre-worth-to-you), what they cost to run, and a button to [sell one](#selling-them) that says what it would fetch.
   - **From Q1 2022 it becomes the view of compute**, which everyone sees. For a year it gives the rule for [the limit](#the-limit-on-compute). From Q1 2023 it has three figures, and a fourth only while [a contract](#big-customers-contracts) is running: the pool, what's promised and until when, with who it's promised to by hovering over it or tabbing to it, what customers needed last quarter with how that compares with the quarter before, and what that leaves, or the share of customers being turned away. They change as you train, retire or turn down effort.
   - **Under those a bar shows the whole pool**: orange for what's your own, blue for the cloud deal and grey for what can be rented. A mark shows how far customers and promises reach into it, and what they need beyond it is striped red. So you can see at a glance how much of your business rests on your own machines. The figures behind it are there by pointing or tabbing to it.
@@ -1157,7 +1201,7 @@ One page, no scrolling between decisions:
 - **Centre:** available actions and remaining focus. Ending the quarter with focus left asks first, as it doesn't carry over, and says what a gig would pay. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Experiment leaves that out once you have machines, to make room for the choice of [what they do](#using-them-on-a-run), which sits under the slider in both. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, or from 2023 to all the compute that's left, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. From 2023 the line after that says how many [customers the size would turn away](#turning-customers-away), and whose [contract](#big-customers-contracts) it would break, in red if it's any. Train also shows the [likely score](#the-likely-score), the climb it rests on and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all eight products at 1280×720. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open. So does the note about spare engineers and serving costs while you're setting its effort. Agents join the list, here and under Launch, once anyone can sell them. What contracts paid is next to last quarter's revenue, and stands on top of it in the chart in a paler green, as the board counts both.
 - **Overlay:** the training run. Beside the curve are the machines doing it, drawn as in the office: tall dark racks for what's rented, orange cabinets for as many of your own clusters as it uses, or both. A data centre fills all six places for cabinets by itself.
-- **The end:** opens at the top, with the score and what was true all along, including how fast usage grew, how many customers were turned away, what your machines cost and brought in, and what contracts did, and the keyboard starts at its title. The button that starts another company is at the bottom.
+- **The end:** opens at the top, with the score and what was true all along, including how fast usage grew, how many customers were turned away, what your machines cost and brought in, what contracts did, and what the rival for sale was worth, and the keyboard starts at its title. The button that starts another company is at the bottom.
 
 Changes play out on screen: cash counts through costs and then sales, new readings land on the board, and a loss spike shakes the overlay. All of it is skipped for people who ask their device for less motion.
 
@@ -1192,8 +1236,9 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | The managers arrive | The quarter their extra focus starts |
 | First new hire | The quarter they start |
 | First machines | The quarter the first machines the player bought arrive; other people's cats find out how warm they are |
-| First data centre | The quarter the first one arrives, not when it's ordered; it opens in a field, a year goes by, and the building goes up around a cow that won't move. The cat tries the racks and sleeps on the warmest |
+| First data centre | The quarter the first one arrives, not when it's ordered; it opens in a field, a year goes by, and the building goes up around a cow that won't move. The cat tries the racks and sleeps on the warmest. One that comes with [a rival](#buying-a-rival) doesn't count |
 | The headquarters opens | The quarter its first stage opens, not when it's paid for; the ribbon won't cut, so the cat pulls it down, and the sheet with it. Underneath is a gold statue of the cat |
+| The rival moves in | The quarter it comes over, not when it's bought; its people arrive with boxes and a white cat. The two cats stare at each other, then each pushes a mug off the table, and everyone cheers |
 | First waiting list | The first quarter in which customers are turned away; the hatch comes down, everyone takes a number, and the cat is served first |
 | The cloud giant signs | The cloud deal is signed; a giant leans over the wall for one slice of a cake, and the cat sees to the rest |
 | First big customer | The first contract is signed; it unrolls right across the office, you sign the end of it, and the cat initials every clause |
