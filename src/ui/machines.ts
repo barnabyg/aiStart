@@ -1,10 +1,11 @@
 /** What the player is told about machines of their own: what buying some would mean, and what those they have cost and save. */
 import { CONFIG as C } from "../sim/config.ts";
-import { anotherWouldSave, anotherWouldServe, apply, arrivalOf, arrivedCentres, arrivedClusters, betterOnRun, centreResale, blocked, clusterPrice, freeCompute, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextCentreToSell, nextToSell, resalePrice, runway, savedByDeal, savedOnServing, shortfall, sources, upkeep, usageSeen, whenItArrives, wouldBreak } from "../sim/game.ts";
+import { anotherWouldSave, anotherWouldServe, apply, arrivedCentres, arrivedClusters, betterOnRun, centreResale, blocked, centreGives, clusterCompute, clusterPrice, freeCompute, halfPrice, machineCompute, machinesBusy, machinesGave, machinesUnusable, machinesWorked, machinesWorth, machinesWouldSave, nextCentreToSell, nextToSell, resalePrice, runway, savedByDeal, savedOnServing, shortfall, sources, upkeep, usageSeen, whenItArrives, wouldBreak } from "../sim/game.ts";
 import type { Action, Game } from "../sim/game.ts";
-import { centresDue } from "./centres.ts";
+import { payment } from "./centres.ts";
 import { breaksLine } from "./contracts.ts";
-import { compute, listed, money, people, percent, quarterName, quarters } from "./format.ts";
+import { compute, listed, money, percent, quarterName, quarters } from "./format.ts";
+import { fleet } from "./fleet.ts";
 import { leavesIn } from "./runs.ts";
 
 /** What to add about buying machines once customers use more every quarter, or it's known that they will. Empty before then. */
@@ -98,6 +99,21 @@ function sellDetail(g: Game, a: Action, id: string, full: string): string {
 /** What to say once a cluster has gone, going by the company that still had it. */
 export const soldNews = (before: Game) => `You sold a cluster for ${fetches(before)}. The cash is yours now, and so is the space.`;
 
+/** What your machines did in the quarter that has just ended beyond what the ledger shows: the sales and fees you'd have lost without them. Empty if there were none. */
+export function keptNews(g: Game): string {
+  const { keptSales = 0, keptFees = 0 } = g.history.at(-1)!;
+  const kept = [keptSales >= 1 && `${money(keptSales)} of sales`, keptFees >= 1 && `${money(keptFees)} of contract fees`].filter((x) => x !== false);
+  return kept.length ? `<b class="takeoff">Your own machines kept ${listed(kept)} that you'd have had no compute for.</b>` : "";
+}
+
+/** What they came to over the whole game, for when it's over. Empty if there were never any. */
+export function machinesTruth({ outcome, machineBooks: books, history }: Game): string {
+  if (!outcome || !books) return "";
+  // Investors go by the last quarter's sales, and pay for none of its fees.
+  const worth = outcome === "finished" ? C.valuationPerRevenue * (history.at(-1)!.keptSales ?? 0) : 0;
+  return `<div><dt>Machines</dt><dd>Cost ${money(books.cost)}, brought in ${money(books.brought)}${worth >= 1 ? ` and added ${money(worth)} to what the company is worth` : ""}</dd></div>`;
+}
+
 /** How much of the final score is the player's share of the machines, for the end screen. Empty without any. */
 export function machinesInScore(g: Game): string {
   const centres = arrivedCentres(g).length;
@@ -106,25 +122,24 @@ export function machinesInScore(g: Game): string {
 }
 
 /**
- * What the player owns, what it costs, what it saved and what a cluster or a data centre would sell for, with the second
- * step of a sale if that's open. Empty until some have been bought, and brief, as there's only room for two lines.
+ * What the player owns, what it has cost and brought in, and what a cluster or a data centre would sell for, with the second
+ * step of a sale if that's open. A picture stands for each. Empty until some have been bought, and brief, as there's little room.
  */
 export function machinesLine(g: Game, selling = false, sellingCentre = false): string {
   if (!g.clusters.length && !g.centres.length) return "";
-  const here = arrivedClusters(g), centres = arrivedCentres(g);
-  const kinds = [here.length && people(here.length, "cluster"), centres.length && people(centres.length, "data centre")].filter((x) => x !== 0);
-  const coming = g.clusters.length - here.length;
-  const worked = here.some((c) => c.bought < g.quarter - 1) || centres.some((c) => arrivalOf(c) < g.quarter);
-  const use = machinesBusy(g) ? ", all in use," : machinesWorked(g) ? `, ${compute(machinesGave(g))} of it in use,` : centres.length ? "" : " of compute";
-  const owned = !kinds.length ? "" : `<b>${listed(kinds)}</b> ${here.length + centres.length === 1 ? "gives" : "give"} <b>${compute(machineCompute(g))}</b>${use} for <b>${money(upkeep(g))}</b> a quarter.
-    ${here.length && centres.length ? "" : worked ? `Saved <b>${money(g.history.at(-1)!.saved)}</b> last quarter.` : "New this quarter."}`;
-  const due = !coming ? "" : `${here.length ? `${coming} more` : `${people(coming, "cluster")} ${coming === 1 ? "arrives" : "arrive"}`} in ${quarterName(g.quarter + 1)}.`;
-  // With both to sell, each button has to say which it is. What they saved gives way to that, as the quarter's summary has it too.
+  const here = arrivedClusters(g), centres = arrivedCentres(g), any = here.length + centres.length > 0;
+  const { brought } = g.history.at(-1) ?? {}, books = g.machineBooks;
+  const use = machinesBusy(g) ? "All of it in use. " : machinesWorked(g) ? `<b>${compute(machinesGave(g))}</b> of it in use. ` : "";
+  const soFar = books ? `, and <b>${money(books.brought)}</b> of their <b>${money(books.cost)}</b> cost so far` : "";
+  const did = brought === undefined ? "New this quarter." : `Brought in <b>${money(brought)}</b> last quarter${soFar}.`;
+  const owned = !any ? "" : `${use}${did} Upkeep <b>${money(upkeep(g))}</b>.`;
+  const pictures = fleet(g, { clusters: clusterCompute(g), centre: (c) => centreGives(g, c) }, (c) => payment(halfPrice(c.size)));
+  // With both to sell, each button has to say which it is.
   const which = !centres.length ? whichGoes(g) : whichGoes(g) === "the oldest" ? "oldest cluster" : "cluster";
   const sell = !g.clusters.length ? "" : `<button class="link" id="sell" data-toggle="sell" aria-expanded="${selling}" aria-label="Sell ${inFull(g)}">Sell ${[which, `for ${fetches(g)}`].filter(Boolean).join(" ")}</button>`;
   const oldest = centres.length > 1, centreInFull = !centres.length ? "" : `${oldest ? "the oldest" : "your"} data centre for ${centreFetches(g)}`;
   const sellCentre = !centres.length ? "" : `<button class="link" id="sell-centre" data-toggle="sell-centre" aria-expanded="${sellingCentre}" aria-label="Sell ${centreInFull}">Sell ${oldest ? (g.clusters.length ? "oldest " : "the oldest ") : ""}${g.clusters.length ? "data centre " : ""}for ${centreFetches(g)}</button>`;
-  return `<p>${[owned, due, centresDue(g)].filter(Boolean).join(" ")}</p> ${[sell, sellCentre].filter(Boolean).join(" ")}${
+  return `${pictures}${owned && `<p>${owned}</p> `}${[sell, sellCentre].filter(Boolean).join(" ")}${
     selling && sell ? sellDetail(g, SELL, "sell", inFull(g)) : sellingCentre && sellCentre ? sellDetail(g, SELL_CENTRE, "sell-centre", centreInFull) : ""}`;
 }
 

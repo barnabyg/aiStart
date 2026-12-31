@@ -1,12 +1,12 @@
 /** What the player is told about data centres: what ordering one would mean, those on their way, and what became of them. */
 import { CONFIG as C } from "../sim/config.ts";
-import { arrivalOf, arrivedCentres, centrePrice, centreResale, centreUpkeep, comingCentres, halfPrice, needFor, nextCentreToSell, noBuilding, orderBetsCompany, ordered, runway } from "../sim/game.ts";
+import { anotherCentreWould, arrivalOf, arrivedCentres, centrePrice, centreResale, centreUpkeep, comingCentres, halfPrice, needFor, nextCentreToSell, noBuilding, orderBetsCompany, ordered, runway, whenBuilt } from "../sim/game.ts";
 import type { Centre, Game } from "../sim/game.ts";
 import { compute, money, percent, quarterName, quarters } from "./format.ts";
 import { leavesIn, ofThem } from "./runs.ts";
 
 /** A payment on one, or several, to the last thousand dollars where that takes a third figure: half of $11.25M is $5.625M. Rounded like other money, the two halves wouldn't add up to the price. */
-const payment = (k: number) => `$${(k / 1000).toFixed(3).replace(/0$/, "")}M`;
+export const payment = (k: number) => `$${(k / 1000).toFixed(3).replace(/0$/, "")}M`;
 
 const both = (centres: Centre[], of: (c: Centre) => number) => centres.reduce((sum, c) => sum + of(c), 0);
 
@@ -19,7 +19,15 @@ export const centreLabel = (size: string) => `<b>${compute(Number(size))}</b> <s
 /** What a data centre of this size costs and gives, for the Build panel. */
 export function buildLine(g: Game, size: number): string {
   const half = payment(halfPrice(size));
-  return `Costs ${half} now and <b>${half} when it arrives in ${quarterName(g.quarter + C.centreDelay)},</b> which you can't put off or cancel. It gives ${compute(size)} of compute a quarter, and ${percent(C.clusterAgeing)} less each quarter after the first, for ${money(centreUpkeep(size))} a quarter, used or not. Your customers needed ${needFor(g) ? compute(needFor(g)) : "none"} last quarter.`;
+  return `Costs ${half} now and <b>${half} when it arrives in ${quarterName(g.quarter + C.centreDelay)},</b> which you can't put off or cancel. It gives ${compute(size)} of compute a quarter, ${percent(C.clusterAgeing)} less each quarter after, for ${money(centreUpkeep(size))} a quarter, used or not. ${whatItWouldDo(g, size)}`;
+}
+
+/** What it would be worth if it were already here, and whether customers should need it by the time it is. Which rate usage grows at is the player's to work out, so the need is a range. */
+function whatItWouldDo(g: Game, size: number): string {
+  if (!needFor(g)) return "Your customers needed none last quarter, so it would save nothing yet.";
+  const { save, serve } = anotherCentreWould(g, size), { pool, least, most } = whenBuilt(g);
+  const now = [save >= 1 && `save ${money(save)} a quarter`, serve >= 1 && `serve customers you'd turn away, worth ${money(serve)} of sales`].filter((x) => x !== false);
+  return `<b>Here now, it would ${now.length ? now.join(" and ") : "save nothing more"}.</b> By ${quarterName(g.quarter + C.centreDelay)} the same sales will need ${compute(least)} to ${compute(most)}, and you could get ${compute(pool)} without it.`;
 }
 
 /** What ordering one leaves, put more plainly when that bets the company or won't stretch to the second payment. Empty if it can't be paid for now. */
@@ -39,12 +47,6 @@ export const buildLabel = (g: Game, size: number) => (orderBetsCompany(g, size) 
 export function orderedNews(g: Game): string {
   const c = g.centres.at(-1)!;
   return `Your data centre arrives in ${quarterName(arrivalOf(c))}, when the other ${payment(halfPrice(c.size))} is due. So far it's a field.`;
-}
-
-/** Those still being built, when each arrives and what's to pay then. Empty without any, and brief, as the view of compute has no room to spare. */
-export function centresDue(g: Game): string {
-  const coming = comingCentres(g);
-  return coming.length ? `Data centre${coming.length > 1 ? "s" : ""} due: ${coming.map((c) => `<b>${compute(c.size)}</b> in ${quarterName(arrivalOf(c))} (${payment(halfPrice(c.size))} to pay)`).join(", ")}.` : "";
 }
 
 /** The second payments made as the last quarter ended, for its summary. Empty if there were none. */

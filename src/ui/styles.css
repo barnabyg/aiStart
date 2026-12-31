@@ -86,7 +86,25 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .compute { font-stretch: 86%; }
 .compute dl, .compute dt, .compute dd { display: inline; }
 .compute dl div { display: inline-block; margin-right: 5px; }
-.compute dl::after { content: "\A"; white-space: pre; }
+/* The heading and the figures run on, and the pictures get lines of their own. */
+.fleet { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; line-height: 20px; }
+.fleet li { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+/* The same as .sr, for the words that three or more pictures leave no room for. */
+.fleet:has(> li:nth-child(3)) .kind { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.fleet svg + svg { margin-left: -4px; }
+.fleet .ours { fill: #e0701f; stroke: var(--ink); }
+.fleet .slot { stroke: var(--ink); stroke-width: 2; }
+.fleet .light { stroke: #c8f169; stroke-width: 2; }
+.fleet .window { stroke: #ffe2a0; stroke-width: 2.5; }
+.fleet .space { fill: none; stroke: #b8643c; stroke-dasharray: 2 2; }
+.fleet .shell { fill: #c3ccc8; stroke: var(--ink); }
+.fleet .crane { fill: none; stroke: #a97a10; stroke-width: 1.5; }
+.pool { position: relative; display: flex; height: 9px; margin: 3px 0; border: 1px solid var(--ink); cursor: help; }
+.pool .own { background: #e0701f; }
+.pool .cloud { background: #7fa3ad; }
+.pool .rent { background: #b9c6b4; }
+.pool .short { background: repeating-linear-gradient(135deg, var(--bad) 0 3px, var(--sheet) 3px 6px); }
+.pool s { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; background: var(--ink); }
 .owned .link { padding: 0; font-size: inherit; line-height: inherit; }
 .hint { border-bottom: 1px dotted; cursor: help; }
 .owned .link + .link { margin-left: 8px; }

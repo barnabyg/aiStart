@@ -10,6 +10,7 @@ import type { Game, Shortfall } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { aboutToBreak, breaksLine, breaksWords, promisedFigure } from "./contracts.ts";
 import { dealView } from "./deal.ts";
+import { poolBar } from "./fleet.ts";
 import { machinesLine, machinesView } from "./machines.ts";
 import { compute, either, money, percent, portion, quarterName } from "./format.ts";
 
@@ -22,10 +23,10 @@ const usageRule = `The same sales need ${rates} more. Nobody says which.`;
  * show the rules are a hover or a tab away. They're read out in full to a screen reader.
  */
 function rule(g: Game): string {
-  const most = `You can rent ${compute(rentLimit(g.quarter))}`;
-  if (!dealView(g) && !g.centres.length && !contractsIn(g).length) return `${most} this quarter, and ${growth} more each quarter. ${usageRule}`;
+  const most = compute(rentLimit(g.quarter));
+  if (!dealView(g) && !g.centres.length && !contractsIn(g).length) return `<p class="quiet">You can rent ${most} this quarter, and ${growth} more each quarter. ${usageRule}</p>`;
   const all = `You can rent ${growth} more each quarter. ${usageRule}`;
-  return `${most}. <span class="hint" tabindex="0" role="note" aria-label="${all}" data-tip="${all}">How needs grow</span>.`;
+  return `<p class="quiet">Rent up to ${most}. <span class="hint" tabindex="0" role="note" aria-label="${all}" data-tip="${all}">How needs grow</span>.</p>`;
 }
 
 /** What the customers of everything still on sale needed in the quarter just ended, and how that compares with the one before it if nothing has changed since. */
@@ -53,8 +54,8 @@ export function computeView(g: Game, selling = false, sellingCentre = false): st
   const { share } = shortfall(g);
   const toWhom = promisedFigure(g);
   const left = share ? figure("Turning away", `<b>${portion(share)}</b>`, "bad") : figure("To spare", `<b>${compute(toSpare(g))}</b>`);
-  return sheet(`<dl>${figure(g.rented || dealGave(g) || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${toWhom ? `${figure("Promised", toWhom)} ` : ""}${figure(toWhom ? "Others needed" : "Customers needed", needed(g))} ${left}</dl>
-    ${[aboutToBreak(g), `<p class="quiet">${rule(g)}</p>`].filter(Boolean).join(" ")}`);
+  return sheet(`<dl>${figure(g.rented || dealGave(g) || machinesWorked(g) ? "Pool left" : "Pool", `<b>${compute(poolLeft(g))}</b>`)} ${toWhom ? `${figure("Promised", toWhom)} ` : ""}${figure(toWhom ? "Others needed" : "Customers needed", needed(g))} ${left}</dl>${poolBar(g)}
+    ${[aboutToBreak(g), rule(g)].filter(Boolean).join(" ")}`);
 }
 
 /** What to know about a product whose customers take more compute than others, before launching it. Empty for any that don't. */
