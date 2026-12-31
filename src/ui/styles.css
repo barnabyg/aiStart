@@ -306,6 +306,7 @@ dialog::backdrop { background: rgb(19 35 29 / 0.62); }
 .theatre .stage h2 { font-size: 34px; font-weight: 800; font-stretch: 75%; margin-bottom: 14px; }
 .theatre .chart { max-height: calc(100dvh - 130px); }
 .theatre .loss { fill: none; stroke: #cfe8a9; stroke-width: 2.5; stroke-linejoin: round; }
+.theatre .loss.undone { opacity: 0.3; stroke-width: 2; }
 .theatre .head { display: initial; fill: #fff; }
 .theatre .loss.hot { stroke: #ff7a66; stroke-width: 4; }
 .theatre .head.alarm, .theatre .head.lost { fill: #ff7a66; }
