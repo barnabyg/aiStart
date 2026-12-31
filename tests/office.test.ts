@@ -10,7 +10,7 @@ import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesIn
 import { evidenceBoard, evidenceTable, legend, revenueChart } from "../src/ui/charts.ts";
 import { compute } from "../src/ui/format.ts";
 import { climbLine, likelyFigures, likelyWords } from "../src/ui/likely.ts";
-import { boughtNews, buyLine, machinesInScore, machinesView, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
+import { boughtNews, buyLine, keptNews, machinesInScore, machinesTruth, machinesView, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
 import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
 import { cuesFor } from "../src/ui/milestones.ts";
@@ -319,14 +319,57 @@ test("the price of machines comes with what's known of the shortage, and never w
   ] as const) assert.equal(clusterPriceNote(shortFrom(19, quarter)), says, `quarter ${quarter}`);
 });
 
-test("the view of your machines is empty until you buy some, then shows what they give, cost and saved, and any on their way", () => {
+test("the view of your machines is empty until you buy some, then shows a picture of each, what they give, cost and brought in, and any on their way", () => {
   assert.equal(machinesView(owning(9, 400)), "");
   const view = (g: Game) => plain(machinesView(g));
-  assert.equal(view(owning(9, 400, 8)), "Your machines 1 cluster gives 250k of compute for $50k a quarter. New this quarter. Sell for $400k");
-  assert.equal(view(owning(9, 400, 9)), "Your machines 1 cluster arrives in Q2 2019. Sell for $400k");
-  assert.equal(view(owning(9, 400, 7)), "Your machines 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k");
-  assert.equal(view(owning(9, 400, 6, 7, 9, 9)), "Your machines 2 clusters give 463k of compute for $100k a quarter. Saved $200k last quarter. 2 more in Q2 2019. Sell the oldest for $361k");
-  assert.match(view(owning(9, 400, 7, 7, 9)), /1 more in Q2 2019\. Sell one for \$380k$/, "they're all as old as each other");
+  assert.equal(view(owning(9, 400, 8)), "Your machines 1 cluster 250k New this quarter. Upkeep $50k . Sell for $400k");
+  assert.equal(view(owning(9, 400, 9)), "Your machines 1 cluster in Q2 2019 Sell for $400k");
+  assert.equal(view(earned(owning(9, 400, 7))), "Your machines 1 cluster 238k Brought in $200k last quarter, and $350k of their $1.10M cost so far. Upkeep $50k . Sell for $380k");
+  assert.equal(view(earned(owning(9, 400, 6, 7, 9, 9))), "Your machines 2 clusters 463k 2 more in Q2 2019 Brought in $200k last quarter, and $350k of their $1.10M cost so far. Upkeep $100k . Sell the oldest for $361k");
+  assert.match(view(owning(9, 400, 7, 7, 9)), /1 more in Q2 2019 .*Sell one for \$380k$/, "they're all as old as each other");
+});
+
+/** The same company once its machines have brought something in. */
+const earned = (g: Game): Game => ({ ...g, machineBooks: { cost: 1100, brought: 350 }, history: g.history.map((h) => ({ ...h, brought: 200 })) });
+
+test("there's a picture for every machine: a cabinet for each cluster up to six, a wider hall for a bigger data centre, and only as much of one as has been built", () => {
+  const pictures = (g: Game) => computeView(g).match(/<svg.*?<\/svg>/g) ?? [];
+  const spaces = (g: Game) => pictures(g).filter((p) => p.includes("space")).length;
+  assert.equal(pictures(owning(29, 400)).length, 0);
+  assert.deepEqual([pictures(owning(29, 400, 26, 27, 29)).length, spaces(owning(29, 400, 26, 27, 29))], [3, 1], "one is still on its way");
+  assert.equal(pictures(owning(29, 400, ...Array<number>(9).fill(20))).length, 6);
+  const width = (size: number) => Number(/width="(\d+)"/.exec(pictures(building(owning(29, 400), [size, 28]))[0]!)![1]);
+  assert.ok(width(2500) < width(5000) && width(5000) < width(10000));
+  const height = (arrives: number) => Number(/class="shell".*?height="([\d.]+)"/.exec(pictures(building(owning(29, 400), [5000, arrives]))[0]!)![1]);
+  assert.deepEqual([33, 32, 31, 30].map(height), [0, 3.25, 6.5, 9.75]);
+  assert.doesNotMatch(pictures(building(owning(29, 400), [5000, 29]))[0]!, /shell|crane/);
+});
+
+test("the bar of compute shows how much is the player's own, how far customers reach into it, and what there isn't enough for", () => {
+  const says = (g: Game) => /class="pool"[^>]*aria-label="([^"]*)"/.exec(computeView(g))?.[1];
+  const widths = (g: Game) => Object.fromEntries([...computeView(g).matchAll(/<i class="(\w+)" style="width:([\d.]+)%"/g)].map((m) => [m[1], Number(m[2])]));
+  assert.equal(says(owning(CONFIG.usageFrom - 1, 400, 20)), undefined, "there's no limit yet");
+  // $400k of sales cost $100k to serve, and renting stops at 8M.
+  const g = needing(owning(25, 400, 24), 1, 2000);
+  assert.equal(says(g), "250k from your own machines and 8.00M to rent. Customers need 2.00M of it by last quarter's figures.");
+  assert.deepEqual(widths(g), { own: 3.03, rent: 96.97 });
+  const short = needing(owning(25, 400), 1, 10000);
+  assert.equal(says(short), "8.00M to rent. Customers need 10.00M of it by last quarter's figures, which is 2.00M too much.");
+  assert.deepEqual(widths(short), { rent: 80, short: 20 });
+  assert.match(says(owning(25, 0))!, /Customers need none of it/);
+});
+
+test("closing a quarter says what sales and fees only the player's machines had compute for, and the end says what they came to", () => {
+  const closed = (change: object): Game => { const g = owning(33, 400, 20); return { ...g, history: [{ ...g.history[0]!, ...change }] }; };
+  assert.equal(keptNews(closed({})), "");
+  assert.equal(plain(keptNews(closed({ keptSales: 2100 }))), "Your own machines kept $2.10M of sales that you'd have had no compute for.");
+  assert.equal(plain(keptNews(closed({ keptSales: 2100, keptFees: 900 }))), "Your own machines kept $2.10M of sales and $900k of contract fees that you'd have had no compute for.");
+  const over = (outcome: Game["outcome"], change = {}): Game => ({ ...closed(change), outcome, machineBooks: { cost: 11250, brought: 8400 } });
+  assert.equal(machinesTruth({ ...over("finished"), machineBooks: undefined }), "");
+  assert.equal(machinesTruth(over(null)), "");
+  assert.equal(plain(machinesTruth(over("finished"))), "Machines Cost $11.25M, brought in $8.40M");
+  assert.equal(plain(machinesTruth(over("finished", { keptSales: 1000 }))), "Machines Cost $11.25M, brought in $8.40M and added $12.00M to what the company is worth");
+  assert.equal(plain(machinesTruth(over("bankrupt", { keptSales: 1000 }))), "Machines Cost $11.25M, brought in $8.40M", "it's worth nothing");
 });
 
 /** The same company with what its customers needed in the last quarters, oldest first, and how much compute a dollar of that took. */
@@ -344,12 +387,12 @@ test("until 2022 there's only the view of your machines, then the rule about com
   const view = (g: Game) => plain(computeView(g));
   const warning = "Compute From Q1 2023 you can rent at most 8.00M a quarter, for runs and customers together. That grows 3% a quarter. What the same sales need grows faster.";
   for (const quarter of [CONFIG.limitNotice, CONFIG.usageFrom - 1]) assert.equal(view(owning(quarter, 400)), warning);
-  assert.equal(view(owning(CONFIG.limitNotice, 400, 20)), `${warning} 1 cluster gives 250k of compute for $50k a quarter. New this quarter. Sell for $400k`);
+  assert.equal(view(owning(CONFIG.limitNotice, 400, 20)), `${warning} 1 cluster 250k New this quarter. Upkeep $50k . Sell for $400k`);
   const rule = "You can rent 8.74M this quarter, and 3% more each quarter. The same sales need 6%, 10% or 14% more. Nobody says which.";
   assert.equal(view(needing(owning(28, 400), 1.21, 1060, 1210)), `Compute Pool 8.74M Customers needed 1.21M , up 14% To spare 7.53M ${rule}`);
   // Machines are part of the pool.
   assert.equal(view(needing(owning(28, 400, 26), 1.21, 1210, 605)),
-    `Compute Pool 8.98M Customers needed 605k , down 50% To spare 8.37M ${rule} 1 cluster gives 238k of compute for $50k a quarter. Saved $200k last quarter. Sell for $380k`);
+    `Compute Pool 8.98M Customers needed 605k , down 50% To spare 8.37M ${rule} 1 cluster 238k New this quarter. Upkeep $50k . Sell for $380k`);
   assert.match(view(needing(owning(28, 400), 1, 500, 501)), /needed 501k , much as before To spare/);
   assert.match(view(needing(owning(28, 400), 1, undefined, 500)), /needed 500k To spare/, "nothing to compare it with");
   assert.match(view(needing(owning(28, 0), 1, 500, undefined)), /needed none To spare 8\.74M/);
@@ -486,10 +529,12 @@ test("Build is offered from Q1 2023 for as long as one would arrive in time", ()
 
 test("Build says what it costs now and later, when it arrives, what it gives next to what customers need, and what it leaves", () => {
   const g = { ...needing(owning(28, 400), 1.21, 1060, 1210), cash: 40000 };
-  assert.equal(plain(buildLine(g, 5000)), "Costs $11.25M now and $11.25M when it arrives in Q4 2024, which you can't put off or cancel. It gives 5.00M of compute a quarter, and 5% less each quarter after the first, for $500k a quarter, used or not. Your customers needed 1.21M last quarter.");
+  assert.equal(plain(buildLine(g, 5000)), "Costs $11.25M now and $11.25M when it arrives in Q4 2024, which you can't put off or cancel. It gives 5.00M of compute a quarter, 5% less each quarter after, for $500k a quarter, used or not. Here now, it would save $1.00M a quarter. By Q4 2024 the same sales will need 1.62M to 2.33M, and you could get 9.84M without it.");
+  // They need 10M, and can rent 9M next quarter.
+  assert.match(plain(buildLine(needing(owning(28, 400), 1.25, 10000), 2500)), /Here now, it would save \$2\.00M a quarter and serve customers you'd turn away, worth \$3\.19M of sales\. By/);
   assert.match(plain(buildLine(at(28), 2500)), /^Costs \$5\.625M now and \$5\.625M when it arrives /, "the two add up to its price");
   assert.match(plain(buildLine(at(28), 10000)), /^Costs \$22\.50M now and \$22\.50M /);
-  assert.match(plain(buildLine(at(28), 2500)), /used or not\. Your customers needed none last quarter\.$/);
+  assert.match(plain(buildLine(at(28), 2500)), /used or not\. Your customers needed none last quarter, so it would save nothing yet\.$/);
   assert.deepEqual([2500, 10000].map((size) => plain(centreLabel(String(size)))), ["2.50M $11.25M", "10.00M $45.00M"]);
   // Nothing on sale, and $150k a quarter to find.
   const idle = (cash: number): Game => ({ ...newGame(1), quarter: 25, cash });
@@ -504,11 +549,11 @@ test("Build says what it costs now and later, when it arrives, what it gives nex
 
 test("the view of compute shows data centres on their way, when each arrives and what's still to pay, then what they give and what one would sell for", () => {
   const view = (g: Game) => plain(computeView(g)).replace(/^.* How needs grow \. /, "");
-  assert.equal(view(building(owning(29, 400), [5000, 32])), "Data centre due: 5.00M in Q4 2024 ($11.25M to pay).");
-  assert.equal(view(building(owning(29, 400), [5000, 30], [2500, 32])), "Data centres due: 5.00M in Q2 2024 ($11.25M to pay), 2.50M in Q4 2024 ($5.625M to pay).");
-  assert.equal(view(building(owning(29, 400), [5000, 29])), "1 data centre gives 5.00M for $500k a quarter. New this quarter. Sell for $9.00M");
+  assert.equal(view(building(owning(29, 400), [5000, 32])), "Data centre 5.00M in Q4 2024, $11.25M due");
+  assert.equal(view(building(owning(29, 400), [5000, 30], [2500, 32])), "Data centre 5.00M in Q2 2024, $11.25M due Data centre 2.50M in Q4 2024, $5.625M due");
+  assert.equal(view(building(owning(29, 400), [5000, 29])), "Data centre 5.00M New this quarter. Upkeep $500k . Sell for $9.00M");
   assert.equal(view(building(owning(29, 400, 27), [5000, 28], [2500, 30])),
-    "1 cluster and 1 data centre give 4.99M for $550k a quarter. Data centre due: 2.50M in Q2 2024 ($5.625M to pay). Sell cluster for $380k Sell data centre for $8.55M");
+    "1 cluster 238k Data centre 4.75M Data centre 2.50M in Q2 2024, $5.625M due New this quarter. Upkeep $550k . Sell cluster for $380k Sell data centre for $8.55M");
   assert.match(view(building(owning(31, 400, 27, 28), [2500, 29], [10000, 30])), / Sell oldest cluster for \$343k Sell oldest data centre for \$4\.06M$/);
   assert.match(view(building(owning(31, 400), [2500, 29], [10000, 30])), / Sell the oldest for \$4\.06M$/);
 });
@@ -737,9 +782,9 @@ test("Sign says why there's nothing to sign, and warns when there isn't the comp
 test("the view of compute shows what's promised only while a contract is running, in no more than a line", () => {
   const g = offered(), view = (g: Game) => plain(computeView(g));
   assert.doesNotMatch(view(g), /romised/);
-  assert.match(view(promisedTo(g, HALFWAY)), /^Compute Pool 9\.27M Promised 2\.00M to Q4 2024 Others needed 2\.50M To spare 4\.77M You can rent 9\.27M/);
+  assert.match(view(promisedTo(g, HALFWAY)), /^Compute Pool 9\.27M Promised 2\.00M to Q4 2024 Others needed 2\.50M To spare 4\.77M Rent up to 9\.27M/);
   const two = promisedTo(g, HALFWAY, LIDS);
-  assert.match(view(two), /Promised 3\.00M to Q4 2024 .* To spare 3\.77M You/);
+  assert.match(view(two), /Promised 3\.00M to Q4 2024 .* To spare 3\.77M Rent/);
   assert.match(computeView(two), /tabindex="0" role="note" aria-label="Halfway Airlines: 2\.00M to Q4 2024, for \$3\.00M a quarter\. The Museum of Lids: 1\.00M to Q3 2024, for \$900k a quarter"/);
   // The oldest is served first, and one that will be broken takes no compute.
   const short = { ...two, rented: poolLeft(two) - 2500 };
@@ -839,12 +884,12 @@ test("Train and Experiment say what your machines would save on the job and on c
   const some = apply(g, { type: "test", family: "Attention", size: 50, machines: true });
   assert.equal(whyBusy(some), "", "the rest can still be used");
   assert.equal(plain(savingOn(some, 1000, true)), "Use your machines Do 200k, save $170k");
-  assert.equal(plain(machinesView(some)), "Your machines 1 cluster gives 250k , 50k of it in use, for $50k a quarter. New this quarter. Sell for $400k");
+  assert.equal(plain(machinesView(some)), "Your machines 1 cluster 250k 50k of it in use. New this quarter. Upkeep $50k . Sell for $400k");
   const busy = apply(g, { type: "test", family: "Attention", size: 250, machines: true });
   assert.equal(whyBusy(busy), "Your machines are busy until next quarter.");
   // Without any here, there's no choice to explain.
   assert.deepEqual([newGame(1), owning(9, 400, 9)].map(whyBusy), ["", ""]);
-  assert.equal(plain(machinesView(busy)), "Your machines 1 cluster gives 250k , all in use, for $50k a quarter. New this quarter. Sell for $400k");
+  assert.equal(plain(machinesView(busy)), "Your machines 1 cluster 250k All of it in use. New this quarter. Upkeep $50k . Sell for $400k");
 });
 
 test("machines go where they save more as the size changes, until the player chooses, and only when they can be used", () => {
@@ -950,10 +995,10 @@ test("the view of your machines, the office and the training screen agree about 
   const [idle, tested, running, killed, next] = play(start, [
     { type: "test", family: "Attention", size: 100, machines: true }, { type: "train", family: "Attention", size: 300, machines: true }, { type: "kill" }, { type: "endQuarter" },
   ]) as [Game, Game, Game, Game, Game];
-  const says = (g: Game) => [officeFor(g).busy, /gives?[^.]*?(?=for)/.exec(plain(machinesView(g)))![0].trim(), /3 clusters.*?(?=with)/.exec(describeOffice(officeFor(g)))![0].trim()];
-  assert.deepEqual(says(idle), [0, "give 750k of compute", "3 clusters of your own,"]);
-  assert.deepEqual(says(tested), [1, "give 750k , 100k of it in use,", "3 clusters of your own, 1 working on a job,"]);
-  assert.deepEqual(says(running), [2, "give 750k , 400k of it in use,", "3 clusters of your own, 2 working on a job,"]);
+  const says = (g: Game) => [officeFor(g).busy, /3 clusters 750k .*?(?=New)/.exec(plain(machinesView(g)))![0].trim(), /3 clusters.*?(?=with)/.exec(describeOffice(officeFor(g)))![0].trim()];
+  assert.deepEqual(says(idle), [0, "3 clusters 750k", "3 clusters of your own,"]);
+  assert.deepEqual(says(tested), [1, "3 clusters 750k 100k of it in use.", "3 clusters of your own, 1 working on a job,"]);
+  assert.deepEqual(says(running), [2, "3 clusters 750k 400k of it in use.", "3 clusters of your own, 2 working on a job,"]);
   assert.equal(roomFor(running).owned, 2, "the rest of the first, and some of the second");
   assert.deepEqual(says(killed), says(running), "killing the run doesn't free them");
   assert.equal(officeFor(next).busy, 0);
@@ -961,7 +1006,7 @@ test("the view of your machines, the office and the training screen agree about 
   assert.equal(roomFor(apply(tested, { type: "train", family: "Attention", size: 300 })).owned, 0);
   // The run has only what the experiment left, which is all in the third.
   const third = play(start, [{ type: "test", family: "Attention", size: 500, machines: true }, { type: "train", family: "Attention", size: 400, machines: true }]).at(-1)!;
-  assert.deepEqual([roomFor(third).owned, ...says(third)], [1, 3, "give 750k , all in use,", "3 clusters of your own, all working on a job,"]);
+  assert.deepEqual([roomFor(third).owned, ...says(third)], [1, 3, "3 clusters 750k All of it in use.", "3 clusters of your own, all working on a job,"]);
 });
 
 test("the office's description mentions the machines you own, and says which racks are rented", () => {

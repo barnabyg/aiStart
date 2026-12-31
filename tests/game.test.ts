@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   centresAtWork, clustersAtWork, orderBetsCompany,
+  anotherCentreWould, whenBuilt, machinesGave, rentLimit,
   anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, climb, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
@@ -1539,6 +1540,72 @@ test("a data centre takes 2 focus and half its price when it's ordered, and the 
     near(burn(arrived), 150 + size / 10);
     near(apply(arrived, end).cash, arrived.cash - 150 - size / 10);
   }
+});
+
+/** The same quarter closed with its machines and without them. Renting stands in for whatever they've done on jobs. */
+const withAndWithout = (g: Game) => {
+  const gave = machinesGave(g);
+  const bare: Game = { ...g, clusters: [], centres: [], machinesUsed: null, machinesLeft: 0, rented: g.rented + gave, cash: g.cash - gave * computePrice(g) };
+  return [apply(g, end), apply(bare, end)] as const;
+};
+
+test("what machines brought in is the cash there'd have been less of without them, before upkeep, on customers and on jobs", () => {
+  // Before the limit, with compute for everyone, and once there isn't enough.
+  const early = serving(9, 8, 8), roomy = withCentres(serving(27, 26), [2500, 26]), tight = { ...roomy, rented: rentLimit(27) };
+  for (const start of [early, roomy, tight]) {
+    for (const g of [start, apply({ ...start, focus: 9 }, { type: "test", family: "Attention", size: 300, machines: true })]) {
+      const [own, bare] = withAndWithout(g), h = own.history.at(-1)!;
+      near(h.brought!, own.cash - bare.cash + burn(g) - burn(bare));
+      near(h.keptSales ?? 0, h.revenue - bare.history.at(-1)!.revenue);
+      assert.ok(h.brought! > 0);
+    }
+  }
+  assert.equal(apply(roomy, end).history.at(-1)!.keptSales, undefined, "there was compute enough without them");
+  assert.ok(apply(tight, end).history.at(-1)!.keptSales! > 0);
+  assert.equal(apply(serving(27), end).history.at(-1)!.brought, undefined);
+});
+
+test("the fees of a contract that only machines had the compute for count as theirs, but not the penalty for breaking it", () => {
+  const start = withCentres(serving(27), [5000, 26]);
+  const g: Game = { ...start, products: [], rented: rentLimit(27), contracts: [{ customer: "Anyone", size: 2000, fee: 1500, score: 1, quarters: 3, signed: 27 }] };
+  const h = apply(g, end).history.at(-1)!;
+  near(h.keptFees!, 1500);
+  near(h.brought!, 1500);
+  assert.equal(apply({ ...g, rented: 0 }, end).history.at(-1)!.keptFees, undefined, "it could have rented enough");
+});
+
+test("the books on machines add up all they've cost and brought in, and go on counting those that were sold", () => {
+  assert.equal(apply(serving(27), end).machineBooks, undefined);
+  let g = apply(builder(25), build(2500));
+  assert.deepEqual(g.machineBooks, { cost: 5625, brought: 0 });
+  g = apply(g, buy);
+  assert.deepEqual(g.machineBooks, { cost: 6625, brought: 0 });
+  g = play(g, end, end, end, end);
+  // Three quarters of a cluster's upkeep, and the second payment.
+  assert.deepEqual(g.machineBooks, { cost: 6625 + 150 + 5625, brought: 0 }, "with nobody to serve they bring in nothing");
+  const fetched = resalePrice(g, g.clusters[0]!);
+  g = play(g, sell, { type: "sellCentre" });
+  near(g.machineBooks!.brought, fetched + 4500);
+  assert.equal(g.machineBooks!.cost, 12400);
+});
+
+test("what a data centre would do is judged as if it were here next quarter, and what customers will need by then covers every rate usage may grow at", () => {
+  const g: Game = {
+    ...newGame(1), quarter: 28, products: [{ id: "api", since: 1, effort: "normal" }],
+    history: [{ quarter: 27, revenue: 32000, sales: { api: 32000 }, saved: 0, need: 10000, usage: 1.25, cash: 0 }],
+  };
+  const { save, serve } = anotherCentreWould(g, 2500);
+  near(save, 2500 / 1.25);
+  // They need 10M, of which 9.0M can be rented and the rest would be served by this.
+  near(serve, 32000 * (1 - rentLimit(29) / 10000));
+  const { pool, least, most } = whenBuilt(g);
+  near(pool, rentLimit(32));
+  near(least, 10000 * 1.06 ** 5);
+  near(most, 10000 * 1.14 ** 5);
+  // Usage starts at one in Q1 2023, so it has grown four times by the end of Q1 2024.
+  const first: Game = { ...g, quarter: 25, history: [{ ...g.history[0]!, quarter: 24, need: 8000, usage: 1 }] };
+  near(whenBuilt(first).least, 8000 * 1.06 ** 4);
+  assert.equal(anotherCentreWould(newGame(1), 2500).save, 0);
 });
 
 test("each data centre gives 5% less each quarter from its own arrival, and joins the pool beside clusters and renting", () => {

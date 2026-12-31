@@ -16,7 +16,7 @@ import { compute, lastYear, listed, money, people, percent, pips, quarterName, q
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "./contracts.ts";
 import { engineersLine } from "./engineers.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
-import { boughtNews, buyLine, machinesInScore, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
+import { boughtNews, buyLine, keptNews, machinesInScore, machinesTruth, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
 import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
@@ -464,7 +464,7 @@ function describe(a: Action, before: Game): string {
         ${gigs ? `<span class="up">${signed(gigs)} consulting</span>` : ""}
         <b class="${profit < 0 ? "down" : "up"}">${signed(profit)} operating ${profit < 0 ? "loss" : "profit"}</b>
         ${paidLine(game)}
-        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${[brokenNews(game), turnedAwayNews(game)].filter(Boolean).join(" ")}${arrived && ` <b class="takeoff">${arrived}</b>`}${takeoff}${opened}${deal}${served && ` ${served}`}${managers}${board}`;
+        ${game.outcome ? "" : `<span>Best rival ${rivalGains(game)}</span>`}</span> ${[brokenNews(game), turnedAwayNews(game), keptNews(game)].filter(Boolean).join(" ")}${arrived && ` <b class="takeoff">${arrived}</b>`}${takeoff}${opened}${deal}${served && ` ${served}`}${managers}${board}`;
     }
     default: return "";
   }
@@ -855,7 +855,7 @@ function openEnding() {
   // The keyboard starts at the title. Starting at the button would scroll past the score to reach it.
   show("letter ending", `<div class="cols"><div><h2 id="ending" tabindex="-1" autofocus>${title}</h2><p>${summary}</p>
     <h3>What was true all along</h3>
-    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}${usageTruth(game)}${turnedAwayTruth(game)}${contractsTruth(game)}</dl>
+    ${profileTruths(game, familyLabel)}<dl class="truths brief">${takeoffTruths(game).map(({ market, quarter }, i) => `<div><dt>${market}</dt><dd>${i ? "Took off second" : "Took off first"}, in ${quarterName(quarter)}</dd></div>`).join("")}${shortageTruth(game)}${usageTruth(game)}${turnedAwayTruth(game)}${machinesTruth(game)}${contractsTruth(game)}</dl>
     <h3>What each technique was worth</h3><dl class="truths brief">${techniqueTruths(game)}</dl>
     <button class="primary" data-close="again">Start another company</button><p class="quiet">Game ${game.seed}</p></div>
     <div>${boardViews(game, ui.modality, "reveal")}<p class="quiet">Lines show how each architecture really scaled. Marks are what you measured.</p><div class="board truth" data-board="reveal"></div></div></div>`);
