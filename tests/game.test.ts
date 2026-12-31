@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   centresAtWork, clustersAtWork, orderBetsCompany,
-  anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
+  anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, climb, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
   moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
@@ -3270,6 +3270,38 @@ test("about two finished runs in three score inside the likely range when no spi
   }
   const share = all.inside / all.runs;
   assert.ok(share > 0.63 && share < 0.71, `${share} of ${all.runs}`);
+});
+
+test("the climb is a guess of 6 a doubling until evidence at sizes far enough apart counts for more, and is what the likely score goes by", () => {
+  const climbs = (...evidence: Evidence[]) => climb(having(...evidence), "Attention")!;
+  assert.equal(climb(newGame(1), "Attention"), null);
+  assert.equal(climb(having(readingOf(100, 20)), "Recurrent"), null);
+  assert.equal(climb(having(readingOf(100, 20)), "Attention", "image"), null);
+  assert.deepEqual(climbs(readingOf(50, 22)), { gain: 6, margin: 3, measured: false });
+  assert.equal(climbs(readingOf(50, 22), readingOf(50, 24)).measured, false, "twice at one size shows nothing");
+  assert.equal(climbs(readingOf(50, 22), readingOf(60, 23)).measured, false, "nor do sizes this close");
+  assert.equal(climbs(readingOf(50, 22), readingOf(100, 25)).measured, true);
+
+  // The one that looks best small gains 3 a doubling, which a run at a second size is enough to show.
+  const flat = climbs(readingOf(50, 22), readingOf(400, 31, { kind: "run" }));
+  assert.ok(flat.measured && flat.gain > 3 && flat.gain < 4 && flat.margin < 1.5, JSON.stringify(flat));
+  const steep = climbs(readingOf(50, 5), readingOf(200, 23));
+  assert.ok(steep.gain - steep.margin > flat.gain + flat.margin, "and it can be told from one that gains 9");
+  const g = having(readingOf(50, 5), readingOf(200, 23));
+  near(likely(g, 1600).score - likely(g, 800).score, steep.gain);
+});
+
+test("about two climbs in three are really within the margin they're shown with, whichever profile an architecture has", () => {
+  let [inside, all] = [0, 0];
+  for (let seed = 1; seed <= 1500; seed++) {
+    let g: Game = { ...newGame(seed), cash: 1e6, focus: 99 };
+    for (const size of [50, 200]) g = apply(g, { type: "test", family: "Attention", size });
+    const { gain, margin } = climb(g, "Attention")!;
+    const really = trueCapability(g.secret.profiles.text.Attention, 100) - trueCapability(g.secret.profiles.text.Attention, 50);
+    all++;
+    if (Math.abs(gain - really) <= margin) inside++;
+  }
+  assert.ok(inside / all > 0.62 && inside / all < 0.78, `${inside / all}`);
 });
 
 test("the likely score is the same whatever the hidden truth is, given the same evidence", () => {

@@ -916,12 +916,11 @@ export function trueCapability(profile: Profile, effective: number): number {
 }
 
 /**
- * What a full run of this effective size would probably score, going only by the player's own evidence
- * for the architecture in that modality, or null if there is none. It's a straight line in doublings of
- * size. How high the line sits comes from the evidence alone; how steeply it climbs starts as a guess
- * and gives way to evidence at different sizes. The margin covers the luck of the run but not spikes.
+ * The straight line in doublings of size that best fits the player's own evidence for an architecture in a
+ * modality, or null if there is none. How high it sits comes from the evidence alone; how steeply it climbs
+ * starts as a guess and gives way to evidence at different sizes.
  */
-export function likelyScore(g: Game, family: Family, effective: number, modality: Modality = "text"): { score: number; margin: number } | null {
+function lineThrough(g: Game, family: Family, modality: Modality) {
   const seen = g.evidence.filter((e) => e.modality === modality && e.family === family).map((e) => ({
     x: Math.log2(e.effective),
     y: e.reading,
@@ -933,12 +932,33 @@ export function likelyScore(g: Game, family: Family, effective: number, modality
   const weight = sum(() => 1);
   const [x, y] = [sum((e) => e.x) / weight, sum((e) => e.y) / weight];
   const guess = 1 / C.likelyGainMargin ** 2;
-  const certainty = guess + sum((e) => (e.x - x) ** 2);
+  const shown = sum((e) => (e.x - x) ** 2);
+  const certainty = guess + shown;
   const gain = (guess * C.likelyGain + sum((e) => (e.x - x) * (e.y - y))) / certainty;
-  const away = Math.log2(effective) - x;
+  return { x, y, weight, gain, certainty, measured: shown > guess };
+}
+
+/**
+ * How many points an architecture gains with each doubling of size, going by the same evidence as the likely
+ * score. It's `measured` once that evidence, from sizes far enough apart, counts for more than the guess.
+ */
+export function climb(g: Game, family: Family, modality: Modality = "text"): { gain: number; margin: number; measured: boolean } | null {
+  const line = lineThrough(g, family, modality);
+  return line && { gain: line.gain, margin: Math.sqrt(1 / line.certainty), measured: line.measured };
+}
+
+/**
+ * What a full run of this effective size would probably score, going only by the player's own evidence
+ * for the architecture in that modality, or null if there is none. The margin covers the luck of the run
+ * but not spikes.
+ */
+export function likelyScore(g: Game, family: Family, effective: number, modality: Modality = "text"): { score: number; margin: number } | null {
+  const line = lineThrough(g, family, modality);
+  if (!line) return null;
+  const away = Math.log2(effective) - line.x;
   return {
-    score: y + gain * away,
-    margin: Math.sqrt(1 / weight + away ** 2 / certainty + C.runVariation ** 2 + C.finalMargin ** 2),
+    score: line.y + line.gain * away,
+    margin: Math.sqrt(1 / line.weight + away ** 2 / line.certainty + C.runVariation ** 2 + C.finalMargin ** 2),
   };
 }
 

@@ -100,6 +100,7 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .board.truth { aspect-ratio: 1; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; font-size: 14px; }
 .legend li, .truths dt { display: flex; align-items: center; gap: 5px; }
+.legend small { color: var(--ink-2); }
 .grid { stroke: var(--grid); }
 .base { stroke: var(--ink-2); }
 .tick, .axis, .note { font-size: 12px; fill: var(--ink-2); }
@@ -114,6 +115,10 @@ header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1
 .m-Attention { fill: var(--attention); } .s-Attention { stroke: var(--attention); }
 .bar { stroke-width: 2; }
 .truth { stroke-width: 2; }
+.climb { stroke-width: 2; }
+/* What evidence hasn't shown yet. */
+.climb.ahead { stroke-dasharray: 2 5; }
+.climb-hit { stroke: transparent; stroke-width: 12; }
 .run-ring { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 /* A run that never finished is an outline of one that did. */
 .run-ring.unfinished { stroke-dasharray: 3 3; }
