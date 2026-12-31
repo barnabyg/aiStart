@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "typecheck": "tsc",
     "test": "node --import tsx --test 'tests/*.test.ts'",
+    "test:quick": "node --import tsx --test 'tests/!(balance*).test.ts'",
     "balance": "tsx src/sim/balance.ts"
   },
   "devDependencies": {
