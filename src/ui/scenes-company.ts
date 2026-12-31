@@ -5,7 +5,7 @@ import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
 import type { Iso, Look } from "./iso.ts";
 import {
-  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, GOLD, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, RENTED, room, statue, TABBY, table, TEAM, tower, WARM,
+  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, GOLD, GOSLING, house, idle, MANAGERS, NEWCOMER, officeWalls, pan, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
@@ -1306,5 +1306,85 @@ export const headquarters: Scene = {
     s.say(...YOU_AT, "I declare this lobby…", spring(t, 0.35, 0.3) * (1 - ease(t, SNIPS[0]! - 0.12, 0.12)), 2.2, 1.05);
     s.say(...YOU_AT, "Hm.", spring(t, 2.6, 0.25) * (1 - ease(t, POUNCES - 0.1, 0.12)), 2.2, 1.05);
     s.say(...YOU_AT, "I asked for a plant.", spring(t, 5.75, 0.3), 2.2, 1.1, -18);
+  },
+};
+
+/** When the other cat sets off, gets up on the table, and when each of them deals with a mug. */
+const TROTS = 1.35, UP = 2.35, FIRST_MUG = 4, SECOND_MUG = 4.95, FALLS_FOR = 0.35, FRIENDS = 5.6;
+/** Everyone at the other company wears the same shirt. There was a workshop about it. */
+const GOSLINGS: Look[] = [
+  { shirt: GOSLING, hair: "#8d8d8d", skin: "#f0c9a4", lanyard: "#2f5d4b" }, { shirt: GOSLING, hair: "#1b1a1a", skin: "#7d5236", lanyard: "#2f5d4b" }, { shirt: GOSLING, hair: "#8c4a1f", skin: "#e3b48c", lanyard: "#2f5d4b" },
+];
+
+/** A mug on a table, or on its way off the front of it, or in pieces. `gone` is when it went. */
+function mug(s: Iso, x: number, y: number, z: number, colour: string, t: number, gone: number) {
+  const { ctx } = s, push = ease(t, gone - 0.12, 0.14), fall = clamp((t - gone) / FALLS_FOR);
+  if (fall >= 1) {
+    for (let i = 0; i < 6; i++) {
+      const [px, py] = s.at(x + (noise(i + gone) - 0.5) * 0.9, y + 1.05 + (noise(i + 9 + gone) - 0.5) * 0.6);
+      ctx.beginPath(); ctx.moveTo(px - 3.6, py); ctx.lineTo(px + 0.5, py - 5); ctx.lineTo(px + 3.9, py + 1.1); ctx.closePath();
+      ctx.fillStyle = colour; ctx.fill(); ctx.stroke();
+    }
+    return;
+  }
+  const [px, py] = s.at(x, y + push * 0.42 + fall * 0.6, z * (1 - fall * fall));
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(-fall * 2.2);
+  ctx.beginPath(); ctx.arc(4.6, -4.5, 2.6, 0, 7); ctx.stroke();
+  rect(ctx, -4, -9, 8, 9, colour);
+  ctx.restore();
+}
+
+export const buyout: Scene = {
+  length: 6.8, night: false, centre: [4.9, 3.3, 1.15], size: [430, 340],
+  alt: "Your office, with a banner that says \"Welcome, Goslings\". You and your team wave as three people in matching yellow shirts walk in with boxes, followed by a white cat with a badge. The white cat jumps up on the table, where your own cat is sitting, and the two stare at each other while everyone holds their breath. Your cat pushes a mug off the table. The white cat thinks about it and pushes off another. Everyone cheers.",
+  sounds: [
+    ...speak(0.4, "Welcome!", VOICES.you, 0.3), ...steps(0.3, 1.9, 9), ...steps(0.5, 2, 8, 0.09), ...paws(TROTS, UP), ...tap(UP + 0.35, 420, 0.22), ...hum(2.8, FIRST_MUG, 0.03),
+    ...mrow(3.1, 1.1, 0.16), ...[[FIRST_MUG, 0], [SECOND_MUG, 1]].flatMap(([at, i]) => [...tap(at! - 0.08, 900, 0.2), ...click(at! + FALLS_FOR, 0.7), ...bell(at! + FALLS_FOR, 26 - i! * 3, 0.12, 0.35)]),
+    ...joy(FRIENDS), ...claps(FRIENDS + 0.05, 6.8), ...speak(5.95, "They'll be fine.", VOICES.stranger, 0.28), ...purr(6, 8.4, 0.12),
+  ],
+  camera: (t) => {
+    const wide = { centre: [4.9, 3.3, 1.15] as Scene["centre"], closer: 1 }, near = { centre: [5.3, 3.5, 1.1] as Scene["centre"], closer: 1.75 };
+    return t < FRIENDS - 0.4 ? pan(t, UP - 0.1, 0.9, wide, near) : pan(t, FRIENDS - 0.2, 0.8, near, wide);
+  },
+  draw(s, t) {
+    officeWalls(s);
+    plant(s, 0.6, 0.7, 1.1);
+    s.on("left", 2.75, 0, 3.05, (c) => {
+      rect(c, 0, 0, 112, 17, GOSLING);
+      c.fillStyle = INK; c.font = "800 9.5px Archivo, sans-serif"; c.textAlign = "center"; c.fillText("WELCOME, GOSLINGS", 56, 12);
+    });
+    const tense = t > UP + 0.3 && t < FRIENDS - 0.1, party = (who: number) => cheers(t, FRIENDS, 6.6, who);
+    const ours = [{ x: 2, y: 2.5, who: TEAM[0] }, { x: 3.2, y: 1.35, who: TEAM[1] }, { x: 1.3, y: 3.9, who: YOU }, { x: 2.2, y: 5.4, who: TEAM[2] }];
+    const theirs = [{ x: 7.2, y: 1.3, late: 0.25 }, { x: 8.9, y: 3.9, late: 0 }, { x: 7.7, y: 5.1, late: 0.5 }];
+    const people = [
+      ...ours.map(({ x, y, who }, i) => ({ depth: x + y, draw: () => s.person(x, y, who, { size: 1.08, ...idle(t, i), mood: tense ? "shock" : "happy", gaze: 0.8, ...waves(t, 0.45, 2.1, i), ...party(i) }) })),
+      ...theirs.map(({ x, y, late }, i) => ({ depth: x + y, draw: () => {
+        const p = ease(t, 0.2 + late, 1.5), at = x + (11.4 - x) * (1 - p);
+        s.fade((11.4 - at) * 1.6, () => s.person(at, y, GOSLINGS[i]!, { size: 1.08, ...idle(t, i + 5), mood: tense ? "shock" : "happy", gaze: -0.8, ...(p < 1 && { walk: t * 9 }), ...(t < FRIENDS - 0.1 && { carry: i === 1 ? "plant" as const : "box" as const }), ...party(i + 5) }));
+      } })),
+    ];
+    // They put the boxes down to clap.
+    const table_ = { depth: 8.3, draw: () => {
+      const [tx, ty, tw] = [3.95, 3, 2.9], z = 0.85;
+      table(s, tx, ty, tw, 1.05, 0.75);
+      const glare = Math.min(1, ease(t, UP + 0.3, 0.3));
+      const paw = (at: number) => during(t, at - 0.3, at + 0.05, 0.14);
+      cat(s, 4.4, 3.5, TABBY, t, { size: 1.3, z, gaze: 0.35 + 0.6 * glare, reach: paw(FIRST_MUG), blink: t > FRIENDS && noise(Math.floor(t * 3)) > 0.6 });
+      const trots = ease(t, TROTS, UP - TROTS), leap = ease(t, UP, 0.35);
+      const cx = 11 + (7.3 - 11) * trots - 0.95 * leap, cy = 4.4 - 0.9 * leap;
+      if (leap > 0) cat(s, cx, cy, SNOWY, t + 2, { size: 1.3, z: z * leap + Math.sin(leap * Math.PI) * 0.6, gaze: -0.95, lanyard: "#2f5d4b", reach: paw(SECOND_MUG), blink: t > FRIENDS && noise(Math.floor(t * 3) + 7) > 0.6 });
+      mug(s, 5.05, 3.72, z, "#e0701f", t, FIRST_MUG);
+      mug(s, 5.7, 3.72, z, "#5aa7e0", t, SECOND_MUG);
+    } };
+    const trotting = { depth: 11.5, draw: () => {
+      const p = ease(t, TROTS, UP - TROTS);
+      if (t > TROTS && t < UP) s.fade((t - TROTS) * 5, () => cat(s, 11 + (7.3 - 11) * p, 4.4, SNOWY, t, { size: 1.3, walk: t * 13, gaze: -1, lanyard: "#2f5d4b" }));
+    } };
+    const boxes = theirs.filter((_, i) => i !== 1).map(({ x, y }) => ({ depth: x + y - 0.6, draw: () => { if (t > FRIENDS - 0.1) s.box(x - 0.85, y - 0.2, 0, 0.6, 0.55, 0.42, CARD); } }));
+    [...people, table_, trotting, ...boxes].sort((a, b) => a.depth - b.depth).forEach((x) => x.draw());
+    s.say(1.3, 3.9, "Welcome!", spring(t, 0.4, 0.3) * (1 - ease(t, 1.7, 0.15)), 2.15, 1.1);
+    s.say(8.9, 3.9, "They'll be fine.", spring(t, 5.95, 0.3), 2.15, 1.1, 26);
   },
 };

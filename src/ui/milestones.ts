@@ -32,6 +32,7 @@ export type Cue =
   | { id: "machines" }
   | { id: "centre" }
   | { id: "headquarters" }
+  | { id: "buyout" }
   | { id: "waitlist" }
   | { id: "deal" }
   | { id: "contract" }
@@ -89,12 +90,15 @@ export function cuesFor(before: Game, a: Action, after: Game, seen: ReadonlySet<
     if (market && !toldOf(before)) cues.push({ id: "takeoff", market });
     // These never wait, as by a later quarter they might have been sold. If both come at once, even a takeoff gives way.
     const arrivals: Cue[] = [];
-    if (!arrivedCentres(before).length && arrivedCentres(after).length) arrivals.push({ id: "centre" });
+    // It shows one going up in a field, so one that came with a rival doesn't count.
+    const built = (g: Game) => arrivedCentres(g).filter((c) => !c.theirs).length;
+    if (!built(before) && built(after)) arrivals.push({ id: "centre" });
     if (!arrivedClusters(before).length && arrivedClusters(after).length) arrivals.push({ id: "machines" });
     const fresh = arrivals.filter((c) => !seen.has(c.id));
     if (fresh.length < MOST_AT_ONCE) cues.push(...fresh);
     else cues.unshift(...fresh);
     if (!stagesOpen(before) && stagesOpen(after)) cues.push({ id: "headquarters" });
+    if (before.buyout?.adds === undefined && after.buyout?.adds !== undefined) cues.push({ id: "buyout" });
     if (after.history.at(-1)!.turnedAway) cues.push({ id: "waitlist" });
     if (paidItsWay(before, after)) cues.push({ id: "profit" });
     if (quarterFocus(after) > quarterFocus(before)) cues.push({ id: "managers" });
@@ -214,6 +218,8 @@ export function captionFor(cue: Cue): { title: string; text: string } {
       title: "Your first data centre", text: "This used to be a field. The cow was told, and is thinking about it. The cat has already found the warmest rack." };
     case "headquarters": return {
       title: "Your headquarters opens", text: "The sculptor asked who was really in charge, and somebody told the truth." };
+    case "buyout": return {
+      title: "Gosling Labs moves in", text: "The lawyers took a month over who's in charge now. The cats took about four seconds." };
     case "waitlist": return {
       title: "Your first waiting list", text: "There isn't enough compute for everyone, so they've all taken a number. The cat didn't, and has been seen." };
     case "deal": return {
@@ -241,5 +247,5 @@ export const GALLERY: Cue[] = [
   ...PRODUCT_IDS.map((product): Cue => ({ id: "launch", product })), ...CODING.map((product): Cue => ({ id: "coding", product })), { id: "agents" },
   { id: "takeoff", market: "Enterprise" }, { id: "takeoff", market: "Consumer" }, { id: "profit" },
   { id: "board", amount: 2000 }, { id: "managers" }, { id: "hire", role: "engineer" }, { id: "hire", role: "researcher" },
-  { id: "machines" }, { id: "centre" }, { id: "headquarters" }, { id: "waitlist" }, { id: "deal" }, { id: "contract" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
+  { id: "machines" }, { id: "centre" }, { id: "headquarters" }, { id: "buyout" }, { id: "waitlist" }, { id: "deal" }, { id: "contract" }, { id: "finished", worth: 6000 }, { id: "bankrupt", quarter: 6 }, { id: "ousted", quarter: 12 },
 ];

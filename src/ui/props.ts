@@ -82,6 +82,8 @@ export function cheers(t: number, from: number, until = Infinity, who = 0): Pose
 // --- The cat ----------------------------------------------------------------------------
 
 export const TABBY = "#7a828c", GINGER = "#d9903f";
+/** The rival's own office cat, which came with it, and the shirts its people all wear. */
+export const SNOWY = "#f1ece0", GOSLING = "#d8b93c";
 
 export interface CatPose {
   size?: number;
