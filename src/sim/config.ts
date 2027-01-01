@@ -130,9 +130,20 @@ export const TECHNIQUES = {
     highEffortOnly: false,
     inModels: false,
   },
+  shared: {
+    name: "Shared foundations",
+    helps: {},
+    blurb: "Having read about cats, it can nearly draw one.",
+    highEffortOnly: false,
+    inModels: false,
+  },
 } as const satisfies Record<string, TechniqueSettings>;
 export type TechniqueId = keyof typeof TECHNIQUES;
 export const TECHNIQUE_IDS = Object.keys(TECHNIQUES) as TechniqueId[];
+
+/** The techniques there are from the start. Their strengths are dealt between them, and rivals adopt them all. Shared foundations comes later, and its strength is dealt by itself. */
+export type EarlyTechniqueId = Exclude<TechniqueId, "shared">;
+export const EARLY_TECHNIQUE_IDS = TECHNIQUE_IDS.filter((t): t is EarlyTechniqueId => t !== "shared");
 
 /** The techniques that work for the whole company instead of going into models. Each does something of its own, so what differs is kept in maps by these. */
 export type CompanyWide = { [T in TechniqueId]: (typeof TECHNIQUES)[T]["inModels"] extends false ? T : never }[TechniqueId];
@@ -283,6 +294,9 @@ export const CONFIG = {
   researchSteps: 3,
   /** The reading after each step. The last step gives none. */
   researchMargins: [1.5, 1],
+  /** The first quarter in which shared foundations can be researched, Q1 2022, and what one step of it costs. */
+  sharedFrom: 21,
+  sharedCost: 2000,
   researchersPerProject: 2,
   updateCost: 100,
 
@@ -312,6 +326,8 @@ export const CONFIG = {
   servingCostWith: { breakthrough: 0.1, solid: 0.15, deadEnd: 0.23 } satisfies Record<Strength, number>,
   /** How much further efficient training makes every experiment and run go, by how strong the technique is. */
   runsFurtherWith: { breakthrough: 0.75, solid: 0.35, deadEnd: 0.05 } satisfies Record<Strength, number>,
+  /** The share of what text's techniques are worth that shared foundations gives products of other modalities, by how strong it is. */
+  carriesOverWith: { breakthrough: 0.8, solid: 0.4, deadEnd: 0.05 } satisfies Record<Strength, number>,
   /** Added to a product's serving cost while it runs at high reasoning effort. */
   highEffortCost: 0.1,
   takeoffMultiplier: 3,

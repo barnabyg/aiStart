@@ -4,11 +4,11 @@
  *
  * `state.secret` holds what the player must not see until the game is over.
  */
-import { CONFIG as C, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { ChipDesign, Family, Market, Modality, ModalitySettings, ProductId, ProductSettings, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
+import { CONFIG as C, EARLY_TECHNIQUE_IDS, FAMILIES, MARKETS, MODALITIES, MODALITY_IDS, NEEDS, PRODUCT_IDS, PRODUCTS, PROFILES, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
+import type { ChipDesign, EarlyTechniqueId, Family, Market, Modality, ModalitySettings, ProductId, ProductSettings, Profile, Strength, TechniqueId, TechniqueSettings } from "./config.ts";
 import { CUSTOMERS } from "./customers.ts";
 import { Rng } from "./rng.ts";
-import { adoptionHeadline, AGENTS_ARRIVE, headlineFor, limitHeadline, openingHeadline, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
+import { adoptionHeadline, AGENTS_ARRIVE, headlineFor, limitHeadline, openingHeadline, SHARED_OPENS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "./headlines.ts";
 import { compute, either, inWords, modelOf, money, quarterName } from "./words.ts";
 
 export type Role = "researcher" | "engineer";
@@ -264,7 +264,7 @@ export interface Game {
     secondTakeoff: number;
     strengths: Record<TechniqueId, Strength>;
     /** The quarter in which rivals adopt each technique. */
-    adoptions: Record<TechniqueId, number>;
+    adoptions: Record<EarlyTechniqueId, number>;
     /** The quarter in which compute runs short. */
     shortage: number;
     /** How much more compute the same sales take each quarter from Q1 2023 on. Only the end of a quarter may use it. */
@@ -327,7 +327,7 @@ export const FOCUS_COST = {
   test: 1, train: 2, research: 1, update: 1, launch: 1, scout: 1, consult: 1, hire: 1, buy: 1, build: 2, deal: 2, sign: 1, headquarters: 1, inspect: 1, acquire: 2, chips: 2, raise: 2,
 } as const;
 
-const nothingToResearch = (g: Game) => TECHNIQUE_IDS.every((t) => isFinished(g, t));
+const nothingToResearch = (g: Game) => openTechniques(g).every((t) => isFinished(g, t));
 
 /**
  * Whether an action has had its day. Experiments stay legal after a launch; the others are over.
@@ -348,13 +348,15 @@ export const killRefund = (run: TrainingRun) => run.rent * (1 - run.stage / (FOR
 function dealStrengths(seed: number): Record<TechniqueId, Strength> {
   const deck = (Object.keys(STRENGTHS) as Strength[]).flatMap((s) => Array<Strength>(STRENGTHS[s].count).fill(s));
   const dealt = new Rng(seed ^ 0x7ec4a1d5).shuffle(deck);
-  return Object.fromEntries(TECHNIQUE_IDS.map((t, i) => [t, dealt[i]!])) as Record<TechniqueId, Strength>;
+  // One that comes later is as likely to be any of the three, whatever the others are.
+  const shared = new Rng(seed ^ 0x51ab7e0d).pick(Object.keys(STRENGTHS) as Strength[]);
+  return { ...Object.fromEntries(EARLY_TECHNIQUE_IDS.map((t, i) => [t, dealt[i]!])), shared } as Record<TechniqueId, Strength>;
 }
 
 /** Kept apart from the other dice for the same reason. */
-function dateAdoptions(seed: number): Record<TechniqueId, number> {
+function dateAdoptions(seed: number): Record<EarlyTechniqueId, number> {
   const rng = new Rng(seed ^ 0x3c6ef372);
-  return Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, rng.int(C.adoptionEarliest, C.adoptionLatest)])) as Record<TechniqueId, number>;
+  return Object.fromEntries(EARLY_TECHNIQUE_IDS.map((t) => [t, rng.int(C.adoptionEarliest, C.adoptionLatest)])) as Record<EarlyTechniqueId, number>;
 }
 
 /** A number for each modality's own dice. Text's profiles come from the main dice, as they always have. */
@@ -1168,6 +1170,9 @@ function valuationFor(g: Game, capability: number): number {
 
 // Research
 
+/** The techniques anyone can research by now. */
+export const openTechniques = (g: Game) => TECHNIQUE_IDS.filter((t) => t !== "shared" || g.quarter >= C.sharedFrom);
+
 export const projectOf = (g: Game, technique: TechniqueId) => g.projects.find((p) => p.technique === technique) ?? null;
 
 export const isFinished = (g: Game, technique: TechniqueId) => projectOf(g, technique)?.steps === C.researchSteps;
@@ -1191,7 +1196,7 @@ export const projectLimit = (g: Game) => Math.floor(g.researchers / C.researcher
 export function nextProject(g: Game): { hires: number; projects: number } | null {
   const researchers = g.researchers + g.arriving.researcher;
   const projects = Math.floor(researchers / C.researchersPerProject) + 1;
-  const left = TECHNIQUE_IDS.filter((t) => !isFinished(g, t)).length;
+  const left = openTechniques(g).filter((t) => !isFinished(g, t)).length;
   return projects > left ? null : { hires: projects * C.researchersPerProject - researchers, projects };
 }
 
@@ -1201,7 +1206,7 @@ export const rivalsHave = (g: Game, technique: TechniqueId) => g.rivalTechniques
 
 /** What the next step of a project costs in cash. */
 export const stepCost = (g: Game, technique: TechniqueId): number =>
-  C.researchCost * (rivalsHave(g, technique) ? C.adoptedStepCost : 1);
+  (technique === "shared" ? C.sharedCost : C.researchCost) * (rivalsHave(g, technique) ? C.adoptedStepCost : 1);
 
 export const latestReading = (g: Game, technique: TechniqueId) => projectOf(g, technique)?.readings.at(-1);
 
@@ -1231,6 +1236,12 @@ export const servingCostAt = (points: number) => readBetween(C.servingCostWith, 
 
 /** How much further a strength in points would make every experiment and run go. */
 export const runsFurtherAt = (points: number) => readBetween(C.runsFurtherWith, points);
+
+/** The share of what text's techniques are worth that a strength in points would carry over to products of other modalities. */
+export const carriesOverAt = (points: number) => readBetween(C.carriesOverWith, points);
+
+/** The same once shared foundations is finished, which is also when the player is told. Nothing until then. */
+export const carriesOver = (g: Game): number => (isFinished(g, "shared") ? C.carriesOverWith[g.secret.strengths.shared] : 0);
 
 /** How many points a technique is worth: either as the player sees it or as it really is. */
 type Points = (g: Game, technique: TechniqueId) => number;
@@ -1312,16 +1323,26 @@ export function missingFor(g: Game, id: ProductId): string | null {
   return `Needs one model that has ${named(techniques)}${scores} ${techniques.length > 1 ? "Yours each do only part of that." : "Yours do one each."}`;
 }
 
+/** What the techniques in your best text model are worth together, for shared foundations to carry over. Any that works only at high effort stays with text. */
+const foundations = (g: Game, points: Points) =>
+  (bestModel(g)?.techniques ?? []).filter((t) => !TECHNIQUES[t].highEffortOnly).reduce((sum, t) => sum + points(g, t), 0);
+
+/** The same as far as the player can see. */
+export const seenFoundations = (g: Game) => foundations(g, seenPoints);
+
+/** What shared foundations adds to a product. Text's own have the techniques themselves. */
+const carried = (g: Game, id: ProductId, points: Points) => (modalityOf(id) === "text" ? 0 : carriesOver(g) * foundations(g, points));
+
 /** A product's quality as far as anyone can see, or null if you have no model for it. */
 export function quality(g: Game, id: ProductId): number | null {
   const model = modelFor(g, id);
-  return model && visibleQuality(g, model, id) + lift(g, id, (m) => m.score) - spreadThin(g);
+  return model && visibleQuality(g, model, id) + lift(g, id, (m) => m.score) + carried(g, id, seenPoints) - spreadThin(g);
 }
 
 /** What a product's quality really is, which decides what it sells. Hidden like true capability. */
 function trueQuality(g: Game, id: ProductId): number {
   const model = modelFor(g, id);
-  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) + lift(g, id, (m) => trueCapabilityOf(g, m)) - spreadThin(g) : 0;
+  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) + lift(g, id, (m) => trueCapabilityOf(g, m)) + carried(g, id, truePoints) - spreadThin(g) : 0;
 }
 
 /**
@@ -1546,6 +1567,7 @@ export function blocked(g: Game, a: Action): string | null {
       return !(sizeOf(a) >= C.trainMinSize) ? `The smallest run is a size of ${C.trainMinSize}k.` : rent(a);
     case "research": {
       const { name } = TECHNIQUES[a.technique];
+      if (!openTechniques(g).includes(a.technique)) return `Nobody can research ${name.toLowerCase()} yet.`;
       if (isFinished(g, a.technique)) return `You've already finished ${name.toLowerCase()}.`;
       if (projectOf(g, a.technique)?.worked === g.quarter) return `One step a quarter. ${name} has had this quarter's.`;
       if (projectsThisQuarter(g) >= projectLimit(g)) return `Each project keeps ${inWords(C.researchersPerProject)} researchers busy for the quarter, and nobody is free.`;
@@ -1892,13 +1914,14 @@ function endQuarter(g: Game, rng: Rng) {
   g.engineers += g.arriving.engineer;
   g.arriving = { researcher: 0, engineer: 0 };
   g.headlines.unshift({ quarter: g.quarter, text: headlineFor(g.quarter, rng, g.headlines.map((h) => h.text)) });
-  for (const t of TECHNIQUE_IDS.filter((t) => g.secret.adoptions[t] === g.quarter)) {
+  for (const t of EARLY_TECHNIQUE_IDS.filter((t) => g.secret.adoptions[t] === g.quarter)) {
     g.rivalTechniques.push(t);
     g.headlines.unshift({ quarter: g.quarter, text: adoptionHeadline(t) });
   }
   for (const m of openModalities(g)) {
     if (m !== "text" && settingsOf(m).opens === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: openingHeadline(m) });
   }
+  if (g.quarter === C.sharedFrom) g.headlines.unshift({ quarter: g.quarter, text: SHARED_OPENS });
   if (g.quarter === PRODUCTS.agents.opens) g.headlines.unshift({ quarter: g.quarter, text: AGENTS_ARRIVE });
   const shortage = shortageSoFar(g);
   if (shortage?.from === g.quarter) g.headlines.unshift({ quarter: g.quarter, text: SHORTAGE_STARTS });

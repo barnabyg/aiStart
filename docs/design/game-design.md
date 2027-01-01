@@ -19,7 +19,7 @@ A new feature belongs in the game if it makes one of these harder to answer. Mor
 | Area | Built | Later |
 |---|---|---|
 | **Time** | 40 quarters, 2017–2026 | |
-| **Research** | Experiments with architectures; six techniques, and Update | Data, open source |
+| **Research** | Experiments with architectures; six techniques and a seventh from 2022, and Update | Data, open source |
 | **Products** | The API, Chat, command line coding, GUI coding, agents, an image generator, a voice assistant and a video studio, side by side | Pricing |
 | **Modalities** | Text, images, audio and video | Robotics |
 | **Rivals** | A steadily rising frontier in each modality; rivals that adopt techniques | Named rivals that act on their own |
@@ -76,7 +76,7 @@ The second date has its own random stream, so a seed keeps the architectures, fi
 
 ### 3. Which techniques matter
 
-There are six techniques. Each game secretly makes one a breakthrough, one a dead end and four solid.
+There are six techniques from the start. Each game secretly makes one a breakthrough, one a dead end and four solid. [Shared foundations](#research) comes later, and is as likely to be any of the three, whatever the others are. Its strength comes from a random stream of its own, so older seeds play as they did.
 
 | Strength | Capability points at full effect | Efficient serving cuts serving cost from 25% to | Efficient training makes each run go further by |
 |---|---|---|---|
@@ -203,16 +203,17 @@ Research gives you a way to compete besides a bigger training run. A **technique
 | **Tool use** | – | – | Half | Full | Full | Both coding products and agents need it, even if it's a dead end |
 | **Efficient serving** | – | – | – | – | – | Cuts serving cost for everything you sell |
 | **Efficient training** | – | – | – | – | – | Makes every experiment and run go further |
+| **Shared foundations** | – | – | – | – | – | From Q1 2022. Gives products of other modalities a share of what text's techniques are worth |
 
 - A project takes three steps, with at most one step per project each quarter.
 - Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two.
 - The first step gives a reading of the technique's strength to about ±1.5 points, and the second to about ±1. The last gives none.
 - You can stop at any time by not continuing, and come back later. Progress is kept.
-- Once rivals have a technique it's public knowledge, and each step you have left costs half as much.
+- Once rivals have a technique it's public knowledge, and each step you have left costs half as much. They never take up shared foundations.
 - A finished technique goes into every model you train from then on. A run already under way doesn't gain it.
 - **Update** adds every finished technique that goes into models to the one you have with the best benchmark score. Products that run on it gain at once. Its benchmark score and true capability don't change. It's refused if there's nothing to add.
-- Efficient serving and efficient training are the exceptions. They aren't part of a model: each works for the whole company from the quarter it's finished. Neither adds anything to quality, for the player or for rivals, and Update never offers them.
-- Their readings are in points like any other, and the game says what each one stands for, reading between the figures for the three strengths: a serving cost, or how much further a run would go. Once one is finished the player is told the true figure, because they pay it or see what it does.
+- Efficient serving, efficient training and shared foundations are the exceptions. They aren't part of a model: each works for the whole company from the quarter it's finished, and Update never offers them. The first two add nothing to quality, for the player or for rivals.
+- Their readings are in points like any other, and the game says what each one stands for, reading between the figures for the three strengths: a serving cost, how much further a run would go, or the share that carries over. Once one is finished the player is told the true figure, because they pay it or see what it does.
 - On screen, quality uses the latest reading. A technique without one counts as solid and is marked as unknown. A reading can fall outside the possible strengths, so for quality it's held between 1 and 10.
 
 **Efficient training makes the same compute count for more.** From the quarter it's finished, every experiment and run in every modality counts as that much bigger, for the same rent.
@@ -226,6 +227,25 @@ Research gives you a way to compete besides a bigger training run. A **technique
 - Until it's finished, only its readings say anything about how strong it is.
 
 Its figures are `runsFurtherWith` in `CONFIG`. In the rules, `effectiveSize` is the only place that counts it. A run keeps the size it came to when it began.
+
+**Shared foundations carries text's techniques over to everything else.** Techniques that go into models only help text's products. Once this is finished, every image, audio and video product also gains a share of what the techniques in your best text model are worth: 80% for a breakthrough, 40% for a solid one and 5% for a dead end.
+
+- It opens in Q1 2022, when a headline and the quarter's report say so. Until then nothing mentions it. Each of its three steps costs $2M.
+- Reasoning effort stays with text, as it only works at high effort. So the most there is to share is what learning from feedback, longer context and tool use are worth.
+- It goes by what those are really worth. What's shown goes by their readings, as for any product. The share itself is told once it's finished.
+- It does nothing for a company that sells only text.
+- Research says how many points there would be to share, and the board what each reading comes to.
+
+Its figures are `sharedFrom`, `sharedCost` and `carriesOverWith` in `CONFIG`. In the rules, `carried` is the only place that adds it.
+
+It was added because research ran out: scripted players had typically finished all six techniques by early 2023 ([issue 87](https://github.com/barnabyg/aiStart/issues/87)). Three players that use everything new and add video were compared over the same 2,000 games. Two of them research it once the other six are finished, which most do in 2023 or 2024:
+
+| | Average score against never researching it | If it's a breakthrough | Solid | A dead end |
+|---|---|---|---|---|
+| Finishes it whatever it reads | +$2.4M ± 0.8 | +$10.2M ± 1.4 | +$1.5M ± 1.2 | −$4.4M ± 1.2 |
+| Stops if its readings come to less than 3 | +$3.1M ± 0.8 | +$10.2M ± 1.4 | +$1.4M ± 1.3 | −$2.1M ± 1.2 |
+
+Going by the readings beats always finishing it by $0.7M ± 0.3. Either way it's better than going without in only about half of games. Nobody is lost more often for it. It leaves a company that stays with text as short of research as before.
 
 **Reasoning effort is a dial.** Each product launches at normal effort, and can be switched between normal and high whenever you like once its model has the technique. High effort gives the points above but adds 10 percentage points to that product's serving cost, whatever the cost was before. Normal effort gives and costs nothing. Before switching, you see what it would do to the product's quality, by your latest reading, and to its serving cost.
 
@@ -867,7 +887,7 @@ The game used to end in 2024. Rivals, markets, the price of compute, usage and t
 - **Compute is what's scarce now.** The player that uses everything new turns customers away in 38% of the quarters of 2025 and 54–55% of those of 2026, and no longer trains at the biggest size there is.
 - **Cash isn't.** Renting everything there is costs $5–6M a quarter. It has less than that at the start of 9–10% of the quarters of 2023, under 1% of those of 2024, and almost none after. Only a data centre can use up what it has, and the last can be ordered in Q4 2025.
 
-[A late technique](plan.md#a-late-technique-tried-and-dropped) was tried for these years and dropped. More generous contracts would only add clicks.
+[Planning ahead](plan.md#late-techniques-tried-and-dropped) was tried for these years and dropped. More generous contracts would only add clicks.
 
 ### Choosing between training and customers
 
@@ -1240,7 +1260,7 @@ One page, no scrolling between decisions:
   - **From Q1 2022 it becomes the view of compute**, which everyone sees. For a year it gives the rule for [the limit](#the-limit-on-compute). From Q1 2023 it has three figures, and a fourth only while [a contract](#big-customers-contracts) is running: the pool, what's promised and until when, with who it's promised to by hovering over it or tabbing to it, what customers needed last quarter with how that compares with the quarter before, and what that leaves, or the share of customers being turned away. They change as you train, retire or turn down effort.
   - **Under those a bar shows the whole pool**: orange for what's your own, blue for the cloud deal and grey for what can be rented. A mark shows how far customers and promises reach into it, and what they need beyond it is striped red. So you can see at a glance how much of your business rests on your own machines. The figures behind it are there by pointing or tabbing to it.
   - Then come the rules for how the limit and usage grow and [the cloud deal](#the-cloud-deal) while it lasts. To make room, a company with a deal, a data centre or a contract sees the rules for growth, with the three usage rates, by hovering over or tabbing to "How needs grow".
-  - The office gives up some height for all of it, its type is narrower, and the lines on the board of techniques are closer together. All six techniques still fit at 1280×720 with a contract, a data centre here and another going up. A company with clusters, a deal, a contract and three data centres at once has to scroll that board.
+  - The office gives up some height for all of it, its type is narrower, and the lines on the board of techniques are closer together. All seven techniques still fit at 1280×720 with a contract, a data centre here and another going up. A company with clusters, a deal, a contract and three data centres at once has to scroll that board.
 - **Left, below:** the evidence board, with two views. One plots every experiment and run, finished or not, by size and capability for each family, with a line through those that show how steeply a family [climbs](#the-likely-score) and the climb beside its name. It shows one modality at a time, and once images open there's a button for each. The axis is size, or what each size counts as for video and once efficient training is finished or a headquarters is open. The details under the comparison with rivals on the right follow the same choice. The other shows each technique's progress, the products it helps, its readings and whether rivals have it. A finished technique says so in place of its progress. Opening an action turns the board to the view that bears on it. On short screens Research leaves it to that view to say how strengths are dealt.
 - **Centre:** available actions and remaining focus. Ending the quarter with focus left asks first, as it doesn't carry over, and says what a gig would pay. What just happened is told above them. It stays put while the action it came from is open, and otherwise scrolls with the list, so a long account of a quarter never pushes an open action's button out of view. Experiment and Train ask which modality first, once there's more than one. Experiment says that how much an architecture improves with size matters more than any one score and, once images open, that each modality needs its own experiments. Experiment leaves that out once you have machines, to make room for the choice of [what they do](#using-them-on-a-run), which sits under the slider in both. Both have a slider for the [size](#size-and-price), which goes up to the biggest listed size you can pay for today, or from 2023 to all the compute that's left, and show the rent and how today's price compares with Q1 2017's. Under that is which way the price is going, with what's known of [the shortage](#5-when-compute-runs-short): that it's coming and between which dates, then when it ends, then when it ended. From 2023 the line after that says how many [customers the size would turn away](#turning-customers-away), and whose [contract](#big-customers-contracts) it would break, in red if it's any. Train also shows the [likely score](#the-likely-score), the climb it rests on and the chance of a spike as the size moves. Launch lists every product you aren't selling, with what each locked one is missing. Actions past their use fold into a "Less useful now" group at the bottom: Experiment once you sell something in every modality that has opened, Raise after the third round, Scout once it has nothing left to say, Research once every technique is finished, Update once your best model has all it can use too. Experiment can still be used from there.
 - **Right:** your model against the frontier, the products on sale and headlines. Once images open, the comparison has a row for every modality that has opened, with your best model's score and the best rival's, so it's plain that training one kind of model doesn't replace another. The panel also says what serving customers costs. Each product shows its revenue last quarter, its quality against the best rival's (from benchmark scores and technique readings, never the hidden truth), a way to retire it and, once you've finished the technique, its reasoning effort. There's room for all eight products at 1280×720. At four on sale, or three once images open, the list and the revenue chart are drawn closer together, and the note about takeoffs goes once both have happened. From five, each product gets a single line under its market, with how far ahead or behind it is and what it earned, and clicking one opens it in full. The note about takeoffs always goes then, as it's also beside Launch, and the chart makes way while a product is open. So does the note about spare engineers and serving costs while you're setting its effort. Agents join the list, here and under Launch, once anyone can sell them. What contracts paid is next to last quarter's revenue, and stands on top of it in the chart in a paler green, as the board counts both.
