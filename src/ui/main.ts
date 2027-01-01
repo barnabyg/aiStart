@@ -17,6 +17,7 @@ import { Cinema } from "./cinema.ts";
 import { compute, lastYear, listed, money, people, percent, pips, quarterName, quarters, score, yearsLong } from "./format.ts";
 import { brokenNews, canSign, contractLine, contractNews, contractsTruth, feesInScore, feesLeft, feesLines, investorsIgnore, offerBlurb, offerTerms, promiseInClosing, servedNews } from "./contracts.ts";
 import { engineersLine } from "./engineers.ts";
+import { researchersLine } from "./researchers.ts";
 import { canHeadquarters, headquartersBlurb, headquartersInClosing, headquartersInScore, headquartersLabel, headquartersLine, headquartersNews, openedNews, whatHeadquartersLeaves } from "./headquarters.ts";
 import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, keptNews, machinesInScore, machinesTruth, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
@@ -498,6 +499,12 @@ function describe(a: Action, before: Game): string {
 
 // --- The page -------------------------------------------------------------------------
 
+/** How many there are of a role, and how many are still to start. Anyone hired in the last quarter never would. */
+const staff = (role: Role) => {
+  const joining = game.quarter < C.quarters ? game.arriving[role] : 0;
+  return `${people(role === "researcher" ? game.researchers : game.engineers, role)}${joining ? ` +${joining}<span class="sr"> joining</span>` : ""}`;
+};
+
 function header(from: Game) {
   const r = runway(game);
   const starved = !!game.history.at(-1)?.turnedAway;
@@ -514,7 +521,7 @@ function header(from: Game) {
       <div class="stat"><dt>Runway</dt><dd class="${r < 2.5 ? "bad" : ""}">${quarters(r)}</dd><small>${r < 1 ? "You can't cover this quarter's costs" : comingCentres(game).length ? "Data centre still to pay for" : retiredSales ? "Without what you retired" : starved ? "If you'd served everyone" : "At last quarter's revenue"}</small></div>
       <div class="stat"><dt>You own</dt><dd>${percent(game.stake)}</dd><small>Company worth ${money(valuation(game))}</small></div>
       ${board}
-      <div class="stat"><dt>Team</dt><dd>${game.researchers + game.engineers}${game.arriving.researcher + game.arriving.engineer ? `<small>+${game.arriving.researcher + game.arriving.engineer} joining</small>` : ""}</dd><small>${people(game.researchers, "researcher")}, ${people(game.engineers, "engineer")}</small></div>
+      <div class="stat team"><dt>Team of ${game.researchers + game.engineers}</dt><dd>${staff("researcher")}, ${staff("engineer")}</dd><small>${researchersLine(game)}</small></div>
     </dl><button class="link" id="restart" data-restart="ask">Restart</button></header>`;
 }
 

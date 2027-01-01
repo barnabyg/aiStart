@@ -1072,9 +1072,12 @@ export const consultIncome = (g: Game) =>
 /** How much further efficient training makes every experiment and run go: nothing until it's finished, which is also when the player is told. */
 export const runsFurther = (g: Game): number => (isFinished(g, "training") ? C.runsFurtherWith[g.secret.strengths.training] : 0);
 
+/** How much further the researchers beyond the starting ones make every experiment and run go. */
+export const researchersFurther = (g: Game) => C.researcherBoost * (g.researchers - C.startResearchers);
+
 /** What a size comes to once your researchers, your headquarters, efficient training and the modality have had their effect. Everything a run or an experiment shows goes by this. */
 export const effectiveSize = (g: Game, size: number, modality: Modality = "text") =>
-  (size * (1 + C.researcherBoost * (g.researchers - C.startResearchers)) * (1 + headquartersBoost(g)) * (1 + runsFurther(g))) / MODALITIES[modality].trainingCost;
+  (size * (1 + researchersFurther(g)) * (1 + headquartersBoost(g)) * (1 + runsFurther(g))) / MODALITIES[modality].trainingCost;
 
 /**
  * The size of the biggest experiment or finished run of a modality so far, with any architecture. It's never less than
