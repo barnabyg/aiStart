@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
-import type { Market, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
+import type { Market, Strength, TechniqueId } from "../src/sim/config.ts";
 import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, quality, rentFor, wouldBreak } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
@@ -15,7 +15,7 @@ import { canHeadquarters, headquartersBlurb, headquartersInClosing, headquarters
 import { climbLine, likelyFigures, likelyWords } from "../src/ui/likely.ts";
 import { boughtNews, buyLine, keptNews, machinesInScore, machinesTruth, machinesView, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whatSellingLeaves, whyBusy } from "../src/ui/machines.ts";
 import { appetiteLine, computeView, signingTurnsAway, turnedAwayNews, turnedAwayTruth, turnsAway, turnsAwayWords, usageTruth } from "../src/ui/usage.ts";
-import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "../src/ui/modalities.ts";
+import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, openingNews, profileTruths, rivalGains } from "../src/ui/modalities.ts";
 import { cuesFor } from "../src/ui/milestones.ts";
 import { describeOffice, describeRoom, officeFor, remarkFor, roomFor } from "../src/ui/office.ts";
 import { biggestRaise, optionsAfterRun, sizeNear, sizesFor } from "../src/ui/options.ts";
@@ -1439,15 +1439,6 @@ test("a cheap video experiment stays on the evidence board, though it counts for
   assert.match(evidenceTable(at(MODALITIES.video.opens, { evidence: [{ ...cheap, modality: "audio" }] }), "audio"), /<th>Size<\/th>/);
   const left = Number(/class="frontier" x1="(\d+)"/.exec(svg)![1]);
   for (const mark of [/class="hit" cx="([\d.]+)"/, /class="plan" x1="([\d.]+)"/]) assert.ok(Number(mark.exec(svg)![1]) >= left, "right of the axis");
-});
-
-test("the player is warned before a launch spreads the company thin, and reminded while it is", () => {
-  const selling = (...ids: ProductId[]) => at(CONFIG.quarters, { products: ids.map((id) => ({ id, since: 20, effort: "normal" as const })) });
-  assert.equal(spreadWarning(selling("api"), "image"), "", "two are easy");
-  assert.equal(spreadWarning(selling("api", "image"), "chat"), "", "it's already in text");
-  assert.match(spreadWarning(selling("api", "image"), "voice"), /^You'd then sell in three modalities\. .* takes 6 points off/);
-  assert.equal(spreadLine(selling("api", "image")), "");
-  assert.equal(spreadLine(selling("api", "image", "voice", "studio")), "Selling in four modalities takes 12 points off everything.");
 });
 
 test("what rivals gained in a quarter covers only text and what you have a model for", () => {

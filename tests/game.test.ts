@@ -6,7 +6,7 @@ import {
   centresAtWork, clustersAtWork, orderBetsCompany,
   anotherCentreWould, whenBuilt, machinesGave, rentLimit,
   anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, climb, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
-  boughtCustomers, centreWillGive, chipsComing, chipsIn, chipsWould, headquartersCost, newClusterGives, ifBought, sellerWaiting, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  boughtCustomers, centreWillGive, chipsComing, chipsIn, chipsWould, headquartersCost, newClusterGives, ifBought, sellerWaiting, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, trueCapability, unsold, valuation,
   openTechniques,
 } from "../src/sim/game.ts";
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHARED_OPENS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
@@ -3311,20 +3311,13 @@ test("an audio model that keeps up with its rivals adds 3 points to Chat on top 
   assert.deepEqual(gain({ video: 90 }), [0, 0, 0, 0, 0]);
 });
 
-test("selling in two modalities is easy, and each one past that takes 6 points off everything, on screen and in what sells", () => {
+test("selling in more modalities takes nothing off what you already sell, on screen or in what it makes", () => {
   const ready = withKinds(C.quarters, { image: 40, audio: 40, video: 40 });
-  const selling = (...products: ProductId[]) => play(ready, ...products.map(launch));
-  const cost = (g: Game) => quality(ready, "api")! - quality(g, "api")!;
-  assert.deepEqual([
-    selling("api"), selling("api", "chat", "cli", "gui"), selling("api", "image"), selling("api", "image", "voice"), selling("api", "image", "voice", "studio"),
-  ].map(cost), [0, 0, 0, 6, 12]);
-  const three = selling("api", "image", "voice");
-  assert.equal(cost(apply(three, { type: "retire", product: "voice" })), 0, "it goes by what's on sale, so retiring one undoes it");
-  assert.equal(spreadThin(three), 6);
-  const [two, spread] = [selling("api", "image"), three].map((g) => productRevenue(g, g.products[0]!) / (1 + engineerBoost(spareEngineers(g))));
-  assert.ok(spread! < two! * 0.95, `the API sells ${spread} against ${two}`);
-  assert.equal(rivalQuality(three, "api"), rivalQuality(ready, "api"), "it's nothing to rivals");
-  assert.equal(valuation({ ...three, revenue: 0 }), valuation({ ...ready, revenue: 0 }), "and investors go by the benchmark");
+  const api = (...others: ProductId[]) => {
+    const g = play(ready, launch("api"), ...others.map(launch));
+    return [quality(g, "api"), Math.round(productRevenue(g, g.products[0]!) / (1 + engineerBoost(spareEngineers(g))))];
+  };
+  for (const others of [["image"], ["image", "voice"], ["image", "voice", "studio"]] as ProductId[][]) assert.deepEqual(api(...others), api(), others.join());
 });
 
 // --- The likely score -----------------------------------------------------------------------
@@ -3569,9 +3562,8 @@ test("agents get all of tool use, and half of longer context and of reasoning ef
   assert.ok(sells("solid", (g) => ({ ...g, rivalTechniques: ["tools"] })) < sells("solid"));
 });
 
-test("agents belong to text, so selling them beside one other modality spreads nobody thin", () => {
+test("no other modality does anything for agents", () => {
   const g = play({ ...withKinds(AGENTS, { image: 90, audio: 90, video: 90 }), models: withKinds(AGENTS, { image: 90, audio: 90, video: 90 }).models.map((m, i) => (i ? m : { ...m, techniques: ["tools", "reasoning"] })) }, launch("agents"));
-  assert.equal(spreadThin(apply(play(g, launch("api")), launch("image"))), 0);
   // Every other kind of model is well ahead here, and none of them does anything for agents.
   assert.equal(quality(g, "agents"), 65);
 });

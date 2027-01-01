@@ -1287,12 +1287,6 @@ const lift = (g: Game, id: ProductId, rate: (model: Model) => number) =>
     return points && matchesRival(g, m, rate) ? sum + points : sum;
   }, 0);
 
-/** The modalities you have something on sale in. */
-export const soldModalities = (g: Game) => MODALITY_IDS.filter((m) => g.products.some((p) => modalityOf(p.id) === m));
-
-/** The quality that everything you sell loses because the company is spread over too many modalities. */
-export const spreadThin = (g: Game) => C.spreadCost * Math.max(0, soldModalities(g).length - C.easyModalities);
-
 /** The model a product runs on: of those that meet its needs, the one with the best visible quality for it. */
 export const modelFor = (g: Game, id: ProductId) =>
   topModel(g.models.filter((m) => canRun(m, id)), (m) => visibleQuality(g, m, id));
@@ -1339,13 +1333,13 @@ const carried = (g: Game, id: ProductId, points: Points) => (modalityOf(id) === 
 /** A product's quality as far as anyone can see, or null if you have no model for it. */
 export function quality(g: Game, id: ProductId): number | null {
   const model = modelFor(g, id);
-  return model && visibleQuality(g, model, id) + lift(g, id, (m) => m.score) + carried(g, id, seenPoints) - spreadThin(g);
+  return model && visibleQuality(g, model, id) + lift(g, id, (m) => m.score) + carried(g, id, seenPoints);
 }
 
 /** What a product's quality really is, which decides what it sells. Hidden like true capability. */
 function trueQuality(g: Game, id: ProductId): number {
   const model = modelFor(g, id);
-  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) + lift(g, id, (m) => trueCapabilityOf(g, m)) + carried(g, id, truePoints) - spreadThin(g) : 0;
+  return model ? trueCapabilityOf(g, model) + gains(g, model, id, truePoints) + lift(g, id, (m) => trueCapabilityOf(g, m)) + carried(g, id, truePoints) : 0;
 }
 
 /**

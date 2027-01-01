@@ -2,9 +2,9 @@
  * How the kinds of model are described once there's more than one. While text is the only one that has
  * opened, nothing here names it. Only `profileTruths` tells the player anything hidden, for when the game is over.
  */
-import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
+import { FAMILIES, MODALITIES, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../sim/config.ts";
-import { bestModel, effectiveSize, frontierAt, headquartersBoost, matchesRival, modalityOf, openModalities, openProducts, openTechniques, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
+import { bestModel, effectiveSize, frontierAt, headquartersBoost, matchesRival, openModalities, openProducts, openTechniques, runsFurther } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { compute, listed, score } from "./format.ts";
@@ -70,17 +70,6 @@ export function countsAsLine(g: Game, m: Modality, size: number): string {
   const takes = `${name} takes ${inWords(trainingCost)} times text's compute to get as far`;
   if (!further) return `${takes}, so ${counts}`;
   return `${dear ? `${takes}. ` : ""}With ${listed(helps)}, ${counts}`;
-}
-
-/** What selling in too many modalities is costing, or an empty string if it costs nothing. */
-export const spreadLine = (g: Game) =>
-  spreadThin(g) ? `Selling in ${inWords(soldModalities(g).length)} modalities takes ${spreadThin(g)} points off everything.` : "";
-
-/** What launching a product would do to a company that would then be spread too thin, or an empty string. */
-export function spreadWarning(g: Game, id: ProductId): string {
-  const sold = soldModalities(g);
-  if (sold.includes(modalityOf(id)) || sold.length < C.easyModalities) return "";
-  return `You'd then sell in ${inWords(sold.length + 1)} modalities. Each one past ${inWords(C.easyModalities)} spreads you thin and takes ${C.spreadCost} points off the quality of everything you sell.`;
 }
 
 /** What the best rivals have just gained, in text and wherever else you have a model, as in "+1.5, or +3 on images and audio". */
