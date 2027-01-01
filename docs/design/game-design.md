@@ -4,13 +4,13 @@ You run an AI start-up from a garage in 2017 to the end of 2026. You decide what
 
 Money is in thousands of dollars unless stated. So is compute, but in what a dollar rented in Q1 2017, and without the dollar sign: see [size and price](#size-and-price).
 
-**Status:** everything here is built and covers 2017–2026: all of Stage A and Stage B of the [plan](plan.md), the training runs and compute that came after them, and the two years after 2024 with [a limit on compute](#the-limit-on-compute), [data centres](#data-centres) and [big customers' contracts](#big-customers-contracts). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave four things to watch: a company that stays with text has little to do after 2022 unless it signs contracts, and [often nothing but that in 2025 and 2026](#playing-on-to-2026); from about 2025 there's more money than anything to spend it on; video is worth more than any other choice after text; and once compute is limited [nobody does well selling in three modalities at once](#choosing-between-training-and-customers).
+**Status:** everything here is built and covers 2017–2026: all of Stage A and Stage B of the [plan](plan.md), the training runs and compute that came after them, and the two years after 2024 with [a limit on compute](#the-limit-on-compute), [data centres](#data-centres) and [big customers' contracts](#big-customers-contracts). Its numbers have been tuned with scripted players only: the planned playtest with people was dropped, so [some things were never tested](#what-was-never-tested). The scripted players leave three things to watch: a company that stays with text has little to do after 2022 unless it signs contracts, and [often nothing but that in 2025 and 2026](#playing-on-to-2026); from about 2025 there's more money than anything to spend it on; and video is worth more than any other choice after text.
 
 ## The questions the game asks
 
 1. **Is it tense to decide whether to bet the company on a training run?** The first prototype was built to answer this. It's still the heart of the game.
 2. **What do you do with a lead once you have one?** Stage A was built to answer this, with four products to sell, techniques to research and rivals that catch up on them. The careful scripted player used to have something to do with only 1.1 of its 3 focus a quarter after launch. It now finds real work for 1.5 to 2.5 from 2018 to 2020, and fills the rest with consulting gigs. After 2022 it runs out of things to do, so the aim of 2 is missed over the whole game: see the [balance check](#balance-check).
-3. **Do you specialise or go broad?** This is the question for the later game, when text, images, audio and video compete for the same money and attention. Scripted players do best with text and video. When the game ended in 2024, adding images as well made no difference and trying everything scored about 9% less than video alone. Now that they share one pool of compute the gap is only 3%, but for a duller reason: those players [sell in only two modalities at a time](#choosing-between-training-and-customers) from 2023, whatever they started. Among players that use everything new it's 4%.
+3. **Do you specialise or go broad?** This is the question for the later game, when text, images, audio and video compete for the same money and attention. There's no one answer. Adding images to text and video scores 1–2% less than video alone. Trying everything scores about 3% more than video alone for the careful player, and 2% less for one that uses everything new. It's a fair choice only since [the penalty for going wide](#what-tuning-changed) was taken out.
 
 A new feature belongs in the game if it makes one of these harder to answer. More things to click isn't enough.
 
@@ -185,7 +185,7 @@ Agents do whole jobs by themselves. They're the biggest text product, and the hu
 - **The same sales take three times the compute of other products.** That counts in [what customers need](#what-customers-need), so once compute is short, selling agents turns away customers of everything else too. Agents lose the same share of sales as the rest.
 - **They cost no more money to serve.** The bill is the same share of revenue as for any product, more at high effort and less with efficient serving. Launch says both before you commit.
 - They need reasoning effort in the model, but can be sold at normal effort like anything else.
-- They belong to text, so they don't count as another modality. Images, audio and video add nothing to them.
+- They belong to text, so they run on your text models. Images, audio and video add nothing to them.
 - Rivals' techniques, spare engineers and takeoffs affect them as they do any other product.
 - Taking them off sale before a big run and bringing them back afterwards costs a focus and $60k each time.
 
@@ -273,11 +273,11 @@ A **modality** is a kind of thing a model can make. Text is there from the start
 - **Each product needs a model of its own kind** and an engineer.
 - **A strong model lifts other products.** While it's level with the best rival of its kind or better, it adds the points in the table. An image model and an audio model both lift Chat, and the two add up. A lift stops when rivals pull ahead and comes back with a better model. What you see goes by the benchmark score, and what you sell by what the model can really do.
 - **Video takes three times text's compute to get as far.** Before you commit to an experiment or a run, the game says so and says what the size counts as.
-- **Selling in more than two modalities spreads the company thin.** Each one past the second takes 6 points off the quality of everything you sell, so three cost 6 and all four cost 12. Launch warns you first, and the products panel says what it's costing. It goes by what is on sale, so retiring a product can undo it. A company with only text, or with text and one other, never meets it.
+- **Nothing limits how many you sell in.** What holds a company back is the cost of training another kind of model and keeping it ahead, an engineer for each product and, from 2023, [the limit on compute](#the-limit-on-compute). Each modality past the second used to take 6 points off everything you sell, until [that was measured again](#what-tuning-changed).
 - **Techniques are for text.** The exceptions are efficient serving, which cuts what serving costs for everything, and efficient training, which makes runs of every kind go further. Update only ever changes your best text model.
 - The valuation, and so the final score, counts the revenue every modality brings in, but its bonus for a lead over rivals looks only at text.
 
-Each modality's settings are in `MODALITIES` in `src/sim/config.ts`: when it opens, its rivals, its training cost, its products and what it lifts. What being spread thin costs is in `CONFIG`, as `easyModalities` and `spreadCost`.
+Each modality's settings are in `MODALITIES` in `src/sim/config.ts`: when it opens, its rivals, its training cost, its products and what it lifts.
 
 ## The training run
 
@@ -663,7 +663,7 @@ The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQu
 - **… and buys machines** puts its spare focus and cash into a cluster once it should bring back at least 1.2 times its price by the end and leave $500k. It works that out from last quarter's sales, how fast markets grow, the chance of a takeoff and, from 2023, how fast usage grows, all of which a player can see. It takes that for the middle rate until it has seen enough to know. It puts them on a run when that saves more than serving would, or when it couldn't pay for a run without them. It sells one once it should bring in less than it fetches, or when it has less than two quarters of cash. It buys its first late in 2020 on average, and about five in all.
 - **… and buys machines in 2017** also buys a cluster straight after its first raise, in Q3 2017, and asks for $1.1M instead of $550k to pay for it.
 - **Trusts cheap experiments**, **Always picks Attention** and **Knows the answer** play the same way but choose an architecture differently. The last two never raise money, which suits them best, so they never get the fourth focus.
-- **… and adds images** starts on images as soon as they open: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. **Adds audio** and **adds video** do the same with those, aiming 30 points ahead. **Adds images and video** does both, and **tries everything** does all three. From 2023 they weigh every kind of run against the others, and stop selling in a modality once being spread thin costs more than it brings in. Every other player sticks to text.
+- **… and adds images** starts on images as soon as they open: six more experiments, a run that should put it 20 points ahead of the best image rival, an image generator, and another run each time rivals get close. **Adds audio** and **adds video** do the same with those, aiming 30 points ahead. **Adds images and video** does both, and **tries everything** does all three. From 2023 they weigh every kind of run against the others, and stop selling in a modality once the others would earn more from the compute it takes. Every other player sticks to text.
 - **… and builds when it expects to run short** orders a data centre from 2023, one at a time, once its customers and a run to match the best rival would together take more compute than it could get by the end of the data centre's first year. It takes the smallest that would cover that, or the biggest it can pay for if none would, and only with the money for both payments in hand. The money for the second is put by from then on.
 - **… and always builds the biggest at once** orders 10M whenever it can make the first payment. **Builds the biggest at once, but only one** stops after the first.
 - **… and takes the cloud deal** signs as soon as it's offered. Every other player leaves the deal alone, and only the ones that use everything new build as well.
@@ -696,8 +696,8 @@ The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQu
 |   … and adds images | 0% | 5% | 199,269 | 239,800 | 74% | 3.7 | 1.5 | 0% | 30% |
 |   … and adds audio | 0% | 5% | 203,488 | 242,833 | 74% | 3.7 | 1.4 | 0% | 30% |
 |   … and adds video | 0% | 5% | 242,058 | 290,230 | 74% | 3.7 | 1.4 | 0% | 29% |
-|   … and adds images and video | 0% | 5% | 239,604 | 289,513 | 74% | 3.7 | 1.7 | 0% | 25% |
-|   … and tries everything | 0% | 5% | 234,689 | 284,802 | 74% | 3.7 | 2.0 | 0% | 19% |
+|   … and adds images and video | 0% | 5% | 238,171 | 288,878 | 74% | 3.7 | 1.8 | 0% | 24% |
+|   … and tries everything | 0% | 5% | 248,772 | 308,297 | 74% | 3.7 | 2.1 | 0% | 18% |
 |   … and builds when it expects to run short | 0% | 5% | 184,862 | 213,980 | 74% | 3.7 | 1.2 | 0% | 33% |
 |   … and always builds the biggest at once | 59% | 5% | 0 | 183,974 | 74% | 3.7 | 1.3 | 0% | 24% |
 |   … and builds the biggest at once, but only one | 42% | 5% | 27,685 | 210,676 | 74% | 3.7 | 1.2 | 0% | 28% |
@@ -711,7 +711,7 @@ The settings are `offersFrom`, `offerSize`, `offerPrice`, `offerScore`, `offerQu
 |   … and uses everything new, but never tests the others again | 0% | 5% | 256,429 | 322,400 | 74% | 3.7 | 1.5 | 0% | 14% |
 |   … and uses everything new, but never takes agents off sale | 0% | 5% | 274,682 | 324,848 | 100% | 3.7 | 1.6 | 0% | 10% |
 |   … and uses everything new, and adds video | 0% | 5% | 309,311 | 380,737 | 100% | 3.7 | 1.9 | 0% | 8% |
-|   … and uses everything new, and tries every modality | 0% | 5% | 297,569 | 370,987 | 99% | 3.7 | 2.4 | 0% | 6% |
+|   … and uses everything new, and tries every modality | 0% | 5% | 303,258 | 381,212 | 99% | 3.7 | 2.5 | 0% | 5% |
 |   … and launches everything at once | 1% | 5% | 177,427 | 213,791 | 74% | 3.7 | 1.1 | 0% | 35% |
 |   … and researches learning from feedback first | 0% | 4% | 180,019 | 214,964 | 74% | 3.7 | 1.1 | 0% | 38% |
 |   … and researches longer context first | 0% | 5% | 177,721 | 213,079 | 74% | 3.7 | 1.1 | 0% | 37% |
@@ -765,9 +765,9 @@ The careful player, year by year:
 | Following the readings compared with the best of all 720 set orders | Higher median | 0.2–0.8% lower | **Missed**: they are level. The best order was found before compute was limited, and wasn't looked for again |
 | Launching everything at once compared with the careful player | Lower median | 1.2% lower in one set and 0.1% higher in the other | **Missed**: they are level |
 | Adding images compared with staying with text, careful player * | Within 1.25 times | 1.11–1.12 times | Met |
-| Trying every modality compared with the best focused player, who adds video * | Lower median | 2.5–3.0% lower | Met. It was 10–11% before compute was limited |
-| Trying every modality compared with staying with text * | Higher median | 1.31–1.32 times | Met |
-| Adding images and video compared with video alone * | Within 1.1 times | 1.01 times | Met |
+| Trying every modality compared with the best focused player, who adds video * | Within 1.1 times | 1.03 times | Met. The target was a lower median while going wide had a penalty, and it was 2.5–3.0% lower |
+| Trying every modality compared with staying with text * | Higher median | 1.38–1.40 times | Met |
+| Adding images and video compared with video alone * | Within 1.1 times | 1.01–1.02 times | Met |
 | Going into any other modalities * | Lost in less than 20% of games | 5% | Met |
 | Adding video compared with staying with text, careful player | No target was set | 1.35 times | Well above the 1.25 set for images |
 | Knowing the answer compared with the careful player * | Clearly higher median | 35–37% higher | Met. It was 53% higher in the shorter game |
@@ -783,8 +783,8 @@ About the misses:
   | Adds images | 0% | 10% | 70% | 88% | 89% | 30% |
   | Adds audio | 0% | 11% | 68% | 84% | 93% | 30% |
   | Adds video | 1% | 1% | 65% | 88% | 92% | 29% |
-  | Adds images and video | 0% | 0% | 37% | 86% | 91% | 25% |
-  | Tries everything | 0% | 0% | 7% | 64% | 86% | 19% |
+  | Adds images and video | 0% | 0% | 32% | 84% | 91% | 24% |
+  | Tries everything | 0% | 0% | 5% | 59% | 83% | 18% |
 
 - **Money in 2018.** The figures here are from the game that ended in 2024. Raising more in 2017 makes a company safer, and costs it a little at the end. This player raises $550k, which leaves it just short. Raising $600k would meet both this target and the one about losing: it can afford a matching run in 2018 in 57–58% of games and is lost in 2.7–2.8%, with a median 0.3–0.6% lower. Raising $500k has the same median as $550k, but is lost in 9.1–9.4% of games and can afford a matching run in only 39–40%. The player wasn't changed to make the target pass.
 - **One market against both.** This check was met in ordinary play when only one market took off. Now that both do, selling in one gives up a whole takeoff. `npm test` no longer checks the target. It checks only that one market still beats playing safe in ordinary play.
@@ -803,7 +803,7 @@ What it shows:
 - **They have to be learned.** The same player trying each architecture at images only once does no better than one that stays with text.
 - **Audio is worth about the same as images**, 13–15% more than text.
 - **Video is the best choice after text**, worth about 35% more, or 15% once a company uses everything new. The video studio has the most demand of any product and its rivals start late. A company that skips it can still do well, but not as well. Most of this comes from the studio's demand. When the game ended in 2024, at 1 instead of 1.5 it was worth about 24% more than text, and at 0.75 about the same as images.
-- **A third modality is a matter of taste, but not for long.** Images and video together score about 1% less than video alone, and trying everything 3% less. Both have more to do up to 2024, but they get there by [swapping one modality for another](#choosing-between-training-and-customers), not by selling in three.
+- **Going wide is a matter of taste.** Images and video together score 1–2% less than video alone. Trying everything scores about 3% more for the careful player, and has more to do up to 2024. Once a company uses everything new it scores 2% less.
 - Ordinary play has a median of 6,100–6,300 and is ousted in 32% of games, so the game is still winnable for a beginner. One that puts everything into its first run, with no reserve, is lost in more than half its games.
 - Pushing through a spike is a gamble with a slightly lower median and many more oustings. Killing poor runs costs about 2% at the median, but it's lost in 14–15% of games against 5%: what comes back is only half of what's unspent, and there may not be enough for another try.
 - **A bad run can sink even a careful company.** When the game ended in 2024, one whose first run came through without a spike was lost in 0.1–0.2% of games. One that had to roll it back was lost in 16–17%. For ordinary play the figures are 9–10% and 31–33%.
@@ -837,8 +837,8 @@ The game used to end in 2024. Rivals, markets, the price of compute, usage and t
 | Taking the cloud deal compared with leaving it | Medians within 1.25 times | 1.02 times | 1.03 times | Met |
 | Selling agents compared with leaving them alone, careful player | Higher median, by no more than 1.5 times | 1.04 times | 1.04 times | Met |
 | The same, both with everything new | The same | 1.21 times | 1.22 times | Met |
-| Trying every modality compared with the best focused player | Lower median | 3.0% lower | 2.5% lower | Met |
-| The same, both with everything new | The same | 3.8% lower | 4.0% lower | Met |
+| Trying every modality compared with the best focused player | Medians within 1.1 times | 1.03 times | 1.03 times | Met |
+| The same, both with everything new | The same | 0.98 times | 0.98 times | Met |
 | Choosing between contracts compared with signing none, and with signing every one it can | Higher median than both | 1.11 and 1.14 times | 1.11 and 1.15 times | Met |
 | Offers it could sign that it turns down | At least 1 in 5 | 31% | 32% | Met |
 | Ordinary play with contracts compared with without | Medians within 1.5 times | 1.29 times | 1.29 times | Met |
@@ -917,7 +917,7 @@ These are the targets for the limit on compute, on two sets of 5,000 games. **No
 
 - **They took the whole pool for nearly every run.** Of the boards that lost patience with these players from 2023 on, 98–99% did so after quarters that turned away more than half of their customers, in 1,000 games each. Now they leave a run alone if Train says it would have the board replace them.
 - **They counted on sales they wouldn't make.** They kept back what the bills came to less 60% of last quarter's sales, even for a run that left nobody to sell to. All of the late bankruptcies came in the quarter of such a run. From 2023 they count on none.
-- **They sold in three modalities at once, and nobody can keep up that many.** With no limit, adding images to video cost about 1%. With the limit, keeping both on sale cost about 15–20%, in 300–500 games, and still did when usage didn't grow at all: it's the runs that don't fit. So from Q1 2023 they sell in whichever set of modalities should earn most over the rest of the game, and that's hardly ever more than two. The one that tries everything sells in three in 86% of the games it finishes in Q4 2022, in none a quarter later, and in 2% at the end. **That's how a third modality passes its check: it's worth starting, but not worth keeping.**
+- **They sold in every modality they had, whether or not it paid.** With the limit, runs for one take compute from the rest. So from Q1 2023 they sell in whichever set of modalities should earn most over the rest of the game. While selling in more than two had a penalty, that was hardly ever more than two. Now the one that tries everything sells in three or more in 85% of the games still going in Q4 2022, 67% a quarter later and 72% at the end, or 40% at the end if it uses everything new. The one that adds images and video does in 14%.
 
 ### Building and the cloud deal
 
@@ -1217,7 +1217,7 @@ For the modalities:
 
 | Setting | Was | Now | Why |
 |---|---|---|---|
-| Quality lost for each modality sold past the second (`spreadCost`) | No such rule | 6 points | Without it, trying everything scored about 182,000 against 160,000 for the best focused player. At 5 it already falls below, whatever the players' own settings; 6 leaves some margin |
+| Quality lost for each modality sold past the second | 6 points | No such rule | Before compute was limited, trying everything beat the best focused player without it, about 182,000 to 160,000. With the limit it did little for balance, while it cost a company that kept all four on sale about 24% of its score and put people off a third. In 5,000 games on each of two sets of seeds without it, going wide came out between 2% behind adding only video and 3% ahead |
 
 The demand, opening dates, rivals and training costs of audio and video are as first planned.
 

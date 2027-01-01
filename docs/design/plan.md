@@ -110,9 +110,9 @@ Scripted players leave six questions that they can't answer, worth keeping in mi
 
 - Add both from the same table of settings as image. They needed little new code apart from their cut-scenes, the note on what a size counts as for video, and a list of products that fits seven.
 - Add scripted players that add audio, add video, add images and video, and try every modality.
-- Make trying everything cost something. As first planned it scored about 14% more than the best focused player, because the revenue from each product simply added up. So selling in more than two modalities now takes 6 points of quality off everything for each one past the second.
+- Make trying everything cost something. As first planned it scored about 14% more than the best focused player, because the revenue from each product simply added up. So selling in more than two modalities took 6 points of quality off everything for each one past the second. That was taken out again once compute was limited, as it did little for balance and put people off a third.
 
-**Done when:** trying everything has a lower median score than the best focused strategy. It does: 2.5–3.0% lower than adding video alone. It was 10–11% before compute was limited.
+**Done when:** trying everything has a lower median score than the best focused strategy. It did while the penalty lasted: 10–11% lower than adding video alone, and 2.5–3.0% once compute was limited. Since then the target is for the two to be within 1.1 times of each other, and trying everything scores about 3% more.
 
 ### Since then: training runs and compute
 

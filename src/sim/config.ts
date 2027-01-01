@@ -308,10 +308,6 @@ export const CONFIG = {
   /** How much of the usual price a step costs once rivals have the technique. */
   adoptedStepCost: 0.5,
 
-  /** How many modalities a company can sell in before it's spread thin, and the quality that each one beyond them costs everything it sells. */
-  easyModalities: 2,
-  spreadCost: 6,
-
   launchCost: 60,
   scoutCost: 20,
   scoutAccuracy: 0.75,

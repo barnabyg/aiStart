@@ -136,12 +136,12 @@ test("going into images and staying with text are both worth doing, and images l
   assert.ok(images.noWorkAfterLaunch! < text.noWorkAfterLaunch! - 0.05, `only gigs in ${images.noWorkAfterLaunch} of quarters against ${text.noWorkAfterLaunch}`);
 });
 
-// The target is a lower median, and it's only about 3% lower now: a company that watches its compute gives up the modalities that don't pay, and ends
-// up much like the best focused one. That leaves it with little to do in 2025 and 2026, so this no longer checks that it's busy to the very end.
-test("trying everything keeps a company busy to the end of 2024, but scores less than the best focused one", () => {
+// The target was a lower median while selling in more than two modalities took points off everything. Now it's that neither leaves the other pointless. A company
+// that watches its compute has little to do in 2025 and 2026, so this doesn't check that it's busy to the very end.
+test("trying everything keeps a company busy to the end of 2024, and scores about the same as the best focused one", () => {
   const everything = run("tries everything");
-  const focused = ["Experiments at two sizes", "adds images", "adds audio", "adds video"].map(run);
-  assert.ok(everything.median < Math.max(...focused.map((s) => s.median)), `median ${everything.median} against ${focused.map((s) => s.median)}`);
+  const best = Math.max(...["Experiments at two sizes", "adds images", "adds audio", "adds video"].map(median));
+  assert.ok(Math.abs(everything.median / best - 1) < 0.1, `median ${everything.median} against ${best}`);
   for (const { year, noWorkAfterLaunch } of everything.years.filter((y) => y.year >= 2021 && y.year <= 2024)) assert.ok(noWorkAfterLaunch! < 0.15, `only gigs in ${noWorkAfterLaunch} of quarters of ${year}`);
 });
 

@@ -415,13 +415,16 @@ function withModel(g: Game, modality: Modality, family: Family, score: number, w
   return { ...next, products: [...g.products, ...opened.map((id) => ({ id, since: g.quarter, effort: "normal" as const }))] };
 }
 
+/** How many modalities it can sell in without stopping to weigh them up. */
+const EASY = 2;
+
 /**
- * The modalities to sell in, which is all it has models for unless being spread thin costs more than some of them bring in.
+ * The modalities to sell in, which is all it has models for unless some of them would take compute that the rest would earn more from.
  * That can mean giving one up for another. It judges by the rest of the game, going by the models it has.
  */
 function worthSelling(g: Game, wants: Wants, ahead = outlooks): Modality[] {
   const has = openModalities(g).filter((m) => bestModel(g, m));
-  if (!limited(g) || has.length <= C.easyModalities) return has;
+  if (!limited(g) || has.length <= EASY) return has;
   const quarters = ahead(g);
   const sets = has.filter((m) => m !== "text").reduce<Modality[][]>((sets, m) => [...sets, ...sets.map((set) => [...set, m])], [["text"]]);
   const earns = (set: Modality[]) => {

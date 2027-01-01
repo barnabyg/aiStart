@@ -23,7 +23,7 @@ import { likelyFigures, likelyWords } from "./likely.ts";
 import { boughtNews, buyLine, keptNews, machinesInScore, machinesTruth, noNeed, onRun, savingOn, soldNews, whatBuyingLeaves, whyBusy } from "./machines.ts";
 import { captionFor, cuesFor, GALLERY, schedule } from "./milestones.ts";
 import type { Cue } from "./milestones.ts";
-import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains, spreadLine, spreadWarning } from "./modalities.ts";
+import { againstRivals, boardViews, choices, countsAsLine, experimentAdvice, liftLine, modelWord, onWhat, openingNews, profileTruths, rivalGains } from "./modalities.ts";
 import { dealOver, offerLine, signedNews } from "./deal.ts";
 import { count, Live, still } from "./motion.ts";
 import { describeRoom, machineRoom, Office, officeFor, roomFor } from "./office.ts";
@@ -232,7 +232,7 @@ function consequence(id: Pick): string {
       const [now, then] = [engineerBoost(spare), engineerBoost(spare - 1)];
       const less = game.products.length && spare > 0 && then < now ? ` Using a spare engineer cuts the boost to all your revenue from ${percent(now)} to ${percent(then)}.` : "";
       const needs = NEEDS[chosenProduct()];
-      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} ${spreadWarning(game, chosenProduct())} ${appetiteLine(chosenProduct())} Better ${modelWord(game, modalityOf(chosenProduct()))}s go live automatically${needs ? `, if they have ${techniqueNames([...needs.techniques])} too` : ""}.`;
+      return `Costs ${money(C.launchCost)} and needs an engineer of its own.${less} ${appetiteLine(chosenProduct())} Better ${modelWord(game, modalityOf(chosenProduct()))}s go live automatically${needs ? `, if they have ${techniqueNames([...needs.techniques])} too` : ""}.`;
     }
     case "scout": return nothingToScout(game) ?? `Costs ${money(C.scoutCost)}. Says which market takes off first, and is right about three times in four.`;
     case "consult": return `Earns ${money(consultFee(game))} now. Another gig this quarter would pay half that.`;
@@ -656,7 +656,7 @@ function products() {
   if (ui.tuning && full) return productList();
   const serving = ui.tuning || (ui.retiring && full) ? "" : servingNote();
   return `${productList()}
-    <p class="quiet">${spreadLine(game)} ${engineersLine(game)} ${serving}</p>`;
+    <p class="quiet">${engineersLine(game)} ${serving}</p>`;
 }
 
 function side(from: Game) {
