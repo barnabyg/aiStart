@@ -1275,7 +1275,7 @@ Short animated scenes mark the company's firsts. Each plays once per game, takes
 | First coding product | First launch of either; the customer goes to sleep while it fixes a bug or builds an app |
 | First agents | First launch of agents; asked for lunch, they order ten years of it, and the cat starts on Thursday |
 | A market takes off | The first time the player is told that a market they sell in has taken off; the queue is made of that market's customers |
-| In the black | The first quarter in which sales, after serving costs, cover the running costs; consulting doesn't count |
+| In the black | The first quarter in which sales, after serving costs, cover the running costs; consulting doesn't count. The office is waist-deep in the red until customers' coins rain in and it goes down the drain. Then the bill for the cat's food arrives, and the line on the wall stops just above zero |
 | The board arrives | The first raise; the pile of money matches the amount |
 | The managers arrive | The quarter their extra focus starts |
 | First new hire | The quarter they start |
