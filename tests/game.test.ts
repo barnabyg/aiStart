@@ -12,6 +12,7 @@ import {
 import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHARED_OPENS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
 import { engineersLine } from "../src/ui/engineers.ts";
+import { researchersLine } from "../src/ui/researchers.ts";
 import type { EarlyTechniqueId, Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
 import type { Action, Contract, Evidence, Game, Model } from "../src/sim/game.ts";
 
@@ -223,6 +224,28 @@ test("the line about engineers says where they are, what any to spare add, and h
   assert.equal(line(5, 0), "3 spare engineers add 50% to all of it.");
   // Nobody hired in the last quarter ever starts.
   assert.equal(line(2, 1, C.quarters), line(2, 0, C.quarters));
+});
+
+test("the line about researchers says how many techniques they can work on, what another would take, who is to spare and what they do for runs", () => {
+  const line = (researchers: number, joining = 0, more: Partial<Game> = {}) =>
+    researchersLine({ ...newGame(1), researchers, arriving: { researcher: joining, engineer: 3 }, ...more });
+  assert.equal(line(2), "1 technique at a time, 2 with 2 more. No boost to runs yet.");
+  assert.equal(line(3), "1 technique at a time, 2 with 1 more. 1 to spare. Runs go 10% further.");
+  assert.equal(line(4), "2 techniques at a time, 3 with 2 more. Runs go 20% further.");
+  assert.equal(line(7), "3 techniques at a time, 4 with 1 more. 1 to spare. Runs go 50% further.");
+  // Nobody counts as working until they start.
+  assert.equal(line(2, 1), "1 technique at a time, 2 with 1 more. No boost to runs yet.");
+  assert.equal(line(3, 1), "1 technique at a time, 2 next quarter. 1 to spare. Runs go 10% further.");
+  // With six techniques, a seventh project would have nothing to do.
+  assert.equal(line(12), "6 techniques at a time. Runs go 100% further.");
+  assert.equal(line(14), "6 techniques at a time. 2 to spare. Runs go 120% further.");
+  const { projects } = knowing(newGame(1), ...EARLY_TECHNIQUE_IDS);
+  assert.equal(line(4, 0, { projects }), "No techniques left to research. 4 to spare. Runs go 20% further.");
+  assert.equal(line(4, 0, { projects: projects.slice(1) }), "1 technique at a time. 2 to spare. Runs go 20% further.");
+  // Shared foundations gives them something to do again.
+  assert.equal(line(4, 0, { projects, quarter: C.sharedFrom }), "1 technique at a time. 2 to spare. Runs go 20% further.");
+  // Nobody hired in the last quarter ever starts.
+  for (const researchers of [2, 3]) assert.equal(line(researchers, 1, { quarter: C.quarters }), line(researchers, 0, { quarter: C.quarters }));
 });
 
 test("each engineer beyond one per product adds 25% to the revenue of every product, up to 50%", () => {

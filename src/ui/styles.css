@@ -40,7 +40,7 @@ h2 { font-size: 20px; font-weight: 700; }
 #app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; gap: 14px; padding: 16px 20px 20px; max-width: 1560px; margin: 0 auto; }
 
 /* Header */
-header { display: flex; flex-wrap: wrap; gap: 14px 36px; align-items: center; }
+header { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; }
 h1 { font-size: 44px; font-weight: 800; font-stretch: 70%; }
 .ticks { display: flex; gap: 2px; margin-top: 6px; }
 /* A wider gap between years, so that they can be counted. */
@@ -51,13 +51,16 @@ h1 { font-size: 44px; font-weight: 800; font-stretch: 70%; }
 .ticks:has(:nth-child(33)) i { width: 5px; }
 .ticks .past { background: var(--ink-2); }
 .ticks .now { background: var(--ink); border-color: var(--ink); height: 10px; margin-top: -4px; }
-header dl { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+header dl { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 12px; }
 .stat { border-left: 2px solid var(--ink); padding-left: 10px; min-width: 0; }
 .stat dt { font-size: 13px; color: var(--ink-2); }
 .stat dd { font-size: 24px; font-weight: 700; font-stretch: 80%; line-height: 1.2; min-height: 29px; display: flex; align-items: center; }
 .stat dd small { margin-left: 8px; font-weight: 400; font-stretch: 100%; }
 .stat small { color: var(--ink-2); display: block; line-height: 1.3; }
 .stat > small { font-stretch: 88%; }
+/* What researchers do takes two lines, so the team is named in smaller type and the whole is no taller than the rest. */
+.stat.team dt, .stat.team > small { line-height: 1.15; }
+.stat.team dd { display: block; font-size: 16px; font-stretch: 75%; min-height: 0; }
 .bad { color: var(--bad); }
 
 .pips { display: inline-flex; gap: 4px; }

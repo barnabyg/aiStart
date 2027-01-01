@@ -206,7 +206,7 @@ Research gives you a way to compete besides a bigger training run. A **technique
 | **Shared foundations** | – | – | – | – | – | From Q1 2022. Gives products of other modalities a share of what text's techniques are worth |
 
 - A project takes three steps, with at most one step per project each quarter.
-- Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two.
+- Every two researchers let you work on one project a quarter. The starting pair can run one, and four researchers can run two. The header always says how many your researchers can work on, what the next would take, how many are to spare and how much further they make runs go. It gives facts and never says whether that's enough, as scripted players did no better for hiring more.
 - The first step gives a reading of the technique's strength to about ±1.5 points, and the second to about ±1. The last gives none.
 - You can stop at any time by not continuing, and come back later. Progress is kept.
 - Once rivals have a technique it's public knowledge, and each step you have left costs half as much. They never take up shared foundations.
