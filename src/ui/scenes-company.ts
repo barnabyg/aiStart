@@ -3,9 +3,9 @@ import { CONFIG as C, PRODUCTS } from "../sim/config.ts";
 import type { Market, ProductId } from "../sim/config.ts";
 import type { Role } from "../sim/game.ts";
 import { blend, clamp, ease, INK, jolt, LIME, noise, PAPER, shade, spring, UNIT } from "./iso.ts";
-import type { Iso, Look } from "./iso.ts";
+import type { Iso, Look, Pose } from "./iso.ts";
 import {
-  BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, GOLD, GOSLING, house, idle, MANAGERS, NEWCOMER, officeWalls, OURS, ownChip, pan, pawPrint, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, TABBY, table, TEAM, tower, WARM,
+  bicycle, BOARD, CARD, cat, catOutside, cheers, desk, during, GINGER, GOLD, GOSLING, house, idle, MANAGERS, NEWCOMER, officeWalls, OURS, ownChip, pan, pawPrint, PINE, plant, rackFront, rect, RENTED, room, SNOWY, statue, TABBY, table, TEAM, tower, WARM,
   waves, STEEL, WOOD, wrap, YOU,
 } from "./props.ts";
 import type { Scene } from "./props.ts";
@@ -724,104 +724,227 @@ export function takeoff(market: Market): Scene {
   }
 }
 
-/** The bell, then the coin: out of the drawer, over the edge of the table and down on its side. */
-const DING = 2.55, OUT = 2.95, EDGE = 4.05, FLAT = 5;
+/** The first coin, the downpour, the moment the last of the red goes, the cat's dinner turning up, when the bill for it has gone through, and when the cat gets on top of it. */
+const PLINK = 1.3, POURS = 1.9, DRY = 3.95, SACK = 5, BILLED = 5.95, PERCHED = 6.3;
+/** How deep the office is in the red to begin with, and where it all goes. */
+const DEEP = 1.05, DRAIN = { x: 4.3, y: 3.3 };
+const RED = "#c62f2f";
+/** Where each coin lands and when. The first one is on its own, and lands in the bucket. */
+const COINS = Array.from({ length: 46 }, (_, i) => {
+  const a = noise(i + 2) * Math.PI * 2, r = 0.75 + 2.1 * noise(i + 60) ** 0.7;
+  return { at: POURS + 1.9 * (i / 46) ** 0.75, x: clamp(DRAIN.x + Math.cos(a) * r * 1.15, 0.6, 7.6), y: clamp(DRAIN.y + 0.3 + Math.sin(a) * r, 1, 5.7) };
+});
+const depth = (t: number) => DEEP * (1 - clamp((t - POURS + 0.1) / (DRY - POURS + 0.1)) ** 1.5);
+/** What the chart on the wall says, from -1 to 1. Nought is breaking even. It doesn't get there until the floor is dry. */
+const standing = (t: number) => (t < 0 ? -ease(t, -2.4, 2.1) + Math.sin(t * 9) * 0.05 * clamp(-t) : -depth(t) / DEEP + 0.62 * ease(t, DRY, 0.7) - 0.55 * ease(t, SACK + LANDS_AFTER, BILLED - SACK - LANDS_AFTER));
 
 export const profit: Scene = {
-  length: 6.8, night: true, centre: [4.6, 3.1, 1.1], size: [410, 340],
-  alt: "Evening in the office. A colleague works an adding machine whose paper tape, all in red, runs off the table and across the floor. The last line prints in green, and a single gold coin rolls out. Everyone watches it cross the table and drop. The cat puts a paw on it, and everyone cheers.",
+  length: 7, night: false, centre: [4.1, 3, 1.1], size: [390, 330],
+  alt: "The office is flooded waist-deep in red. You bail it out with a bucket, one colleague holds a laptop over their head, one types at a floating desk, one is asleep in a rubber ring, and the cat sails about in a cardboard box. A gold coin lands in the bucket, then dozens more rain down. The red swirls away down a drain, and on the wall a red line climbs past zero and turns black. Everyone cheers. Then an enormous sack of cat food lands, and the line drops until it's only just above zero. The cat sits on the sack.",
   sounds: [
-    ...Array.from({ length: 12 }, (_, i) => [...tap(0.05 + i * 0.1745, 1300, 0.28), ...tap(0.1 + i * 0.1745, 2100, 0.14)]).flat(), ...tap(DING - 0.1, 1300, 0.3),
-    ...bell(DING, 26, 0.3, 1.4), ...whoosh(DING + 0.15, 0.2, 0.1, 500, 900), ...tap(DING + 0.33, 500, 0.4),
-    ...bell(OUT + 0.35, 31, 0.12, 0.4), { kind: "hiss", at: OUT + 0.35, lasts: EDGE - OUT - 0.35, loud: 0.06, held: true, flutter: 7, pitch: 3600, to: 2700, narrow: 9 },
-    // Three bounces, each lower than the last.
-    ...[0, 0.21, 0.42].flatMap((after, i) => bell(EDGE + 0.35 + after, 31, 0.2 - i * 0.05, 0.6)), ...tap(FLAT + 0.1, 380, 0.25), ...joy(FLAT + 0.35), ...claps(FLAT + 0.4, 6.8), ...meow(6.2, 1, 0.15),
+    ...whoosh(0.2, 0.3, 0.16, 400, 1100), ...whoosh(0.55, 0.3, 0.14, 1500, 500), ...typing(0.1, 1.2, 0.1), ...snore(0.1, 0.07),
+    { kind: "hiss", at: 0, lasts: DRY - 0.4, loud: 0.05, held: true, flutter: 2, pitch: 420, narrow: 1 },
+    ...bell(PLINK, 28, 0.3, 1), ...tap(PLINK, 900, 0.35),
+    ...COINS.filter((_, i) => i % 2 === 0).flatMap(({ at }, i) => bell(at, [19, 24, 28, 31, 36][Math.floor(noise(i) * 5)]!, 0.09, 0.35)),
+    // Down the drain, with a last gulp or two.
+    { kind: "hiss", at: POURS + 0.5, lasts: DRY - POURS - 0.5, loud: 0.16, held: true, flutter: 9, pitch: 300, to: 900, narrow: 2.5 },
+    ...[-0.42, -0.22, -0.04].map((after, i): Sound => ({ kind: "tone", wave: "sine", at: DRY + after, lasts: 0.15, loud: 0.26, pitch: 150 + i * 50, to: 330 + i * 110 })),
+    ...bell(DRY + 0.2, 24, 0.25, 1.2), ...joy(DRY + 0.3), ...claps(DRY + 0.35, SACK + 0.2),
+    ...thud(SACK + LANDS_AFTER, 2.6, 0.65), { kind: "tone", wave: "triangle", at: SACK + LANDS_AFTER + 0.08, lasts: BILLED - SACK - LANDS_AFTER - 0.08, loud: 0.17, held: true, pitch: 620, to: 210 },
+    ...paws(BILLED - 0.55, PERCHED - 0.35), ...speak(BILLED + 0.2, "Still black!", VOICES.second, 0.32), ...purr(6.5, 9.5, 0.14), ...joy(6.65, 5),
   ],
-  camera: (t) => (t < 3 ? pan(t, 0.2, 2.2, { centre: [4.6, 3.1, 1.1], closer: 1.05 }, { centre: [4.2, 2.8, 1.1], closer: 1.42 }) : pan(t, 3.4, 1.3, { centre: [4.2, 2.8, 1.1], closer: 1.42 }, { centre: [4.6, 3.1, 1.1], closer: 1 })),
+  camera: (t) => pan(t, 1.5, 2.2, { centre: [3.9, 3.1, 1], closer: 1.2 }, { centre: [4.1, 3, 1.1], closer: 1 }),
   draw(s, t) {
-    const { ctx } = s;
-    room(s, 9, 6.2, 3.4, "#c9cdb8", "#a9a78a");
-    for (const x of [0.8, 5.6]) s.on("left", x, 0, 2.9, (c) => {
-      const g = c.createLinearGradient(0, 0, 0, 40);
-      g.addColorStop(0, "#40506e"); g.addColorStop(1, "#e08a5a");
-      c.fillStyle = g; c.fillRect(0, 0, 62, 40); c.strokeRect(0, 0, 62, 40);
+    const { ctx } = s, [W, D] = [8, 6];
+    const deep = depth(t), wet = t < DRY, swirl = during(t, POURS + 0.3, DRY - 0.1, 0.8);
+    const landed = SACK + LANDS_AFTER, happy = DRY + 0.3, nervy = t > landed && t < BILLED + 0.15;
+    const quake = Math.abs(jolt(t, landed, 18)) * 0.16;
+    const bob = (who: number) => (Math.sin(t * 2.3 + who * 1.7) * 0.045) * clamp(deep * 3);
+    /** How high something floats that sits this deep in the water. */
+    const afloat = (draught: number, who: number) => Math.max(0, deep - draught + bob(who));
+
+    room(s, W, D, 3.3, "#eef3e2", "#c3d2b0");
+    // It leaves a mark.
+    const stain = (c: CanvasRenderingContext2D, long: number) => {
+      c.fillStyle = "rgb(198 47 47 / 0.2)"; c.fillRect(0, 0, long * UNIT, DEEP * UNIT);
+      c.fillStyle = "rgb(198 47 47 / 0.45)"; c.fillRect(0, 0, long * UNIT, 1.6);
+    };
+    s.on("left", 0, 0, DEEP, (c) => stain(c, W));
+    s.on("right", 0, D, DEEP, (c) => stain(c, D));
+    s.on("right", 0, 4.6, 2.75, (c) => { rect(c, 0, 0, 76, 34, "#bcd6dc"); c.beginPath(); c.moveTo(38, 0); c.lineTo(38, 34); c.stroke(); });
+    s.on("left", 1.4, 0, 3.05, (c) => {
+      const [w, h, zero] = [134, 45, 21], now = Math.min(t, 7);
+      const px = (at: number) => 15 + ((at + 2.6) / 10.1) * (w - 21), py = (v: number) => zero - v * (v > 0 ? 24 : 19);
+      rect(c, 0, 0, w, h, "#fbfdf6");
+      c.fillStyle = "rgb(198 47 47 / 0.13)"; c.fillRect(0.6, zero, w - 1.2, h - zero - 0.6);
       c.save();
-      c.beginPath(); c.rect(0, 0, 62, 40); c.clip();
-      for (let i = 0; i < 7; i++) { const h = 7 + noise(i + x) * 17; c.fillStyle = "#33404c"; c.fillRect(i * 9, 40 - h, 9, h); c.fillStyle = "#ffd98a"; if (noise(i * 3 + x) > 0.4) c.fillRect(i * 9 + 3, 43 - h, 2, 2.5); }
+      c.fillStyle = INK; c.font = "800 9px Archivo, sans-serif"; c.textAlign = "center";
+      c.fillText("+", 7, 13); c.fillText("−", 7, 37);
+      c.setLineDash([3, 2.5]); c.beginPath(); c.moveTo(13, zero); c.lineTo(w, zero); c.stroke(); c.setLineDash([]);
+      const plot = (from: number, to: number, colour: string, width: number) => {
+        if (to <= from) return;
+        c.beginPath(); for (let at = from; at < to; at += 0.06) c.lineTo(px(at), py(standing(at))); c.lineTo(px(to), py(standing(to)));
+        c.strokeStyle = colour; c.lineWidth = width; c.stroke();
+      };
+      plot(-2.5, Math.min(now, DRY), RED, 2.2);
+      plot(DRY, now, "#101514", 3.2);
+      c.fillStyle = wet ? RED : "#101514"; c.beginPath(); c.arc(px(now), py(standing(now)), 2.6 + 2.2 * during(t, DRY, DRY + 0.3, 0.15), 0, 7); c.fill();
       c.restore();
-      c.beginPath(); c.moveTo(31, 0); c.lineTo(31, 40); c.stroke();
     });
-    s.dim(0.3);
-    s.glow(4.4, 3.2, 2.2, 210, "#ffdf8e", 0.34 + 0.1 * ease(t, FLAT + 0.2, 0.4));
+    bicycle(s, 5.7);
+    s.on("top", DRAIN.x, DRAIN.y, 0.01, (c) => {
+      c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fillStyle = "#7f918a"; c.fill(); c.stroke();
+      c.beginPath(); c.arc(0, 0, 7.6, 0, 7); c.fillStyle = "#1a2622"; c.fill();
+      c.save(); c.strokeStyle = "#7f918a"; c.lineWidth = 1.5; c.beginPath(); for (const k of [-4, 0, 4]) { c.moveTo(k, -7); c.lineTo(k, 7); } c.stroke(); c.restore();
+    });
 
-    const happy = FLAT + 0.35, printing = t < DING - 0.55;
-    // Where the coin is: thrown out of the drawer, along the table, off the end and down on its side.
-    const [TX, TY, TOP] = [2.4, 2.7, 0.92];
-    const hop = clamp((t - OUT) / 0.35), roll = clamp((t - OUT - 0.3) / (EDGE - OUT - 0.3)), fall = clamp((t - EDGE) / 0.35), settle = clamp((t - EDGE - 0.35) / (FLAT - EDGE - 0.35));
-    const coin = {
-      x: 4.05 + 0.2 * hop + 2.4 * roll + 0.5 * fall + 0.25 * (1 - (1 - settle) ** 2), y: 3.45 + 0.1 * roll + 0.5 * fall + 0.3 * (1 - (1 - settle) ** 2),
-      z: fall > 0 ? TOP * (1 - fall ** 2) + Math.abs(Math.sin(settle * 9)) * 0.22 * (1 - settle) : TOP + Math.sin(hop * Math.PI) * 0.45,
-    };
-    const follow = (x: number) => (t < OUT ? clamp((3.8 - x) * 0.5, -1, 1) : clamp((coin.x - x) * 0.6, -1, 1));
-    const nerves = t < DING ? 1.25 * during(t, 0.5, DING + 0.1) : 0;
-
-    s.person(5.5, 2.2, TEAM[0], { ...idle(t, 1), gaze: follow(5.5), lean: 0.06 * during(t, OUT, FLAT), ...(t < DING ? { mood: "sad" } : t < happy ? { mood: "shock" } : {}), ...cheers(t, happy + 0.1, Infinity, 1) });
-    s.person(2.1, 2.3, YOU, { ...idle(t, 0), gaze: follow(2.1), arms: [nerves, nerves], ...(t < DING ? { mood: "shock" } : {}), ...cheers(t, happy, Infinity, 0) });
-    s.person(3.7, 2.4, TEAM[2], { sit: true, ...idle(t, 3), gaze: follow(3.7), arms: [0, printing ? 0.16 + Math.abs(Math.sin(t * 9)) * 0.08 : 0], droop: printing ? 0.3 : 0, ...cheers(t, happy + 0.2, Infinity, 3), hop: 0 });
-
-    const clack = printing ? Math.abs(Math.sin(t * 18)) * 0.02 : Math.abs(jolt(t, DING, 30)) * 0.05;
-    table(s, TX, TY, 4.2, 1.3, 0.8, PINE);
-    s.box(3.35, 3, 0.9 + clack, 0.8, 0.6, 0.34, "#5b6c66");
-    s.on("left", 3.35, 3.6, 1.24 + clack, (c) => { for (let i = 0; i < 6; i++) rect(c, 3 + (i % 3) * 5.4, 2 + Math.floor(i / 3) * 3.4, 3.8, 2.2, i === 5 ? "#e0701f" : PAPER, false); });
-    s.box(3.45, 3.6, 0.9 + clack, 0.6, 0.4 * ease(t, DING + 0.2, 0.15), 0.12, "#7f918a");
-
-    // The tape: up out of the machine, over the front of the table and off across the floor.
-    const route: [number, number, number][] = [[3.2, 3.2, 1.3], [2.9, 3.5, 1.45], [2.8, 4.02, 0.95], [2.8, 4.05, 0.05], [2.6, 4.7, 0.02], [3.7, 5.2, 0.02], [4.4, 4.7, 0.02], [5.3, 5.3, 0.02], [4.3, 5.9, 0.02], [2.6, 5.7, 0.02], [1.5, 5.2, 0.02], [0.8, 4.2, 0.02]];
-    const done = 2 + (route.length - 3) * (0.35 + 0.65 * clamp(t / (DING - 0.55))) * 0.97 + 0.2 * ease(t, DING - 0.1, 0.15);
-    const at = (d: number): [number, number, number] => {
-      const i = Math.min(route.length - 2, Math.floor(d)), p = d - i;
-      const [a, b, c, e] = [route[Math.max(0, i - 1)]!, route[i]!, route[i + 1]!, route[Math.min(route.length - 1, i + 2)]!];
-      const bend = (k: 0 | 1 | 2) => 0.5 * (2 * b[k] + (c[k] - a[k]) * p + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * p * p + (3 * b[k] - a[k] - 3 * c[k] + e[k]) * p ** 3);
-      return [bend(0), bend(1), Math.max(0.02, bend(2))];
-    };
-    const steps = Math.floor(done * 14);
-    const spine = Array.from({ length: steps + 1 }, (_, i) => s.at(...at(Math.min(done, i / 14))));
-    for (const [width, colour] of [[9.4, "#6f7565"], [7.8, PAPER]] as const) {
-      ctx.save();
-      ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineCap = "butt";
-      ctx.beginPath(); for (const p of spine) ctx.lineTo(...p); ctx.stroke();
-      ctx.restore();
-    }
-    // Every line on it is a loss, but for the one just printed.
-    ctx.save();
-    for (let i = 3; i < spine.length - 1; i += 4) {
-      const [[x, y], [u, v]] = [spine[i - 1]!, spine[i + 1]!];
-      const long = Math.hypot(u - x, v - y) || 1, half = 1.4 + noise(i) * 1.3;
-      ctx.strokeStyle = t > DING - 0.05 && i === 3 ? "#1f8f4a" : "#c0392b"; ctx.lineWidth = t > DING - 0.05 && i === 3 ? 2.6 : 1.3;
-      ctx.beginPath(); ctx.moveTo((x + u) / 2 - ((v - y) / long) * half, (y + v) / 2 + ((u - x) / long) * half); ctx.lineTo((x + u) / 2 + ((v - y) / long) * half, (y + v) / 2 - ((u - x) / long) * half); ctx.stroke();
-    }
-    ctx.restore();
-    s.say(3.7, 3.2, "Ding.", spring(t, DING, 0.25) * (1 - ease(t, OUT + 0.5, 0.2)), 3.05);
-
-    s.person(0.9, 3.9, TEAM[1], { ...idle(t, 2), gaze: follow(0.9), asleep: t < DING - 0.1 && t > 0.8, ...(t > DING ? { mood: "shock" } : { mood: "sad" }), ...cheers(t, happy + 0.15, Infinity, 2) });
-    // The cat has been waiting all evening for something to happen.
-    const pounce = ease(t, FLAT - 0.15, 0.3);
-    cat(s, 8.4 - 0.65 * pounce, 4.5 - 0.35 * pounce, TABBY, t, { size: 1.15, z: Math.sin(pounce * Math.PI) * 0.35, gaze: t < FLAT ? clamp((coin.x - 8) * 0.6, -1, 0) : -0.4, blink: t > 6 && t < 6.35 });
-    if (t > OUT) {
-      const [cx, cy] = s.at(coin.x, coin.y, coin.z);
-      // It turns more slowly as it goes, then lies down.
-      const spin = Math.abs(Math.cos((t - OUT) * 11)), flat = ease(t, FLAT - 0.3, 0.3);
-      ctx.save();
-      ctx.translate(cx, cy - 4.5 * (1 - flat) - 1);
-      for (const [dy, colour] of [[1.2, "#a87b1f"], [0, "#f2c84b"]] as const) {
-        ctx.beginPath(); ctx.ellipse(0, dy, 1.4 + (5 - 1.4) * Math.max(spin, flat), 5 - 2.4 * flat, 0, 0, 7);
-        ctx.fillStyle = colour; ctx.fill(); ctx.stroke();
+    const chart = (x: number) => clamp((3.6 - x) * 0.25, -0.7, 0.7);
+    const mood = (who: number, before: Pose): Pose => (t < happy ? before : nervy ? { mood: "shock", gaze: chart(0) } : t < landed ? cheers(t, happy + who * 0.07, landed, who) : { mood: "happy" });
+    const coin = (x: number, y: number, z: number, spin = 1) => {
+      const [cx, cy] = s.at(x, y, z);
+      for (const [dy, colour] of [[1.5, "#a87b1f"], [0, "#f5cb45"]] as const) {
+        ctx.beginPath(); ctx.ellipse(cx, cy + dy - 1.5, 5, 0.9 + 1.9 * spin, 0, 0, 7); ctx.fillStyle = colour; ctx.fill(); ctx.stroke();
       }
+    };
+    const falls = (at: number) => clamp((t - at + 0.4) / 0.4) ** 1.6;
+
+    // You, and what's in your bucket.
+    const bails = t < 0.95 ? Math.abs(Math.sin((t - 0.2) * Math.PI / 0.75)) : 0;
+    const bucket = t < 0.95 ? 0.1 + 0.55 * bails : 0.1 + 0.6 * ease(t, 0.95, 0.25) + 0.2 * ease(t, POURS - 0.2, 0.3) - 0.3 * ease(t, landed, 0.2);
+    const you = { x: 2, y: 4.6 };
+    const cheering = cheers(t, happy, landed, 0);
+    const yours: Pose = { ...idle(t, 0), ...mood(0, { mood: t < PLINK ? "sad" : t < POURS ? "shock" : "happy", gaze: t < PLINK ? 0.5 : 0.9 }), hop: quake + (cheering.hop ?? 0), arms: [cheering.arms?.[0] ?? 0, bucket] };
+    const pail = () => {
+      const a = 0.12 + 3 * bucket, [bx, by] = s.at(you.x, you.y, yours.hop ?? 0);
+      const [hx, hy] = [bx + 7 + 13 * Math.sin(a), by - 29 + 13 * Math.cos(a)];
+      ctx.beginPath(); ctx.moveTo(hx - 5, hy + 1); ctx.lineTo(hx + 7, hy + 1); ctx.lineTo(hx + 5, hy + 11); ctx.lineTo(hx - 3, hy + 11); ctx.closePath(); ctx.fillStyle = "#8aa0ac"; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(hx + 1, hy + 1, 6, 2.2, 0, 0, 7); ctx.fillStyle = t < PLINK - 0.1 ? RED : t > PLINK ? "#f5cb45" : "#40504a"; ctx.fill(); ctx.stroke();
+      if (t > PLINK - 0.4 && t < PLINK) { const p = 1 - falls(PLINK); ctx.beginPath(); ctx.ellipse(hx + 1, hy - p * 150, 3, 5, 0, 0, 7); ctx.fillStyle = "#f5cb45"; ctx.fill(); ctx.stroke(); }
+      s.fade(during(t, PLINK, PLINK + 0.2, 0.12), () => { ctx.save(); ctx.strokeStyle = "#a87b1f"; ctx.lineWidth *= 1.6; ctx.beginPath(); for (const k of [-0.9, 0, 0.9]) { ctx.moveTo(hx + 1 + Math.sin(k) * 9, hy - 2 - Math.cos(k) * 9); ctx.lineTo(hx + 1 + Math.sin(k) * 15, hy - 2 - Math.cos(k) * 15); } ctx.stroke(); ctx.restore(); });
+      // Each bucketful goes over a shoulder, and straight back in.
+      if (t < PLINK) for (let i = 0; i < 6; i++) {
+        const p = (t - 0.55 + 0.02 - i * 0.02) / 0.42;
+        if (p <= 0 || p >= 1) continue;
+        ctx.beginPath(); ctx.arc(bx + 18 + p * (16 + i * 4), by - 40 - Math.sin(p * Math.PI * 0.8) * 22 + p * 26, 4.2 - i * 0.4, 0, 7); ctx.fillStyle = RED; ctx.fill(); ctx.stroke();
+      }
+    };
+    /** Someone standing in it. Once the red is drawn, what's above it is drawn again. */
+    const standers = [
+      { x: 6.4, y: 1.5, draw: () => {
+        const pose: Pose = { ...idle(t, 1), ...mood(1, { mood: t < POURS ? "sad" : "shock", gaze: -0.5 }) };
+        const hop = quake + (pose.hop ?? 0);
+        s.person(6.4, 1.5, TEAM[0], { ...pose, hop, arms: [0.93, 0.93] });
+        const [x, y] = s.at(6.4, 1.5, hop);
+        rect(ctx, x - 11, y - 47.5, 22, 3.2, STEEL); rect(ctx, x - 11, y - 50.5, 22, 3, "#8aa0ac");
+      } },
+      { x: you.x, y: you.y, draw: () => { s.person(you.x, you.y, YOU, yours); pail(); } },
+    ];
+    const deskUp = afloat(0.62, 3);
+    const lift = () => s.raised(deskUp, () => { for (const [x, y] of [[1, 1.3], [2.88, 1.3], [1, 2.18], [2.88, 2.18]] as const) s.box(x, y, 0, 0.12, 0.12, 0.75, shade(WOOD, -0.3)); });
+    for (const { at, x, y } of COINS) if (t > at && (wet || t < at + 9)) coin(x, y, Math.max(0.02, depth(at) - (t - at) * 1.6));
+    if (wet) { lift(); for (const p of standers) p.draw(); }
+
+    // The red itself: the faces we can see into, then the top, drawing in towards the drain as the last of it goes.
+    if (wet) {
+      const last = clamp(deep / 0.14), sides = last >= 1;
+      const ripple = (k: number) => deep + Math.sin(k * 2.4 + t * 3) * 0.025 * last;
+      const rim = Array.from({ length: 72 }, (_, i): [number, number, number] => {
+        const a = (i / 72) * Math.PI * 2, [c, n] = [Math.cos(a), Math.sin(a)];
+        const wall = Math.min(c > 0 ? (W - DRAIN.x) / c : c < 0 ? DRAIN.x / -c : 99, n > 0 ? (D - DRAIN.y) / n : n < 0 ? DRAIN.y / -n : 99);
+        const r = sides ? wall : Math.min(wall, 5.4 * last + Math.sin(a * 5 + t * 4) * 0.12 * last);
+        return [DRAIN.x + c * r, DRAIN.y + n * r, deep];
+      });
+      s.fade(0.84, () => {
+        if (sides) {
+          const across = Array.from({ length: 25 }, (_, i) => i / 24);
+          s.poly([...across.map((p): [number, number, number] => [p * W, D, ripple(p * W)]), [W, D, 0], [0, D, 0]], shade(RED, -0.12), null);
+          s.poly([...across.map((p): [number, number, number] => [W, p * D, ripple(W - D + p * D)]), [W, D, 0], [W, 0, 0]], shade(RED, -0.3), null);
+          s.poly([[0, 0, deep], [W, 0, deep], ...across.map((p): [number, number, number] => [W, p * D, ripple(W - D + p * D)]), ...across.map((p): [number, number, number] => [W - p * W, D, ripple(W - p * W)])], "#dc4540", shade(RED, -0.4));
+        } else s.poly(rim, "#dc4540", shade(RED, -0.4));
+      });
+      // Light on the ripples, then the swirl.
+      ctx.save();
+      s.fade(0.5 * last, () => {
+        for (let i = 0; i < 16; i++) s.on("top", 0.5 + noise(i + 4) * 6.6, 0.5 + noise(i + 30) * 5, deep, (c) => {
+          const long = 7 + 5 * Math.sin(t * 1.6 + i * 2); c.strokeStyle = "#ffb3a6"; c.beginPath(); c.moveTo(-long, long * 0.2); c.quadraticCurveTo(0, -3, long, -long * 0.2); c.stroke();
+        });
+      });
+      s.fade(swirl, () => s.on("top", DRAIN.x, DRAIN.y, deep, (c) => {
+        c.strokeStyle = "#8c1b1e";
+        for (let arm = 0; arm < 3; arm++) {
+          c.lineWidth = 2.4; c.beginPath();
+          for (let k = 0; k <= 26; k++) { const r = (5 + k * 1.55) * Math.min(1, last + 0.2), a = arm * 2.094 + t * 7.5 - k * 0.14; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+          c.stroke();
+        }
+        c.beginPath(); c.arc(0, 0, 7, 0, 7); c.fillStyle = "#5f0f14"; c.fill();
+      }));
       ctx.restore();
-      s.glow(coin.x, coin.y, coin.z + 0.1, t > FLAT ? 30 : 22, "#ffe9a0", 0.55);
-      if (pounce >= 1) { ctx.beginPath(); ctx.ellipse(cx + 5, cy - 2, 4.2, 2, 0.25, 0, 7); ctx.fillStyle = shade(TABBY, 0.35); ctx.fill(); ctx.stroke(); }
+      for (const { at, x, y } of COINS) s.fade(during(t, at, at + 0.15, 0.15) * 0.9, () => s.on("top", x, y, depth(at), (c) => { c.save(); c.strokeStyle = "#ffd0c6"; c.beginPath(); c.arc(0, 0, 3 + (t - at) * 30, 0, 7); c.stroke(); c.restore(); }));
     }
-    plant(s, 8.2, 0.8, 1.1, 0, jolt(t, happy, 12) * 0.08);
+
+    // Everything above it or floating on it, from the back.
+    const things: [near: number, draw: () => void][] = standers.map(({ x, y, draw }) => [x + y, () => {
+      if (!wet) return draw();
+      const [sx, sy] = s.at(x, y, deep);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(sx - 200, sy - 300, 400, 300); ctx.ellipse(sx, sy, 9, 3, 0, 0, 7); ctx.clip();
+      draw();
+      ctx.restore();
+      s.fade(0.7 * clamp(deep * 4), () => { ctx.save(); ctx.strokeStyle = "#ffb3a6"; ctx.beginPath(); ctx.ellipse(sx, sy, 12 + Math.sin(t * 3 + x), 4.5, 0, 0.1, Math.PI - 0.1); ctx.stroke(); ctx.restore(); });
+    }]);
+    things.push([3.4, () => {
+      s.raised(deskUp, () => s.person(1.9, 1.15, TEAM[2], { sit: true, ...idle(t, 3), gaze: t < PLINK ? 0 : 0.5, droop: t < PLINK ? 0.3 : 0, ...mood(3, t > POURS ? { mood: "shock" } : {}), hop: 0 }));
+      if (!wet) lift();
+      s.raised(deskUp, () => { s.box(1, 1.3, 0.75, 2, 1, 0.1, WOOD); s.box(1.9, 1.85, 0.85, 0.9, 0.08, 0.5, STEEL); s.box(1.15, 1.7, 0.85, 0.22, 0.22, 0.24, OURS); });
+    }]);
+    // A rubber ring is no use for anything else, so there was never any doubt who would have it.
+    const ring = { x: 6.95 + Math.sin(t * 0.8) * 0.12 * clamp(deep), y: 4.75 + Math.cos(t * 0.7) * 0.15 * clamp(deep) };
+    things.push([ring.x + ring.y, () => s.raised(afloat(0.12, 5) + quake, () => {
+      const [x, y] = s.at(ring.x, ring.y, 0.18);
+      const tube = (from: number, to: number) => {
+        ctx.save(); ctx.lineCap = "butt"; const line = ctx.lineWidth;
+        ctx.beginPath(); ctx.ellipse(x, y, 15, 7, 0, from, to); ctx.lineWidth = 8 + line * 2; ctx.strokeStyle = INK; ctx.stroke();
+        for (let i = 0; i < 4; i++) { const [a, b] = [from + ((to - from) * i) / 4, from + ((to - from) * (i + 1)) / 4]; ctx.beginPath(); ctx.ellipse(x, y, 15, 7, 0, a, b); ctx.lineWidth = 8; ctx.strokeStyle = i % 2 ? PAPER : "#e9a23b"; ctx.stroke(); }
+        ctx.restore();
+      };
+      tube(Math.PI, Math.PI * 2);
+      s.person(ring.x, ring.y, TEAM[1], { sit: true, ...idle(t, 2), gaze: -0.6, asleep: t < DRY, droop: t < DRY ? 0.5 : 0, lean: t < DRY ? Math.sin(t * 1.3) * 0.07 : 0, ...mood(2, {}), hop: 0 });
+      tube(0, Math.PI);
+    })]);
+    things.push([8.2, () => s.raised(afloat(0.15, 7), () => plant(s, 7.3, 0.9, 1.05, 0, bob(4) * 4 + jolt(t, landed, 12) * 0.12))]);
+    // The captain goes round with the water, faster and faster, and steps off as if that had been the plan.
+    const stop = -2.5 + Math.min(t, DRY) * 0.35 + 6.2 * clamp((t - POURS) / (DRY - POURS)) ** 1.8, wide = 1.75 - 0.25 * ease(t, POURS, DRY - POURS);
+    const boat = { x: DRAIN.x + Math.cos(stop) * wide, y: DRAIN.y + Math.sin(stop) * wide, z: afloat(0.1, 9) + (wet ? 0 : quake) };
+    const sack = { x: 3.5, y: 4.75, w: 1.5, d: 0.85, h: 1.35 };
+    const walked = ease(t, BILLED - 0.55, 0.5), leapt = ease(t, PERCHED - 0.35, 0.35), aboard = walked <= 0;
+    things.push([boat.x + boat.y, () => {
+      const [x, y, r, z, h] = [boat.x, boat.y, 0.52, boat.z, 0.5];
+      s.poly([[x - r, y - r, z + h], [x + r, y - r, z + h], [x + r, y + r, z + h], [x - r, y + r, z + h]], shade(CARD, -0.45));
+      if (aboard) cat(s, x, y, TABBY, t, { size: 1.15, z: z + 0.25, gaze: nervy ? -0.5 : Math.sin(stop) * 0.9, blink: t > 4.6 && t < 4.8 });
+      s.poly([[x - r, y + r, z], [x + r, y + r, z], [x + r, y + r, z + h], [x - r, y + r, z + h]], shade(CARD, -0.14));
+      s.poly([[x + r, y - r, z], [x + r, y + r, z], [x + r, y + r, z + h], [x + r, y - r, z + h]], shade(CARD, -0.32));
+      s.on("left", x - r, y + r, z + h, (c) => pawPrint(c, 13.5, 7, 3.6, INK));
+    }]);
+    things.push([sack.x + sack.y + 1.6, () => {
+      s.drop(t, SACK, (z) => {
+        const flat = Math.abs(jolt(t, landed, 20)) * 0.25, h = sack.h - flat;
+        s.box(sack.x, sack.y, z, sack.w, sack.d, h, "#e3b04b");
+        s.on("left", sack.x, sack.y + sack.d, z + h, (c) => {
+          rect(c, 0, 0, sack.w * UNIT, 4, "#c8475a");
+          c.fillStyle = INK; c.font = "800 9.5px Archivo, sans-serif"; c.textAlign = "center";
+          c.fillText("CAT", sack.w * UNIT / 2, 14); c.fillText("FOOD", sack.w * UNIT / 2, 23); pawPrint(c, sack.w * UNIT / 2, 29, 3.4, INK);
+        });
+      });
+      if (!aboard) {
+        const foot = { x: sack.x + sack.w + 0.5, y: sack.y + 0.5 }, top = { x: sack.x + sack.w / 2, y: sack.y + sack.d / 2 };
+        const way = (a: "x" | "y") => boat[a] + (foot[a] - boat[a]) * walked + (top[a] - foot[a]) * leapt;
+        cat(s, way("x"), way("y"), TABBY, t, { size: 1.3, z: sack.h * leapt + Math.sin(leapt * Math.PI) * 0.5, gaze: leapt < 1 ? -1 : 0, ...(leapt < 1 ? { walk: t * 14 } : { blink: t > 6.6 && t < 6.8 }) });
+      }
+    }]);
+    for (const [, draw] of things.sort(([a], [b]) => a - b)) draw();
+    for (const { at, x, y } of COINS) if (t > at - 0.4 && t <= at) coin(x, y, depth(at) + 6.5 * (1 - falls(at)), Math.abs(Math.cos(t * 16 + x)));
+    s.glow(DRAIN.x, DRAIN.y, 0.3, 120, "#ffe9a0", 0.3 * ease(t, DRY - 0.2, 0.5));
+    s.say(ring.x, ring.y, "Still black!", spring(t, BILLED + 0.2, 0.3), 1.85, 1.25, 12);
   },
 };
 
