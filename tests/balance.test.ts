@@ -1,7 +1,7 @@
 /** Balance checks on the game as it was before 2023: architectures, money, rounds, machines and research. The rest are in balance-late.test.ts and balance-contracts.test.ts, so that all three can run at once. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { CONFIG, EARLY_TECHNIQUE_IDS, MODALITIES, PRODUCT_IDS, SCORES_TO_BEAT, TECHNIQUES } from "../src/sim/config.ts";
 import { apply, betsCompany, finishedTechniques, freeCompute, inShortage, machinesWouldSave, modalityOf, newGame, rentFor, sizeOf } from "../src/sim/game.ts";
 import type { Action, Game } from "../src/sim/game.ts";
 import { yearOf } from "../src/sim/words.ts";
@@ -12,7 +12,7 @@ import { player, playThrough, resultsOf } from "./scripted.ts";
 const { run, median } = await resultsOf([
   "Only consults", "Ordinary play", "sells in both markets", "Trusts cheap experiments", "Always picks Attention", "Experiments at two sizes", "Knows the answer",
   "raises only once", "raises a third round", "kills poor runs", "buys machines", "buys machines in 2017", "bets everything when money is short", "only retrains",
-  ...TECHNIQUE_IDS.map((id) => `researches ${TECHNIQUES[id].name.toLowerCase()} first`),
+  ...EARLY_TECHNIQUE_IDS.map((id) => `researches ${TECHNIQUES[id].name.toLowerCase()} first`),
 ]);
 
 test("a game played by the same actions is the same to the end of 2024 as when it ended then", () => {
@@ -245,7 +245,7 @@ test("the scores quoted on the end screen are still about right", () => {
 
 test("research is worth doing, and starting with the wrong technique isn't ruinous", () => {
   assert.ok(median("Experiments at two sizes") > median("only retrains") * 1.2, "researching should beat only retraining");
-  const firsts = TECHNIQUE_IDS.map((id) => median(`researches ${TECHNIQUES[id].name.toLowerCase()} first`));
+  const firsts = EARLY_TECHNIQUE_IDS.map((id) => median(`researches ${TECHNIQUES[id].name.toLowerCase()} first`));
   assert.ok(Math.max(...firsts) <= 1.25 * Math.min(...firsts), `medians within 25%: ${firsts}`);
 });
 
@@ -269,7 +269,7 @@ test("the players that play the whole game use research, products, updates and r
       lasted++;
       assert.ok(t.g.products.length > 1, `${name} should end seed ${seed} with several products`);
     }
-    assert.deepEqual([...used].sort(), ["high effort", ...TECHNIQUE_IDS].sort(), name);
+    assert.deepEqual([...used].sort(), ["high effort", ...EARLY_TECHNIQUE_IDS].sort(), name);
     assert.deepEqual([...sold].sort(), [...products].sort(), name);
     assert.ok(updates > 0, `${name} should update a model`);
     assert.ok(lasted > 40, `${name} should last: ${lasted} of 50`);
@@ -279,7 +279,7 @@ test("the players that play the whole game use research, products, updates and r
 test("the player with a set order of research leaves no technique out of it", () => {
   const finished = new Set<string>();
   for (let seed = 0; seed < 10; seed++) for (const id of finishedTechniques(playThrough("researches in the best set order", seed).g)) finished.add(id);
-  assert.deepEqual([...finished].sort(), [...TECHNIQUE_IDS].sort());
+  assert.deepEqual([...finished].sort(), [...EARLY_TECHNIQUE_IDS].sort());
 });
 
 // The longer game leaves time to finish everything in the end, so it's putting one off that counts.

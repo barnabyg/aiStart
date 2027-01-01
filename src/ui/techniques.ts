@@ -2,9 +2,9 @@
  * How techniques are described and drawn. Like the evidence board, it uses only what the player
  * has been told: readings and progress, never a hidden strength.
  */
-import { CONFIG as C, isCompanyWide, NEEDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import { CONFIG as C, EARLY_TECHNIQUE_IDS, isCompanyWide, NEEDS, PRODUCTS, STRENGTHS, TECHNIQUES } from "../sim/config.ts";
 import type { CompanyWide, ProductId, TechniqueId } from "../sim/config.ts";
-import { baseServingCost, bestModel, estimate, fullShare, isFinished, latestReading, openProducts, projectOf, rivalsHave, runsFurther, runsFurtherAt, servingCostAt } from "../sim/game.ts";
+import { baseServingCost, bestModel, carriesOver, carriesOverAt, estimate, fullShare, isFinished, latestReading, openProducts, openTechniques, projectOf, rivalsHave, runsFurther, runsFurtherAt, seenFoundations, servingCostAt } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { listed, percent, pips, quarterName, score } from "./format.ts";
@@ -44,6 +44,14 @@ const COMPANY_WIDE: Record<CompanyWide, {
     brings: "It then works for every experiment and run you start, straight away.",
     brought: (g) => `Every experiment and run now goes ${percent(runsFurther(g))} further.`,
   },
+  shared: {
+    does: (g) => (isFinished(g, "shared") ? `Products beyond text gain ${percent(carriesOver(g))} of what text's techniques are worth.` : "Carries text's techniques over to products beyond text."),
+    at: carriesOverAt,
+    means: (figure) => `, which would carry over about ${figure} of what text's techniques are worth`,
+    could: (g, breakthrough, solid, deadEnd) => `Gives products beyond text a share of the ${score(seenFoundations(g))} points your text model's techniques seem to be worth, leaving out reasoning effort: ${breakthrough} for a breakthrough, ${solid} for a solid technique, ${deadEnd} for a dead end.`,
+    brings: "It then works straight away.",
+    brought: (g) => `Products beyond text now gain ${percent(carriesOver(g))} of what the techniques in your best text model are worth: ${score(carriesOver(g) * seenFoundations(g))} points, going by what you know.`,
+  },
 };
 
 /** Which products a technique helps and by how much, as in "Full: Chat. Half: API.", or what it does for the whole company. */
@@ -61,9 +69,12 @@ export function neededLine(g: Game, t: TechniqueId): string {
 }
 
 /** What the player is told about how strengths are dealt. */
-export const dealLine = () => {
+export const dealLine = (g: Game) => {
   const { breakthrough, solid, deadEnd } = STRENGTHS;
-  return `Of ${inWords(TECHNIQUE_IDS.length)} techniques, ${inWords(breakthrough.count)} is a breakthrough (${breakthrough.points} points), ${inWords(deadEnd.count)} a dead end (${deadEnd.points}) and ${inWords(solid.count)} are solid (${solid.points}).`;
+  const [one, bad, rest] = [breakthrough, deadEnd, solid].map(({ count }) => inWords(count));
+  // By the time there's a seventh, the board has less room.
+  if (openTechniques(g).includes("shared")) return `Of the first ${inWords(EARLY_TECHNIQUE_IDS.length)}, ${one} is a breakthrough (${breakthrough.points}), ${bad} a dead end (${deadEnd.points}), ${rest} solid (${solid.points}). Shared foundations could be any.`;
+  return `Of ${inWords(EARLY_TECHNIQUE_IDS.length)} techniques, ${one} is a breakthrough (${breakthrough.points} points), ${bad} a dead end (${deadEnd.points}) and ${rest} are solid (${solid.points}).`;
 };
 
 /** What the player now pays to serve customers, before anything a product adds of its own. */
@@ -134,21 +145,21 @@ export function techniqueBoard(g: Game): string {
         style="left:${at(r.value - r.margin)}%;width:${at(r.value + r.margin) - at(r.value - r.margin)}%"><i style="left:${((at(r.value) - at(r.value - r.margin)) / (at(r.value + r.margin) - at(r.value - r.margin))) * 100}%"></i></span>`;
     });
     const unknown = `${name}: no reading yet, so it counts as solid`;
-    // A finished technique has a status in place of its progress, as six rows need the room.
+    // A finished technique has a status in place of its progress, as the rows need the room.
     return `<li><div class="about"><p><b>${name}</b>${isFinished(g, t) ? "" : progress(g, t)}<small>${status(g, t)}</small></p><small class="helps">${helpsLine(g, t)} ${neededLine(g, t)}</small></div>
       <div class="scale">${lines}${marks.join("") || `<span class="unknown" tabindex="0" role="img" aria-label="${unknown}" data-tip="${unknown}" style="left:${at(STRENGTHS.solid.points)}%">?</span>`}</div></li>`;
   };
   const labels = Object.values(STRENGTHS).map(({ points }) => `<span style="left:${at(points)}%">${points}</span>`).join("");
-  return `<div class="techniques"><div class="key"><p>${dealLine()}</p><div class="scale" aria-hidden="true">${labels}</div></div>
-    <ul>${TECHNIQUE_IDS.map(row).join("")}</ul></div>`;
+  return `<div class="techniques"><div class="key"><p>${dealLine(g)}</p><div class="scale" aria-hidden="true">${labels}</div></div>
+    <ul>${openTechniques(g).map(row).join("")}</ul></div>`;
 }
 
-const STRENGTH_WORDS = { breakthrough: "The breakthrough", solid: "Solid", deadEnd: "The dead end" };
+const STRENGTH_WORDS = { breakthrough: "breakthrough", solid: "Solid", deadEnd: "dead end" };
 
 /** What each technique was really worth. Only for when the game is over. */
 export const techniqueTruths = (g: Game) =>
-  TECHNIQUE_IDS.map((t) => {
+  openTechniques(g).map((t) => {
     const strength = g.secret.strengths[t];
     const latest = latestReading(g, t);
-    return `<div><dt>${TECHNIQUES[t].name}</dt><dd>${STRENGTH_WORDS[strength]}, at ${STRENGTHS[strength].points}. ${latest ? `You read ${reading(latest)}` : "You never looked"}.</dd></div>`;
+    return `<div><dt>${TECHNIQUES[t].name}</dt><dd>${strength === "solid" ? "" : t === "shared" ? "A " : "The "}${STRENGTH_WORDS[strength]}, at ${STRENGTHS[strength].points}. ${latest ? `You read ${reading(latest)}` : "You never looked"}.</dd></div>`;
   }).join("");

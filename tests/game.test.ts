@@ -1,18 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { CONFIG as C, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
+import { CONFIG as C, EARLY_TECHNIQUE_IDS, FAMILIES, MODALITIES, MODALITY_IDS, PRODUCTS, PROFILES, TECHNIQUE_IDS, TECHNIQUES } from "../src/sim/config.ts";
 import {
   centresAtWork, clustersAtWork, orderBetsCompany,
   anotherCentreWould, whenBuilt, machinesGave, rentLimit,
   anotherWouldSave, anotherWouldServe, apply, bestModel, boardTargetIfRaised, betsCompany, betterOnRun, blocked, burn, climb, clusterPrice, computePrice, consultIncome, dealDates, dealOnOffer, stakeAfterDeal, effectiveSize, engineerBoost, estimate, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, inShortage, likelyScore, machineCompute, machinesBusy, machinesWouldSave, maxRaise, modelFor, needFor, contractsIn, offerNow, poolLeft, promised, shortfall, signingMakes, wouldBreak,
   boughtCustomers, centreWillGive, chipsComing, chipsIn, chipsWould, headquartersCost, newClusterGives, ifBought, sellerWaiting, stagesOpen, moreToLaunch, newGame, nextProject, pastItsUse, productRevenue, projectOf, quality, quarterFocus, quarterRevenue, rentFor, resalePrice, rivalQuality, roundClosed, runsFurtherAt, runway, servingCost, servingCostAt, shortageSoFar, sizeFor, spareEngineers, spikeChance, spreadThin, trueCapability, unsold, valuation,
+  openTechniques,
 } from "../src/sim/game.ts";
-import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
+import { adoptionHeadline, AGENTS_ARRIVE, limitHeadline, openingHeadline, RIVALS, SHARED_OPENS, SHORTAGE_ENDS, SHORTAGE_STARTS } from "../src/sim/headlines.ts";
 import { quarterName } from "../src/sim/words.ts";
 import { engineersLine } from "../src/ui/engineers.ts";
-import type { Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
-import type { Action, Contract, Evidence, Game } from "../src/sim/game.ts";
+import type { EarlyTechniqueId, Family, Modality, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
+import type { Action, Contract, Evidence, Game, Model } from "../src/sim/game.ts";
 
 const play = (g: Game, ...actions: Action[]) => actions.reduce(apply, g);
 const end: Action = { type: "endQuarter" };
@@ -2204,8 +2205,8 @@ test("strengths are one breakthrough, one dead end and four solid, and any techn
   const extremes = { breakthrough: new Set<string>(), deadEnd: new Set<string>() };
   for (let seed = 0; seed < 200; seed++) {
     const { strengths } = newGame(seed).secret;
-    assert.deepEqual(TECHNIQUE_IDS.map((t) => strengths[t]).sort(), ["breakthrough", "deadEnd", "solid", "solid", "solid", "solid"]);
-    for (const kind of ["breakthrough", "deadEnd"] as const) extremes[kind].add(TECHNIQUE_IDS.find((t) => strengths[t] === kind)!);
+    assert.deepEqual(EARLY_TECHNIQUE_IDS.map((t) => strengths[t]).sort(), ["breakthrough", "deadEnd", "solid", "solid", "solid", "solid"]);
+    for (const kind of ["breakthrough", "deadEnd"] as const) extremes[kind].add(EARLY_TECHNIQUE_IDS.find((t) => strengths[t] === kind)!);
   }
   assert.deepEqual([extremes.breakthrough.size, extremes.deadEnd.size], [6, 6]);
 });
@@ -2353,7 +2354,7 @@ test("until the end, a hidden strength changes nothing a player can see except r
 
 test("research is past its use once every technique is finished", () => {
   let g: Game = { ...newGame(1), cash: 1e5 };
-  for (const technique of TECHNIQUE_IDS) {
+  for (const technique of EARLY_TECHNIQUE_IDS) {
     assert.equal(pastItsUse(g, "research"), false);
     g = apply(finish(g, technique), end);
   }
@@ -2490,7 +2491,7 @@ test("the coding products sell to Enterprise and Consumer, with 0.4 of the API's
 });
 
 test("each coding product gets its share of every technique in the game", () => {
-  const shares = { feedback: [0, 0.5], context: [1, 0.5], reasoning: [1, 0.5], tools: [0.5, 1], serving: [0, 0], training: [0, 0] } as const;
+  const shares = { feedback: [0, 0.5], context: [1, 0.5], reasoning: [1, 0.5], tools: [0.5, 1], serving: [0, 0], training: [0, 0], shared: [0, 0] } as const;
   const sells = (id: ProductId, points: number, ...techniques: TechniqueId[]) => {
     const g = withStrengths(withModels([30, "tools", ...techniques]), { tools: "deadEnd", ...Object.fromEntries(techniques.map((t) => [t, "breakthrough"])) });
     g.secret.capabilities = [20 + points];
@@ -2521,17 +2522,17 @@ test("both products in a market rise when it takes off, and neither in the other
 });
 
 test("rivals adopt every technique at its own random quarter from Q2 2018 to Q4 2020", () => {
-  const seen = Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, new Set<number>()])) as Record<TechniqueId, Set<number>>;
+  const seen = Object.fromEntries(EARLY_TECHNIQUE_IDS.map((t) => [t, new Set<number>()])) as Record<EarlyTechniqueId, Set<number>>;
   for (let seed = 0; seed < 300; seed++) {
     const { adoptions } = newGame(seed).secret;
-    for (const t of TECHNIQUE_IDS) seen[t].add(adoptions[t]);
+    for (const t of EARLY_TECHNIQUE_IDS) seen[t].add(adoptions[t]);
   }
-  for (const t of TECHNIQUE_IDS) assert.deepEqual([...seen[t]].sort((a, b) => a - b), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], t);
+  for (const t of EARLY_TECHNIQUE_IDS) assert.deepEqual([...seen[t]].sort((a, b) => a - b), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], t);
 });
 
 /** The same game with rivals adopting only the given techniques, at the given quarters. */
-const withAdoptions = (g: Game, adoptions: Partial<Record<TechniqueId, number>>): Game => {
-  const never = Object.fromEntries(TECHNIQUE_IDS.map((t) => [t, 99])) as Record<TechniqueId, number>;
+const withAdoptions = (g: Game, adoptions: Partial<Record<EarlyTechniqueId, number>>): Game => {
+  const never = Object.fromEntries(EARLY_TECHNIQUE_IDS.map((t) => [t, 99])) as Record<EarlyTechniqueId, number>;
   return { ...g, secret: { ...g.secret, adoptions: { ...never, ...adoptions } } };
 };
 
@@ -2539,7 +2540,7 @@ test("a headline names each technique the quarter rivals adopt it", () => {
   const dates = { feedback: 6, context: 8, reasoning: 7, tools: 9, serving: 8, training: 10 };
   let g: Game = withAdoptions({ ...newGame(1), cash: 1e5 }, dates);
   while (g.quarter < 16) g = apply(g, end);
-  for (const t of TECHNIQUE_IDS) {
+  for (const t of EARLY_TECHNIQUE_IDS) {
     const naming = g.headlines.filter((h) => h.text.toLowerCase().includes(TECHNIQUES[t].name.toLowerCase()));
     assert.deepEqual(naming.map((h) => h.quarter), [dates[t]], t);
   }
@@ -2555,7 +2556,7 @@ test("adoption leaves the game's own dice and its other headlines as they were",
     let g: Game = { ...newGame(seed), cash: 1e5 };
     while (g.quarter < 16) g = apply(g, end);
     assert.equal(g.rng, dice);
-    const announced = [...TECHNIQUE_IDS.map(adoptionHeadline), SHORTAGE_STARTS, SHORTAGE_ENDS];
+    const announced = [...EARLY_TECHNIQUE_IDS.map(adoptionHeadline), SHORTAGE_STARTS, SHORTAGE_ENDS];
     assert.equal(g.headlines.find((h) => h.quarter === 16 && !announced.includes(h.text))!.text, last);
   }
 });
@@ -2567,7 +2568,7 @@ test("no headline is told twice in a game, whichever lab it's about and however 
     const told = g.headlines.map((h) => RIVALS.reduce((text, r) => text.replace(r, "A lab"), h.text));
     const openings = Object.values(MODALITIES).filter((m) => m.opens > 1).length;
     // The last four are the start and the end of the shortage, the limit on renting and the arrival of agents.
-    assert.equal(told.length, C.quarters + TECHNIQUE_IDS.length + openings + 4);
+    assert.equal(told.length, C.quarters + EARLY_TECHNIQUE_IDS.length + openings + 5);
     assert.equal(new Set(told).size, told.length, `seed ${seed}, ${quarters} quarters`);
   });
 });
@@ -2582,7 +2583,7 @@ test("once rivals have a technique, each product's best rival gains half of what
   for (const technique of ["feedback", "context"] as const) {
     for (const id of ["api", "chat"] as const) {
       for (const [i, strength] of strengths.entries()) {
-        const sells = (capability: number, adoptions: Partial<Record<TechniqueId, number>>) => {
+        const sells = (capability: number, adoptions: Partial<Record<EarlyTechniqueId, number>>) => {
           const g = withStrengths(withAdoptions({ ...withModel(capability), quarter: 5 }, adoptions), { [technique]: strength });
           return quarterRevenue(play(g, end, { type: "launch", product: id }));
         };
@@ -2631,7 +2632,7 @@ test("on screen, a rival's technique counts at the player's latest reading, or a
 });
 
 test("nothing a player can see gives away which techniques rivals will adopt next, or when", () => {
-  const seen = (adoptions: Partial<Record<TechniqueId, number>>) => {
+  const seen = (adoptions: Partial<Record<EarlyTechniqueId, number>>) => {
     const g = play(withAdoptions({ ...withModel(30), quarter: 5, cash: 1e5 }, adoptions), { type: "launch", product: "chat" }, end, end);
     const { secret: _, ...shown } = g;
     return { ...shown, rivals: rivalQuality(g, "chat"), next: blocked(g, research("context")) };
@@ -3081,8 +3082,66 @@ test("on screen the lift goes by the image model's benchmark score, while sales 
   near(unlucky.sold, lifted.sold);
 });
 
-test("of the techniques, only efficient serving and efficient training do anything for the image generator", () => {
-  const known: Game = { ...withStrengths(withImages(null), { serving: "breakthrough" }), cash: 1e5, focus: 20, projects: TECHNIQUE_IDS.map((technique) => ({ technique, steps: 3, readings: [], worked: 0 })) };
+/** A company with an image model and a text model that has these techniques, all of them solid, and shared foundations of some strength finished or not. */
+function sharing(strength: Strength | null, ...techniques: TechniqueId[]): Game {
+  const g = withImages(40);
+  const text = { modality: "text", family: "Attention", score: 90, margin: 2, quarter: 1, techniques } satisfies Model;
+  return {
+    ...g, cash: 1e5, models: [...g.models, text], projects: strength ? [{ technique: "shared", steps: 3, readings: [], worked: 0 }] : [],
+    secret: {
+      ...g.secret, capabilities: [...g.secret.capabilities, 90],
+      strengths: { feedback: "solid", context: "solid", tools: "solid", reasoning: "solid", serving: "solid", training: "solid", shared: strength ?? "solid" },
+    },
+  };
+}
+
+test("shared foundations gives products beyond text a share of what the techniques in the best text model are worth", () => {
+  const image = (g: Game) => quality(g, "image")!;
+  const without = image(sharing(null, "feedback", "context"));
+  for (const [strength, share] of [["breakthrough", 0.8], ["solid", 0.4], ["deadEnd", 0.05]] as const) near(image(sharing(strength, "feedback", "context")), without + share * 10);
+  near(image(sharing("solid", "feedback", "context", "tools")), without + 0.4 * 15);
+  near(image(sharing("solid", "feedback", "reasoning")), without + 0.4 * 5);
+  near(image(sharing("solid")), without);
+  assert.equal(quality(sharing("breakthrough", "feedback"), "chat"), quality(sharing(null, "feedback"), "chat"), "text's own products gain nothing from it");
+  const started: Game = { ...sharing("breakthrough", "feedback"), projects: [{ technique: "shared", steps: 2, readings: [], worked: 0 }] };
+  near(image(started), without);
+});
+
+test("what shared foundations adds to sales goes by what text's techniques are really worth, and what's shown by their readings", () => {
+  const sells = (g: Game) => quarterRevenue(apply(g, launch("image")));
+  const solid = sharing("breakthrough", "feedback"), strong = withStrengths(solid, { feedback: "breakthrough" });
+  assert.ok(sells(solid) > sells(sharing(null, "feedback")));
+  assert.ok(sells(strong) > sells(solid));
+  assert.equal(quality(strong, "image"), quality(solid, "image"), "no reading says so");
+});
+
+test("shared foundations opens in Q1 2022 at $2M a step, and rivals never have it", () => {
+  const early = { ...newGame(1), cash: 1e5, quarter: C.sharedFrom - 1 };
+  assert.ok(!openTechniques(early).includes("shared"));
+  assert.equal(blocked(early, research("shared")), "Nobody can research shared foundations yet.");
+  const opened = apply(early, end);
+  assert.equal(quarterName(opened.quarter), "Q1 2022");
+  assert.equal(opened.headlines.filter((h) => h.text === SHARED_OPENS).length, 1);
+  near(opened.cash - apply(opened, research("shared")).cash, 2000);
+  let g = opened;
+  while (!g.outcome) g = apply({ ...g, cash: 1e5 }, end);
+  assert.ok(!g.rivalTechniques.includes("shared"));
+});
+
+test("someone who has finished everything else has research to do again once shared foundations opens", () => {
+  const all = { ...knowing(newGame(1), ...EARLY_TECHNIQUE_IDS), cash: 1e5 };
+  assert.ok(pastItsUse({ ...all, quarter: C.sharedFrom - 1 }, "research"));
+  assert.ok(!pastItsUse({ ...all, quarter: C.sharedFrom }, "research"));
+});
+
+test("shared foundations is as likely to be any strength, whatever the others are", () => {
+  const count = { breakthrough: 0, solid: 0, deadEnd: 0 };
+  for (let seed = 0; seed < 3000; seed++) count[newGame(seed).secret.strengths.shared]++;
+  for (const n of Object.values(count)) assert.ok(Math.abs(n / 3000 - 1 / 3) < 0.04, `${n} of 3,000`);
+});
+
+test("of the techniques there are from the start, only efficient serving and efficient training do anything for the image generator", () => {
+  const known: Game = { ...withStrengths(withImages(null), { serving: "breakthrough" }), cash: 1e5, focus: 20, projects: EARLY_TECHNIQUE_IDS.map((technique) => ({ technique, steps: 3, readings: [], worked: 0 })) };
   let g = apply(known, imageTrain);
   assert.deepEqual(g.run!.techniques, []);
   while (g.run) g = apply(g, { type: g.run.spike ? "rollBack" : "continue" });

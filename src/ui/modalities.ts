@@ -2,9 +2,9 @@
  * How the kinds of model are described once there's more than one. While text is the only one that has
  * opened, nothing here names it. Only `profileTruths` tells the player anything hidden, for when the game is over.
  */
-import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS } from "../sim/config.ts";
+import { CONFIG as C, FAMILIES, MODALITIES, PRODUCTS, TECHNIQUES } from "../sim/config.ts";
 import type { Family, Modality, ModalitySettings, ProductId, Profile } from "../sim/config.ts";
-import { bestModel, effectiveSize, frontierAt, headquartersBoost, matchesRival, modalityOf, openModalities, openProducts, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
+import { bestModel, effectiveSize, frontierAt, headquartersBoost, matchesRival, modalityOf, openModalities, openProducts, openTechniques, runsFurther, soldModalities, spreadThin } from "../sim/game.ts";
 import type { Game } from "../sim/game.ts";
 import { inWords } from "../sim/words.ts";
 import { compute, listed, score } from "./format.ts";
@@ -94,11 +94,12 @@ export function rivalGains(g: Game): string {
   return `+${MODALITIES.text.frontierGrowth}${[...others].map(([growth, names]) => `, or +${growth} on ${listed(names)}`).join("")}`;
 }
 
-/** What to announce when a quarter opens a modality or lets agents be sold, or an empty string if it does neither. */
+/** What to announce when a quarter opens a modality or a technique, or lets agents be sold, or an empty string if it does none of those. */
 export function openingNews(before: Game, after: Game): string {
   const fresh = openModalities(after).filter((m) => !openModalities(before).includes(m));
   if (openProducts(after).includes("agents") && !openProducts(before).includes("agents")) return "You can now sell agents, which do whole jobs by themselves. Launch says what they need.";
-  return fresh.length ? `You can now work on ${listed(fresh.map(named))}. What you know about text may not hold there.` : "";
+  const technique = openTechniques(after).filter((t) => !openTechniques(before).includes(t)).map((t) => `You can now research ${TECHNIQUES[t].name.toLowerCase()}.`);
+  return [...(fresh.length ? [`You can now work on ${listed(fresh.map(named))}. What you know about text may not hold there.`] : []), ...technique].join(" ");
 }
 
 const PROFILE_WORDS: Record<Profile, string> = {

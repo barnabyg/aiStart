@@ -1,5 +1,5 @@
 import { CONFIG as C } from "./config.ts";
-import type { Modality, TechniqueId } from "./config.ts";
+import type { EarlyTechniqueId, Modality } from "./config.ts";
 import type { Rng } from "./rng.ts";
 import { compute, quarterName } from "./words.ts";
 
@@ -70,7 +70,7 @@ export function headlineFor(quarter: number, rng: Rng, before: readonly string[]
  * What the news says when rivals adopt a technique. Each names it and says that everyone has it,
  * but never how strong it is or what they might pick up next.
  */
-const ADOPTIONS: Record<TechniqueId, string> = {
+const ADOPTIONS: Record<EarlyTechniqueId, string> = {
   feedback: "Rival labs are all learning from feedback. Strangers are paid to say 'good answer'.",
   context: "Every rival lab now offers longer context. The announcements are longer too.",
   reasoning: "Rival labs all add reasoning effort. Their models now say 'hmm' first.",
@@ -79,7 +79,7 @@ const ADOPTIONS: Record<TechniqueId, string> = {
   training: "Rival labs all take up efficient training. Each says it had the idea first, in the shower.",
 };
 
-export const adoptionHeadline = (technique: TechniqueId) => ADOPTIONS[technique];
+export const adoptionHeadline = (technique: EarlyTechniqueId) => ADOPTIONS[technique];
 
 /** What the news says when a modality opens. Text was there from the start. It says nothing of which architecture suits it. */
 const OPENINGS: Record<Exclude<Modality, "text">, string> = {
@@ -87,6 +87,9 @@ const OPENINGS: Record<Exclude<Modality, "text">, string> = {
   audio: "Models can now talk, and rival labs have all begun. Theirs pause for breath, which they don't need.",
   video: "Models can now make films, and rival labs have all begun. In every one of them, somebody walks through a door that isn't there.",
 };
+
+/** What it says when shared foundations can first be researched. */
+export const SHARED_OPENS = "Researchers think shared foundations could let one model's reading help another to draw. Nobody has shown it yet, but the slides are lovely.";
 
 /** What it says when agents can first be sold. */
 export const AGENTS_ARRIVE = "Models can now do whole jobs by themselves, and rival labs all sell agents. One was asked to tidy a calendar, and has cancelled Tuesday.";

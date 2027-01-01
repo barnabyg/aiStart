@@ -2,8 +2,8 @@
  * Scripted players for balance checks. They see only what a human sees; the exception is
  * the oracle, which is told the scaling family and marks the ceiling on good play.
  */
-import { CHIP_DESIGNS, CONFIG as C, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUE_IDS, TECHNIQUES } from "./config.ts";
-import type { ChipDesign, CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId } from "./config.ts";
+import { CHIP_DESIGNS, CONFIG as C, EARLY_TECHNIQUE_IDS, FAMILIES, isCompanyWide, MARKETS, NEEDS, PRODUCT_IDS, PRODUCTS, STRENGTHS, TECHNIQUES } from "./config.ts";
+import type { ChipDesign, CompanyWide, Family, Market, Modality, ProductId, Strength, TechniqueId, EarlyTechniqueId } from "./config.ts";
 import {
   apply, appetite, arrivedCentres, baseServingCost, bestModel, betterOnRun, blocked, boardSales, burn, centrePrice, centreResale, centreUpkeep, clusterPrice, comingCentres, computePrice, consultFee, contractsIn, dealCompute, dealGave, effectiveSize, engineerBoost, everSold, feesPaid, finalScore, finishedTechniques, FOCUS_COST, freeCompute, frontierAt, fullShare,
   halfPrice, inShortage, isFinished, limited, machineCompute, machinesUnusable, marketSize, matchesRival, maxRaise, missingFor, modalityOf, modelTechniques, needFor, newGame, nextStage, nextToSell, noSigning, offerNow, onSale, openModalities, poolLeft, projectLimit, projectOf, promised, quality, rentFor, rentLimit, resalePrice, rivalQuality, runsFurtherAt, sellerWaiting, runway, servingCost, servingCostAt,
@@ -118,24 +118,24 @@ function income(g: Game, id: ProductId): number {
   return size * shareAt(quality(g, id)! - rivalQuality(g, id)) * (1 - servingCost(g, id)) - C.engineerSalary;
 }
 
-/** Every way the strengths could have been dealt to the techniques. */
-const DEALS: Record<TechniqueId, Strength>[] = (function deal(left: TechniqueId[], deck: Record<Strength, number>): Record<TechniqueId, Strength>[] {
+/** Every way the strengths could have been dealt to the techniques there are from the start. */
+const DEALS: Record<EarlyTechniqueId, Strength>[] = (function deal(left: EarlyTechniqueId[], deck: Record<Strength, number>): Record<EarlyTechniqueId, Strength>[] {
   const [technique, ...rest] = left;
-  if (!technique) return [{} as Record<TechniqueId, Strength>];
+  if (!technique) return [{} as Record<EarlyTechniqueId, Strength>];
   return (Object.keys(deck) as Strength[]).filter((s) => deck[s]).flatMap((s) =>
     deal(rest, { ...deck, [s]: deck[s] - 1 }).map((others) => ({ ...others, [technique]: s })));
-})(TECHNIQUE_IDS, { breakthrough: STRENGTHS.breakthrough.count, solid: STRENGTHS.solid.count, deadEnd: STRENGTHS.deadEnd.count });
+})(EARLY_TECHNIQUE_IDS, { breakthrough: STRENGTHS.breakthrough.count, solid: STRENGTHS.solid.count, deadEnd: STRENGTHS.deadEnd.count });
 
 /** The average strength of each technique over every deal, counting a deal for more the better it fits the readings. */
-function beliefs(g: Game): Record<TechniqueId, number> {
+function beliefs(g: Game): Record<EarlyTechniqueId, number> {
   /** How badly each strength would fit the readings of a technique. Worked out once, as every deal reuses them. */
-  const misfits = g.projects.map((p) => [p.technique, Object.fromEntries((Object.keys(STRENGTHS) as Strength[]).map((s) =>
+  const misfits = g.projects.flatMap((p) => (p.technique === "shared" ? [] : [{ ...p, technique: p.technique }])).map((p) => [p.technique, Object.fromEntries((Object.keys(STRENGTHS) as Strength[]).map((s) =>
     [s, p.readings.reduce((sum, r) => sum + ((r.value - STRENGTHS[s].points) / r.margin) ** 2 / 2, 0)])) as Record<Strength, number>] as const);
-  const fit = (deal: Record<TechniqueId, Strength>) => Math.exp(-misfits.reduce((sum, [t, misfit]) => sum + misfit[deal[t]], 0));
+  const fit = (deal: Record<EarlyTechniqueId, Strength>) => Math.exp(-misfits.reduce((sum, [t, misfit]) => sum + misfit[deal[t]], 0));
   const fits = DEALS.map(fit);
   const total = fits.reduce((a, b) => a + b, 0);
-  return Object.fromEntries(TECHNIQUE_IDS.map((t) =>
-    [t, DEALS.reduce((sum, deal, i) => sum + fits[i]! * STRENGTHS[deal[t]].points, 0) / total])) as Record<TechniqueId, number>;
+  return Object.fromEntries(EARLY_TECHNIQUE_IDS.map((t) =>
+    [t, DEALS.reduce((sum, deal, i) => sum + fits[i]! * STRENGTHS[deal[t]].points, 0) / total])) as Record<EarlyTechniqueId, number>;
 }
 
 /** What doubling a run should add, going by the architecture of its best model of that kind, or a middling amount without one. */
@@ -148,7 +148,7 @@ function gainPerDoubling(g: Game, modality: Modality): number {
 const CASH_VALUE = 4;
 
 /** What a technique that works for the whole company would do for a product: its lead and what serving it costs, if the technique is worth this many points. */
-const COMPANY_WIDE: Record<CompanyWide, (g: Game, modality: Modality, ahead: number, serving: number, points: number) => [ahead: number, serving: number]> = {
+const COMPANY_WIDE: Record<Exclude<CompanyWide, "shared">, (g: Game, modality: Modality, ahead: number, serving: number, points: number) => [ahead: number, serving: number]> = {
   serving: (_g, _modality, ahead, _serving, points) => [ahead, servingCostAt(points)],
   training: (g, modality, ahead, serving, points) => [ahead + gainPerDoubling(g, modality) * Math.log2(1 + runsFurtherAt(points)), serving],
 };
@@ -157,7 +157,7 @@ const COMPANY_WIDE: Record<CompanyWide, (g: Game, modality: Modality, ahead: num
  * What each step still to take on a technique would bring: income for the rest of the game, and
  * the revenue that investors value at the end of it.
  */
-function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, number>, agents = false): number {
+function worth(g: Game, technique: EarlyTechniqueId, belief: Record<EarlyTechniqueId, number>, agents = false): number {
   const steps = stepsLeft(g, technique);
   const quarters = C.quarters - g.quarter - steps + 1;
   const serving = baseServingCost(g);
@@ -165,7 +165,7 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
   // Another modality's products only count for a company that works on it.
   const sells = PRODUCT_IDS.filter((id) => (id !== "agents" || (agents && g.quarter >= PRODUCTS.agents.opens)) && (modalityOf(id) === "text" || bestModel(g, modalityOf(id))));
   const total = sells.reduce((sum, id) => {
-    const share = (t: TechniqueId) => belief[t] * fullShare(t, id);
+    const share = (t: TechniqueId) => (t === "shared" ? 0 : belief[t]) * fullShare(t, id);
     const rival = frontierAt(g.quarter, modalityOf(id));
     const lead = (bestModel(g, modalityOf(id))?.score ?? rival + C.leadOffset) - rival;
     const own = finishedTechniques(g).filter((t) => !TECHNIQUES[t].highEffortOnly).reduce((points, t) => points + share(t), 0);
@@ -188,7 +188,7 @@ function worth(g: Game, technique: TechniqueId, belief: Record<TechniqueId, numb
 const stepsLeft = (g: Game, t: TechniqueId) => C.researchSteps - (projectOf(g, t)?.steps ?? 0);
 
 /** Puts the techniques it could still finish in the order to work on them. What they do for agents counts only for a player that means to sell them. */
-type Study = (g: Game, unfinished: TechniqueId[], agents?: boolean) => TechniqueId[];
+type Study = (g: Game, unfinished: EarlyTechniqueId[], agents?: boolean) => EarlyTechniqueId[];
 
 /** Works on whatever looks best value for the steps it still needs, so a weak reading can end a project. */
 const byReadings: Study = (g, unfinished, agents) => {
@@ -197,10 +197,10 @@ const byReadings: Study = (g, unfinished, agents) => {
   return [...unfinished].sort((a, b) => value[b]! - value[a]!);
 };
 /** Finishes one technique whatever its readings say, then follows the readings. */
-const first = (technique: TechniqueId): Study => (g, unfinished, agents) =>
+const first = (technique: EarlyTechniqueId): Study => (g, unfinished, agents) =>
   (unfinished.includes(technique) ? [technique] : byReadings(g, unfinished, agents));
 /** Finishes every technique in a set order, whatever the readings say. */
-const inOrder = (order: TechniqueId[]): Study => (_, unfinished) => order.filter((t) => unfinished.includes(t));
+const inOrder = (order: EarlyTechniqueId[]): Study => (_, unfinished) => order.filter((t) => unfinished.includes(t));
 
 // --- Playing the whole game ---------------------------------------------------------------
 
@@ -256,6 +256,8 @@ interface Plan {
    * by the end. If `blind` it doesn't stop to work that out. Without this it never does.
    */
   chips?: { design: ChipDesign | "either"; blind?: boolean };
+  /** Researches shared foundations after everything else, for as long as its readings come to this many points: 0 finishes it whatever they say. Without this it never does. */
+  shares?: number;
   /** Tests the other architectures again once there's only so much compute, if its own can't keep up with the best rival. */
   rethinks?: boolean;
 }
@@ -891,10 +893,22 @@ const wholeGame = (plan: Plan) => (t: Table) => {
     t.try({ type: "launch", product: anyModelRuns(other) });
   }
 
+  /** Takes a step on shared foundations, once everything else is finished and unless its readings so far come to less than this. Whether it did. */
+  function share(least: number): boolean {
+    const { g } = t;
+    if (EARLY_TECHNIQUE_IDS.some((id) => !isFinished(g, id)) || stepsLeft(g, "shared") > C.quarters - g.quarter) return false;
+    // A closer reading counts for more.
+    const seen = (projectOf(g, "shared")?.readings ?? []).map((r) => ({ value: r.value, weight: 1 / r.margin ** 2 }));
+    const total = seen.reduce((sum, r) => sum + r.weight, 0);
+    if (total && seen.reduce((sum, r) => sum + r.value * r.weight, 0) / total < least) return false;
+    return afford({ type: "research", technique: "shared" }, stepCost(g, "shared"), 2);
+  }
+
   function research() {
     for (let project = 0; plan.study && project < projectLimit(t.g); project++) {
       const { g } = t;
-      const unfinished = TECHNIQUE_IDS.filter((id) =>
+      if (plan.shares !== undefined && share(plan.shares)) continue;
+      const unfinished = EARLY_TECHNIQUE_IDS.filter((id) =>
         !isFinished(g, id) && projectOf(g, id)?.worked !== g.quarter && stepsLeft(g, id) <= C.quarters - g.quarter + 1);
       const [technique] = plan.study(g, unfinished, !!plan.agents);
       if (!technique || !afford({ type: "research", technique }, stepCost(g, technique), 1)) return;
@@ -963,7 +977,7 @@ const CAREFULLY = wholeGame(CAREFUL);
 const EVERYTHING: Plan = { ...CAREFUL, builds: "when it pays", agents: true, signs: "what pays", rethinks: true };
 
 /** The best of all 720 orders, from 800 games in each and then 12,000 in the leaders. */
-const BEST_ORDER: TechniqueId[] = ["training", "tools", "serving", "feedback", "context", "reasoning"];
+const BEST_ORDER: EarlyTechniqueId[] = ["training", "tools", "serving", "feedback", "context", "reasoning"];
 
 export const PLAYERS: Player[] = [
   { name: "Only consults", quarter: (t) => { t.try({ type: "consult" }); t.try({ type: "consult" }); } },
@@ -1038,8 +1052,11 @@ export const PLAYERS: Player[] = [
   ]),
   { name: "  … and uses everything new, adds video and designs whichever chips should pay", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], chips: { design: "either" } }) },
   { name: "  … and buys everything money can: a headquarters, the rival if its books look good, and whichever chips should pay", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], headquarters: 5000, buysRival: 0.3, chips: { design: "either" } }) },
+  // Shared foundations, whatever its readings say or only while they aren't those of a dead end.
+  { name: "  … and uses everything new, adds video and finishes shared foundations", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], shares: 0 }) },
+  { name: "  … and uses everything new, adds video and researches shared foundations while it looks good", quarter: wholeGame({ ...EVERYTHING, adds: ["video"], shares: 3 }) },
   { name: "  … and launches everything at once", quarter: wholeGame({ ...CAREFUL, rush: true }) },
-  ...TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
+  ...EARLY_TECHNIQUE_IDS.map((id) => ({ name: `  … and researches ${TECHNIQUES[id].name.toLowerCase()} first`, quarter: wholeGame({ ...CAREFUL, study: first(id) }) })),
   { name: "  … and researches in the best set order", quarter: wholeGame({ ...CAREFUL, study: inOrder(BEST_ORDER) }) },
   { name: "Knows the answer", quarter: wholeGame({ ...CAREFUL, sizes: [], pick: theScaler, rounds: 0 }) },
 ];

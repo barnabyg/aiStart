@@ -1,9 +1,9 @@
 import "./styles.css";
-import { CHIP_DESIGNS, CONFIG as C, FAMILIES, isCompanyWide, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUE_IDS, TECHNIQUES } from "../sim/config.ts";
+import { CHIP_DESIGNS, CONFIG as C, FAMILIES, isCompanyWide, MARKETS, MODALITIES, NEEDS, PRODUCT_IDS, PRODUCTS, SCORES_TO_BEAT, TECHNIQUES } from "../sim/config.ts";
 import type { ChipDesign, Family, Market, Modality, ProductId, TechniqueId } from "../sim/config.ts";
 import {
   apply, arrivedCentres, baseServingCost, bestModel, blocked, boardTargetIfRaised, burn, clusterPrice, comingCentres, consultFee, consultIncome, dealOnOffer, effectiveSize, engineerBoost, everSold, feesPaid, finalScore,
-  FOCUS_COST, frontierAt, fullShare, isFinished, machineCompute, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, offerNow, onSale, pastItsUse, projectLimit,
+  FOCUS_COST, frontierAt, fullShare, isFinished, machineCompute, machinesUnusable, matchesRival, missingFor, modalityOf, modelTechniques, moreToLaunch, newGame, nextProject, nothingToScout, offerNow, onSale, openTechniques, pastItsUse, projectLimit,
   projectOf, quality, quarterFocus, rentFor, rivalQuality, rivalsHave, roundClosed, runway, servingCost, spareEngineers, spareNextQuarter, stagesOpen, stakeAfterRaise,
   stepCost, unsold, updateAdds, valuation,
 } from "../sim/game.ts";
@@ -322,8 +322,8 @@ function controls(id: Pick, from: Game): string {
       return (id === "test" && !machineCompute(game) ? `<p class="quiet">${experimentAdvice(game)}</p>` : "") + (kinds.length ? radios("modality", kinds, ui.modality, (m) => MODALITIES[m as Modality].name) : "") + radios("family", FAMILIES, ui.family, familyLabel) + sizeSlider(id);
     }
     case "launch": return (unsold(game).length ? radios("product", unsold(game), chosenProduct(), productLabel) : "") + `<p class="quiet">${takeoffNote(game)}</p>` + scoutNotes();
-    case "research": return `<p class="quiet"><span class="deal">${dealLine()} </span>Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
-      + radios("technique", TECHNIQUE_IDS, ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
+    case "research": return `<p class="quiet"><span class="deal">${dealLine(game)} </span>Every ${C.researchersPerProject} researchers can work on one a quarter, so you can do ${projectLimit(game)}.</p>`
+      + radios("technique", openTechniques(game), ui.technique, (t) => techniqueChoice(game, t as TechniqueId))
       + `<p>${TECHNIQUES[ui.technique].blurb} ${effectLine(game, ui.technique)} ${neededLine(game, ui.technique)}${rivalsHave(game, ui.technique) && !isFinished(game, ui.technique) ? ` Rivals have it, so each step left costs only ${money(stepCost(game, ui.technique))}.` : ""}</p>`;
     case "scout": return scoutFinding(from) + scoutNotes();
     case "hire": return radios("role", ["engineer", "researcher"], ui.role, (r) => r[0]!.toUpperCase() + r.slice(1));
@@ -405,7 +405,8 @@ function act(a: Action) {
     ui.managing = null;
     ui.machines = {};
   }
-  if (a.type === "research" && isFinished(game, a.technique)) ui.technique = TECHNIQUE_IDS.find((t) => !isFinished(game, t)) ?? a.technique;
+  // A new quarter can bring a technique for someone who had finished them all.
+  if ((a.type === "research" || a.type === "endQuarter") && isFinished(game, ui.technique)) ui.technique = openTechniques(game).find((t) => !isFinished(game, t)) ?? ui.technique;
   if (a.type in FOCUS_COST && a.type !== "test" && pastItsUse(game, a.type as Pick) && !ui.past) {
     // It has just been folded away, so the keyboard goes to the group it's now in.
     ui.open = null;
@@ -556,7 +557,7 @@ function actions(from: Game) {
     const nothingToSell = id === "launch" && !unsold(game).length;
     const dim = game.focus < cost
       || (id === "launch" && unsold(game).every((product) => blocked(game, { type: "launch", product })))
-      || (id === "research" && TECHNIQUE_IDS.every((technique) => blocked(game, { type: "research", technique })))
+      || (id === "research" && openTechniques(game).every((technique) => blocked(game, { type: "research", technique })))
       || ((id === "update" || id === "buy" || id === "deal" || id === "sign" || id === "headquarters" || id === "inspect" || id === "acquire" || id === "chips" || id === "raise") && blocked(game, chosenAction(id)))
       || (id === "build" && C.centreSizes.every((size) => blocked(game, { type: "build", size })));
     const done = id !== "test" && pastItsUse(game, id);

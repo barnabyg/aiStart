@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG, MODALITIES, PRODUCT_IDS, PRODUCTS, TECHNIQUE_IDS } from "../src/sim/config.ts";
-import type { Market, ProductId, Strength } from "../src/sim/config.ts";
-import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, rentFor, wouldBreak } from "../src/sim/game.ts";
+import type { Market, ProductId, Strength, TechniqueId } from "../src/sim/config.ts";
+import { apply, blocked, effectiveSize, machinesUnusable, newGame, offerNow, poolLeft, quality, rentFor, wouldBreak } from "../src/sim/game.ts";
 import type { Action, Evidence, Game, Job, Model } from "../src/sim/game.ts";
 import { dealOver, dealView, offerLine, signedNews } from "../src/ui/deal.ts";
 import { acquireBlurb, acquiredNews, acquireLine, booksNews, buyoutInClosing, canAcquire, canInspect, inspectLine, sellerNews, sellerTruth, theirsNews } from "../src/ui/buyout.ts";
@@ -125,7 +125,7 @@ test("a step of research gets a remark, and the last one doesn't say how strong 
 test("the office, the board of techniques and what people say are the same whatever the hidden truth is", () => {
   const twist = (g: Game): Game => ({
     ...g,
-    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid", training: g.secret.strengths.training === "breakthrough" ? "deadEnd" : "breakthrough" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7, training: 10 }, shortage: 24, capabilities: [-99], run: null },
+    secret: { ...g.secret, profiles: { text: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" }, image: { Recurrent: "scaler", Convolutional: "steady", Attention: "plateau" }, audio: { Recurrent: "steady", Convolutional: "plateau", Attention: "scaler" }, video: { Recurrent: "plateau", Convolutional: "scaler", Attention: "steady" } }, hotMarket: "Consumer", takeoff: 1, secondTakeoff: 21, strengths: { feedback: "deadEnd", context: "breakthrough", reasoning: "solid", tools: "solid", serving: "solid", training: g.secret.strengths.training === "breakthrough" ? "deadEnd" : "breakthrough", shared: g.secret.strengths.shared === "breakthrough" ? "deadEnd" : "breakthrough" }, adoptions: { feedback: 16, context: 6, reasoning: 9, tools: 12, serving: 7, training: 10 }, shortage: 24, capabilities: [-99], run: null },
   });
   for (const states of [play(smooth(), story), studied()]) states.forEach((g, i) => {
     assert.equal(techniqueBoard(g), techniqueBoard(twist(g)));
@@ -1264,10 +1264,49 @@ test("until efficient training is finished, nothing on screen gives away how str
 });
 
 test("the player is told how the six techniques are dealt, and at the end what each was worth", () => {
-  assert.equal(dealLine(), "Of six techniques, one is a breakthrough (10 points), one a dead end (1) and four are solid (5).");
+  assert.equal(dealLine(newGame(1)), "Of six techniques, one is a breakthrough (10 points), one a dead end (1) and four are solid (5).");
   const truths = techniqueTruths(trained("deadEnd").at(-1)!);
   assert.equal(truths.match(/<dt>/g)!.length, 6);
   assert.match(truths, /<dt>Efficient training<\/dt><dd>The dead end, at 1\. You read /);
+});
+
+/** Every state while shared foundations of some strength is researched, by a company whose text model has two techniques, up to the step that finishes it. */
+function foundations(strength: Strength): Game[] {
+  const g = newGame(1), step: Action = { type: "research", technique: "shared" };
+  const model = (modality: "text" | "image", techniques: TechniqueId[]) => ({ modality, family: "Attention", score: 60, margin: 2, quarter: 1, techniques }) satisfies Model;
+  return play({
+    ...g, cash: 1e5, quarter: CONFIG.sharedFrom, models: [model("text", ["feedback", "tools"]), model("image", [])],
+    secret: { ...g.secret, capabilities: [60, 60], strengths: { ...g.secret.strengths, shared: strength } },
+  }, [{ type: "launch", product: "image" }, step, { type: "endQuarter" }, step, { type: "endQuarter" }, step]);
+}
+
+test("the player is told what shared foundations could do, what a reading of it means, and the true share once it's finished", () => {
+  const [start, , read] = foundations("solid") as [Game, Game, Game];
+  assert.match(effectLine(start, "shared"), /a share of the 10\.0 points .*: 80% for a breakthrough, 40% for a solid technique, 5% for a dead end\./);
+  assert.match(effectLine(read, "shared"), /Your latest reading points to about \d+%\.$/);
+  assert.match(techniqueBoard(read), /Shared foundations: [^"]*which would carry over about \d+% of what text's techniques are worth/);
+  for (const [strength, share, points] of [["breakthrough", "80%", "8.0"], ["solid", "40%", "4.0"], ["deadEnd", "5%", "0.5"]] as const) {
+    const done = foundations(strength).at(-1)!;
+    assert.match(companyNote(done, "shared"), new RegExp(`now gain ${share} .*: ${points.replace(".", "\\.")} points`));
+    assert.match(techniqueBoard(done), new RegExp(`Products beyond text gain ${share}`));
+  }
+});
+
+test("until shared foundations is finished, only its readings say how strong it is", () => {
+  const said = (g: Game) => [techniqueBoard(g), techniqueChoice(g, "shared"), effectLine(g, "shared"), companyNote(g, "shared"), describeOffice(officeFor(g)), String(quality(g, "image"))];
+  const dealt = (g: Game, shared: Strength): Game => ({ ...g, secret: { ...g.secret, strengths: { ...g.secret.strengths, shared } } });
+  const states = foundations("solid");
+  for (const g of states.slice(0, -1)) for (const strength of ["breakthrough", "deadEnd"] as const) assert.deepEqual(said(dealt(g, strength)), said(g));
+  assert.notDeepEqual(said(dealt(states.at(-1)!, "breakthrough")), said(states.at(-1)!), "the test would notice");
+});
+
+test("nothing mentions shared foundations until it opens, and then the news, the board and the truths do", () => {
+  const [before, after] = [-1, 0].map((n) => ({ ...newGame(1), quarter: CONFIG.sharedFrom + n })) as [Game, Game];
+  for (const say of [techniqueBoard, techniqueTruths, dealLine]) {
+    assert.doesNotMatch(say(before), /shared foundations/i);
+    assert.match(say(after), /shared foundations/i);
+  }
+  assert.match(openingNews(before, after), /work on audio\..* You can now research shared foundations\.$/);
 });
 
 /** What the note beside revenue and the one for launching say in some quarter, to someone who has seen these markets take off. */

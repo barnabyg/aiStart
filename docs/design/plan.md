@@ -147,13 +147,15 @@ Only one number changed from the spec: a data centre costs $4.5M for each 1M of 
 - **Late quarters are busy with small things.** In 2025 and 2026 only about one quarter in four has more in it than gigs, signing a contract or putting agents back on sale.
 - **Money stops mattering from about 2025**, much as it did before. A typical quarter of 2026 ends with $103–104M in the bank.
 
-#### A late technique, tried and dropped
+#### Late techniques, tried and dropped
 
 **Planning ahead** was to be a dear technique for the last two years, opening in Q1 2025 and taking three steps. It was tried with scripted players and dropped. None of it is in the game.
 
 - **As a better product it did nothing that could be measured.** It was to help agents in full and the coding products by half. Even free, over 200 games, it changed the average score by −$2.3M ± 2.3, and by +$3.2M ± 2.5 at twice the strength. By then most companies are short of compute, so a better product mostly turns more customers away.
 - **As a saving of compute it worked.** Agents that plan ahead would take 1, 1.75 or 2.75 times the usual compute instead of 3, each as likely as the others. At $5M a step, over 300 games, a player that went by the readings gained $4.4M ± 1.2 on average, and started it in 37% of games. Paying for every step whatever they said was better in only 50%.
 - **It did nothing about money.** That player typically ended with $131M, against $133M without it, as it tends to earn its price back when it works.
+
+**Steadier training** was tried in January 2027 beside [shared foundations](game-design.md#research), which was kept ([issue 87](https://github.com/barnabyg/aiStart/issues/87)). It was to make runs less likely to spike: never for a breakthrough, 0.4 times as often for a solid technique and 0.9 times for a dead end. At $50k a step everyone would take it. At $1.5M, over 2,000 games, going by the readings gained $1.3M ± 0.7 on average, and was no clearer than always finishing it ($0.4M ± 0.3 better). It would also have softened bad runs, which are meant to hurt.
 
 Anything else for these years should ease the shortage of compute, as more quality is worth little by then.
 
@@ -179,7 +181,7 @@ A scripted player only does what it's told, so these can show that the game offe
 ## Risks
 
 - **Too much to do.** Three focus has to cover research, training, launching and hiring. That is the point, but if players feel starved, make techniques take two steps before adding focus.
-- **Quiet late years.** There's little left to do from 2023 for a company that stays with text and signs no contracts: nothing but gigs in 86–94% of its quarters from 2024 on. [Playing on to 2026](#then-playing-on-to-2026) fills much of that for one that uses everything new, though often with one click. If people still find it dull, end the game sooner. [A late technique](#a-late-technique-tried-and-dropped) was tried and dropped.
+- **Quiet late years.** There's little left to do from 2023 for a company that stays with text and signs no contracts: nothing but gigs in 86–94% of its quarters from 2024 on. [Playing on to 2026](#then-playing-on-to-2026) fills much of that for one that uses everything new, though often with one click. If people still find it dull, end the game sooner. [Planning ahead](#late-techniques-tried-and-dropped) was tried and dropped.
 - **Video is the obvious choice.** It scores about 35% more than staying with text, where images and audio score 11–15% more. For a company that uses everything new it's 15%, against 5–6%. If people all go for it, lower the video studio's demand first: when the game ended in 2024, at 1 instead of 1.5 it was worth about 24% more than text, and at 0.75 about the same as images.
 - **Snowballing.** Several products in a market that triples could make winners unbeatable. The demand figures in the design are the first thing to lower.
 - **A crowded screen.** The page has to hold more without scrolling. Sketch slice 3's layout before building it.
